@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, Organization, Section, NeedItem, DocumentUpload
+from .models import User, Organization, Section, NeedItem, DocumentUpload, NewsBroadcast
 
 # 1. Register the Custom User Model
 @admin.register(User)
@@ -54,3 +54,12 @@ class NeedItemAdmin(admin.ModelAdmin):
 class DocumentUploadAdmin(admin.ModelAdmin):
     list_display = ('id', 'organization', 'uploaded_by', 'status', 'uploaded_at')
     list_filter = ('status', 'organization')
+
+
+# 6. Register NewsBroadcast
+@admin.register(NewsBroadcast)
+class NewsBroadcastAdmin(admin.ModelAdmin):
+    list_display = ('title', 'category', 'is_active', 'show_popup', 'send_email', 'emails_queued', 'created_at')
+    list_filter = ('category', 'is_active', 'show_popup')
+    search_fields = ('title', 'content')
+

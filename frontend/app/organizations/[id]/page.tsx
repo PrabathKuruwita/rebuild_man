@@ -146,7 +146,7 @@ export default function OrganizationDetailPage() {
     ) || 0;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       {/* Hero Banner */}
       <div
         className={`rounded-2xl overflow-hidden mb-6 bg-gradient-to-br ${typeConfig.gradient}`}
@@ -302,10 +302,11 @@ export default function OrganizationDetailPage() {
                 href={organization.website}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors"
+                title={organization.website}
+                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors max-w-[260px] sm:max-w-sm"
               >
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -317,7 +318,7 @@ export default function OrganizationDetailPage() {
                     d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"
                   />
                 </svg>
-                {organization.website}
+                <span className="truncate">{organization.website}</span>
               </a>
             )}
             {organization.established_year && (

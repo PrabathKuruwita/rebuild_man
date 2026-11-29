@@ -1,4 +1,5 @@
 # Move imports to the top
+import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 
@@ -385,4 +386,43 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notification for {self.recipient.username} - {self.title}"
+
+
+# 8. NEWS, SPECIAL OCCASION & FUNDRAISING BROADCASTS
+class NewsBroadcast(models.Model):
+    CATEGORY_CHOICES = (
+        ('SPECIAL_OCCASION', 'Special Occasion'),
+        ('FUNDRAISING', 'Fundraising'),
+        ('URGENT_NEED', 'Urgent Need'),
+        ('ANNOUNCEMENT', 'Announcement'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='ANNOUNCEMENT')
+    content = models.TextField()
+    image = models.FileField(upload_to='broadcast_images/', null=True, blank=True)
+    image_url = models.CharField(max_length=1000, blank=True, default='')
+    cta_text = models.CharField(max_length=100, blank=True, default='Support This Campaign')
+    cta_link = models.CharField(max_length=500, blank=True, default='/needs')
+    audience = models.CharField(max_length=20, default='ALL')
+    send_email = models.BooleanField(default=True)
+    show_popup = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    emails_queued = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_broadcasts'
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.category}] {self.title}"
+
 

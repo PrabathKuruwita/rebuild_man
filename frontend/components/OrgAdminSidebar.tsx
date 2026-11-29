@@ -13,7 +13,10 @@ import {
   Building2,
   ChevronLeft,
   ChevronRight,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { useTheme } from "@/lib/ThemeContext";
 
 interface OrgAdminSidebarProps {
   isCollapsed: boolean;
@@ -26,6 +29,7 @@ export default function OrgAdminSidebar({
 }: OrgAdminSidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { theme, toggleTheme } = useTheme();
 
   const isProfileTab = searchParams.get("profile") === "true";
 
@@ -131,10 +135,26 @@ export default function OrgAdminSidebar({
           ))}
         </nav>
 
-        <div className="px-4 border-t border-slate-100 pt-4 mt-auto">
+        <div className="px-4 border-t border-slate-100 pt-3 mt-auto space-y-1.5 pb-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={`flex items-center gap-3 w-full text-slate-500 hover:text-primary hover:bg-slate-50 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            <div className="text-slate-400 shrink-0">
+              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            </div>
+            {!isCollapsed && (
+              <span className="text-sm font-semibold whitespace-nowrap">
+                {theme === "dark" ? "Light Mode" : "Dark Mode"}
+              </span>
+            )}
+          </button>
+
           <button
             onClick={onToggle}
-            className={`flex items-center gap-3 w-full text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-3"}`}
+            className={`flex items-center gap-3 w-full text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
             title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           >
             <div className="text-slate-400 shrink-0">

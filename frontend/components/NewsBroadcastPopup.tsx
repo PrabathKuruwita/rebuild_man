@@ -1,0 +1,216 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { X, ArrowRight, Calendar, Sparkles } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import {
+  getLatestPopupBroadcast,
+  NewsBroadcast,
+  NewsBroadcastCategory,
+} from "@/lib/api";
+
+const CATEGORY_BADGES: Record<
+  NewsBroadcastCategory,
+  { label: string; className: string }
+> = {
+  SPECIAL_OCCASION: {
+    label: "SPECIAL OCCASION",
+    className: "bg-purple-600/95 text-white border-purple-400/40",
+  },
+  FUNDRAISING: {
+    label: "FUNDRAISING",
+    className: "bg-emerald-600/95 text-white border-emerald-400/40",
+  },
+  URGENT_NEED: {
+    label: "URGENT NEED",
+    className: "bg-rose-600/95 text-white border-rose-400/40",
+  },
+  ANNOUNCEMENT: {
+    label: "ANNOUNCEMENT",
+    className: "bg-sky-600/95 text-white border-sky-400/40",
+  },
+};
+
+export default function NewsBroadcastPopup() {
+  const { user, loading: authLoading } = useAuth();
+  const [broadcast, setBroadcast] = useState<NewsBroadcast | null>(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const [animateIn, setAnimateIn] = useState(false);
+
+  useEffect(() => {
+    if (authLoading || !user) {
+      return;
+    }
+
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let animId: ReturnType<typeof setTimeout> | null = null;
+    let isMounted = true;
+
+    const checkLatestPopup = async () => {
+      try {
+        const latest = await getLatestPopupBroadcast();
+        if (!isMounted || !latest || !latest.id) return;
+
+        const isActive = latest.isActive ?? latest.is_active ?? true;
+        const showPopup = latest.showPopup ?? latest.show_popup ?? true;
+        if (!isActive || !showPopup) return;
+
+        const storageKey = `dismissed_broadcast_${latest.id}`;
+        if (typeof window !== "undefined" && localStorage.getItem(storageKey)) {
+          return;
+        }
+
+        setBroadcast(latest);
+
+        // 3.5 second (3500ms) delay after login/mount before smoothly animating into view
+        timerId = setTimeout(() => {
+          if (!isMounted) return;
+          setIsVisible(true);
+          animId = setTimeout(() => {
+            if (isMounted) setAnimateIn(true);
+          }, 30);
+        }, 3500);
+      } catch {
+        // Ignore network errors silently so user flow is never interrupted
+      }
+    };
+
+    void checkLatestPopup();
+
+    return () => {
+      isMounted = false;
+      if (timerId) clearTimeout(timerId);
+      if (animId) clearTimeout(animId);
+    };
+  }, [user, authLoading]);
+
+  const handleDismiss = () => {
+    setAnimateIn(false);
+    if (broadcast?.id && typeof window !== "undefined") {
+      localStorage.setItem(`dismissed_broadcast_${broadcast.id}`, "true");
+    }
+    setTimeout(() => {
+      setIsVisible(false);
+    }, 200);
+  };
+
+  if (authLoading || !user || !isVisible || !broadcast) return null;
+
+  const badge =
+    CATEGORY_BADGES[broadcast.category] || CATEGORY_BADGES.ANNOUNCEMENT;
+  const bannerUrl = broadcast.imageUrl || broadcast.image_url || "";
+  const ctaText =
+    broadcast.ctaText || broadcast.cta_text || "View Campaign / Donate Now";
+  const ctaLink = broadcast.ctaLink || broadcast.cta_link || "/needs";
+  const publishedDate = broadcast.createdAt || broadcast.created_at;
+
+  return (
+    <div
+      className={`fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2500] flex items-center justify-center p-4 transition-opacity duration-300 ${
+        animateIn ? "opacity-100" : "opacity-0"
+      }`}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="news-broadcast-popup-title"
+    >
+      <div
+        className={`max-w-lg w-full rounded-2xl bg-white shadow-2xl overflow-hidden border border-slate-100 relative transition-all duration-300 transform ${
+          animateIn ? "scale-100 translate-y-0" : "scale-95 translate-y-2"
+        }`}
+      >
+        {/* Top-Right Cross (✕) Button */}
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Close announcement"
+          title="Dismiss announcement"
+          className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center absolute top-3 right-3 z-10 transition cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {/* Banner Image Header with Floating Category Pill Badge */}
+        <div className="relative h-52 w-full bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 overflow-hidden">
+          {bannerUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={bannerUrl}
+              alt={broadcast.title}
+              className="h-52 w-full object-cover"
+            />
+          ) : (
+            <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center text-white/90">
+              <div className="w-12 h-12 bg-white/10 border border-white/20 flex items-center justify-center mb-3">
+                <Sparkles className="w-6 h-6 text-emerald-300" />
+              </div>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
+                Parithyaga Official Broadcast
+              </p>
+              <p className="text-sm text-slate-200 mt-1 max-w-xs line-clamp-2">
+                {broadcast.title}
+              </p>
+            </div>
+          )}
+
+          {/* Floating Category Pill Badge in Top-Left Corner */}
+          <span
+            className={`absolute top-3 left-3 z-10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider border shadow-md ${badge.className}`}
+          >
+            {badge.label}
+          </span>
+        </div>
+
+        {/* Body Content */}
+        <div className="p-6 space-y-3">
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-400 font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              {publishedDate
+                ? new Date(publishedDate).toLocaleDateString(undefined, {
+                    year: "numeric",
+                    month: "short",
+                    day: "numeric",
+                  })
+                : "Latest Update"}
+            </span>
+            <span className="text-emerald-700 font-semibold">
+              Verified Parithyaga Campaign
+            </span>
+          </div>
+
+          <h3
+            id="news-broadcast-popup-title"
+            className="text-lg font-bold text-slate-900 leading-snug"
+          >
+            {broadcast.title}
+          </h3>
+
+          <div className="text-xs sm:text-sm text-slate-600 max-h-48 overflow-y-auto leading-relaxed whitespace-pre-line pr-1">
+            {broadcast.content}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+          >
+            Close / Maybe Later
+          </button>
+
+          <Link
+            href={ctaLink}
+            onClick={handleDismiss}
+            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all inline-flex items-center gap-2"
+          >
+            <span>{ctaText}</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

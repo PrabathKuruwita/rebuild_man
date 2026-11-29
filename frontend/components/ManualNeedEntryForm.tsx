@@ -19,7 +19,7 @@ interface ManualNeedEntryFormProps {
 const defaultForm = {
   name: "",
   priority: "CRITICAL" as "CRITICAL" | "ESSENTIAL" | "NICE",
-  quantity_required: 1,
+  quantity_required: "1" as number | string,
   unit: "UNIT" as "UNIT" | "BOX" | "KG" | "LITER",
   description: "",
   organization_id: "",
@@ -79,6 +79,11 @@ export default function ManualNeedEntryForm({
   async function submitForm() {
     setError(null);
 
+    const parsedQuantity =
+      typeof form.quantity_required === "number"
+        ? form.quantity_required
+        : parseInt(String(form.quantity_required), 10);
+
     if (!form.section_id) {
       setError("Please select a section / department.");
       return;
@@ -95,7 +100,7 @@ export default function ManualNeedEntryForm({
       setError("Description cannot exceed 300 characters.");
       return;
     }
-    if (form.quantity_required < 1) {
+    if (isNaN(parsedQuantity) || parsedQuantity < 1) {
       setError("Quantity must be at least 1.");
       return;
     }
@@ -105,7 +110,7 @@ export default function ManualNeedEntryForm({
       await createNeed({
         name: form.name.trim(),
         priority: form.priority,
-        quantity_required: form.quantity_required,
+        quantity_required: parsedQuantity,
         unit: form.unit,
         description: form.description.trim(),
         section: parseInt(form.section_id),
@@ -338,20 +343,65 @@ export default function ManualNeedEntryForm({
                   <label className="form-label">
                     Quantity Required <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.quantity_required}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        quantity_required: parseInt(e.target.value) || 1,
-                      }))
-                    }
-                    required
-                    title="Quantity Required"
-                    className="form-input w-full text-gray-900"
-                  />
+                  <div className="flex items-stretch border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/20">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => {
+                          const cur = parseInt(String(f.quantity_required), 10) || 1;
+                          return { ...f, quantity_required: Math.max(1, cur - 1) };
+                        })
+                      }
+                      aria-label="Decrease quantity"
+                      className="px-3 text-slate-600 hover:bg-slate-200/70 font-bold text-base transition-colors select-none cursor-pointer border-r border-slate-200"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={form.quantity_required}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "") {
+                          setForm((f) => ({ ...f, quantity_required: "" }));
+                        } else {
+                          const num = parseInt(val, 10);
+                          if (!isNaN(num) && num >= 0) {
+                            setForm((f) => ({ ...f, quantity_required: num }));
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        setForm((f) => {
+                          const num = parseInt(String(f.quantity_required), 10);
+                          return {
+                            ...f,
+                            quantity_required: isNaN(num) || num < 1 ? 1 : num,
+                          };
+                        });
+                      }}
+                      required
+                      title="Quantity Required"
+                      placeholder="Enter quantity"
+                      className="w-full py-2 px-2 text-center bg-transparent text-sm font-semibold text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => {
+                          const cur = parseInt(String(f.quantity_required), 10) || 0;
+                          return { ...f, quantity_required: cur + 1 };
+                        })
+                      }
+                      aria-label="Increase quantity"
+                      className="px-3 text-slate-600 hover:bg-slate-200/70 font-bold text-base transition-colors select-none cursor-pointer border-l border-slate-200"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="form-label">

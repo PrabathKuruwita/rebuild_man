@@ -1207,7 +1207,7 @@ function DonationsContent() {
   const CHART2_COLORS = ["#6366F1", "#94A3B8", "#F43F5E"];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div className="page-header-container">
         <h1 className="page-title">Donation Management</h1>
         <p className="page-subtitle">
@@ -1722,75 +1722,79 @@ function DonationsContent() {
           let count = 0;
           let totalQuantity = 0;
 
-          if (status === "CONFIRMED") {
-            const confirmedDonations = searchAndTypeFilteredDonations.filter(
-              (d) => d.status === "CONFIRMED",
-            );
-            count = confirmedDonations.length;
-            totalQuantity = confirmedDonations.reduce(
-              (sum, d) => sum + d.quantity,
-              0,
-            );
-          } else if (status === "FULFILLED") {
-            const fulfilledDonations = searchAndTypeFilteredDonations.filter(
-              (d) => d.status === "FULFILLED",
-            );
-            count = fulfilledDonations.length;
-            totalQuantity = fulfilledDonations.reduce(
-              (sum, d) => sum + d.quantity,
-              0,
-            );
-          } else {
-            const standardDonations = searchAndTypeFilteredDonations.filter(
-              (d) => d.status === status,
-            );
-            count = standardDonations.length;
-            totalQuantity = standardDonations.reduce(
-              (sum, d) => sum + d.quantity,
-              0,
-            );
-          }
+            if (status === "CONFIRMED") {
+              const confirmedDonations = searchAndTypeFilteredDonations.filter(
+                (d) => d.status === "CONFIRMED",
+              );
+              count = confirmedDonations.length;
+              totalQuantity = confirmedDonations.reduce(
+                (sum, d) => sum + d.quantity,
+                0,
+              );
+            } else if (status === "FULFILLED") {
+              const fulfilledDonations = searchAndTypeFilteredDonations.filter(
+                (d) => d.status === "FULFILLED",
+              );
+              count = fulfilledDonations.length;
+              totalQuantity = fulfilledDonations.reduce(
+                (sum, d) => sum + d.quantity,
+                0,
+              );
+            } else {
+              const standardDonations = searchAndTypeFilteredDonations.filter(
+                (d) => d.status === status,
+              );
+              count = standardDonations.length;
+              totalQuantity = standardDonations.reduce(
+                (sum, d) => sum + d.quantity,
+                0,
+              );
+            }
 
-          const bgColors: Record<string, string> = {
-            PENDING: "bg-amber-50 border-amber-200",
-            CONFIRMED: "bg-emerald-50 border-emerald-200",
-            FULFILLED: "bg-purple-50 border-purple-200",
-            CANCELLED: "bg-rose-50 border-rose-200",
-          };
-          const titleColors: Record<string, string> = {
-            PENDING: "text-amber-800",
-            CONFIRMED: "text-emerald-800",
-            FULFILLED: "text-purple-800",
-            CANCELLED: "text-rose-800",
-          };
-          const numColors: Record<string, string> = {
-            PENDING: "text-amber-950",
-            CONFIRMED: "text-emerald-950",
-            FULFILLED: "text-purple-950",
-            CANCELLED: "text-rose-950",
-          };
+            const bgColors: Record<string, string> = {
+              PENDING: "bg-amber-50 border-amber-200",
+              CONFIRMED: "bg-emerald-50 border-emerald-200",
+              FULFILLED: "bg-purple-50 border-purple-200",
+              CANCELLED: "bg-rose-50 border-rose-200",
+            };
+            const titleColors: Record<string, string> = {
+              PENDING: "text-amber-800",
+              CONFIRMED: "text-emerald-800",
+              FULFILLED: "text-purple-800",
+              CANCELLED: "text-rose-800",
+            };
+            const numColors: Record<string, string> = {
+              PENDING: "text-amber-950",
+              CONFIRMED: "text-emerald-950",
+              FULFILLED: "text-purple-950",
+              CANCELLED: "text-rose-950",
+            };
 
-          return (
-            <div
-              key={status}
-              className={`rounded-xl border shadow-sm p-6 ${bgColors[status]}`}
-            >
-              <div className={`text-sm font-bold ${titleColors[status]}`}>
-                {status}
-                <span className="block text-xs font-medium opacity-80 mt-0.5">
-                  Requests
-                </span>
-              </div>
-              <div className={`text-3xl font-black mt-2 ${numColors[status]}`}>
-                {count}
-              </div>
+            return (
               <div
-                className={`text-sm mt-2 font-medium opacity-80 ${titleColors[status]}`}
+                key={status}
+                className={`rounded-xl border shadow-xs px-4 py-3 flex items-center justify-between gap-3 ${bgColors[status]}`}
               >
-                Total: {totalQuantity} units
+                <div className="min-w-0">
+                  <div className={`text-xs sm:text-sm font-bold tracking-wide ${titleColors[status]}`}>
+                    {status}
+                    <span className="ml-1.5 text-xs font-medium opacity-80">
+                      Requests
+                    </span>
+                  </div>
+                  <div
+                    className={`text-xs sm:text-sm mt-1 font-medium opacity-85 ${titleColors[status]}`}
+                  >
+                    Total: {totalQuantity} units
+                  </div>
+                </div>
+                <div
+                  className={`text-xl sm:text-2xl font-extrabold tabular-nums shrink-0 ${numColors[status]}`}
+                >
+                  {count}
+                </div>
               </div>
-            </div>
-          );
+            );
         })}
       </div>
 

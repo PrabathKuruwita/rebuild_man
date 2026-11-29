@@ -256,8 +256,8 @@ export default function ApprovalsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
+    <div className="min-h-screen bg-gray-50 py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
+      <div className="w-full">
         <div className="page-header-container">
           <h1 className="page-title">Organization Admin Approvals</h1>
           <p className="page-subtitle">

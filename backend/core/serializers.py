@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification
+from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast
 
 User = get_user_model()
 
@@ -580,5 +580,52 @@ class NotificationSerializer(serializers.ModelSerializer):
             'title', 'message', 'action_url', 'is_read', 'created_at', 'read_at'
         ]
         read_only_fields = ['id', 'recipient', 'sender', 'sender_username', 'created_at', 'read_at']
+
+
+# 8. NewsBroadcast Serializer
+class NewsBroadcastSerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source='created_by.username', read_only=True, allow_null=True)
+    imageUrl = serializers.SerializerMethodField()
+    ctaText = serializers.CharField(source='cta_text', required=False, allow_blank=True)
+    ctaLink = serializers.CharField(source='cta_link', required=False, allow_blank=True)
+    sendEmail = serializers.BooleanField(source='send_email', required=False, default=True)
+    showPopup = serializers.BooleanField(source='show_popup', required=False, default=True)
+    isActive = serializers.BooleanField(source='is_active', required=False, default=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+    createdBy = serializers.IntegerField(source='created_by.id', read_only=True, allow_null=True)
+    emailsQueued = serializers.IntegerField(source='emails_queued', read_only=True)
+
+    class Meta:
+        model = NewsBroadcast
+        fields = [
+            'id', 'title', 'category', 'content', 'image', 'image_url', 'imageUrl',
+            'cta_text', 'ctaText', 'cta_link', 'ctaLink', 'audience',
+            'send_email', 'sendEmail', 'show_popup', 'showPopup',
+            'is_active', 'isActive', 'emails_queued', 'emailsQueued',
+            'created_at', 'createdAt', 'created_by', 'createdBy', 'created_by_username'
+        ]
+        read_only_fields = [
+            'id', 'emails_queued', 'emailsQueued', 'created_at', 'createdAt',
+            'created_by', 'createdBy', 'created_by_username'
+        ]
+
+    def get_imageUrl(self, obj):
+        request = self.context.get('request')
+        if obj.image:
+            try:
+                url = obj.image.url
+                if request is not None:
+                    return request.build_absolute_uri(url)
+                return url
+            except Exception:
+                pass
+        return obj.image_url or ''
+
+    def to_internal_value(self, data):
+        mutable = data.copy() if hasattr(data, 'copy') else dict(data)
+        if 'imageUrl' in mutable and not mutable.get('image_url'):
+            mutable['image_url'] = mutable.get('imageUrl', '')
+        return super().to_internal_value(mutable)
+
 
 

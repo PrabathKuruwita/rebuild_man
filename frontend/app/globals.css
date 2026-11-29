@@ -9,9 +9,18 @@ input[type="password"]::-ms-clear {
 @theme {
   --color-background: #f9fafb;
   --color-foreground: #171717;
-  --font-heading: var(--font-sora), system-ui, sans-serif;
-  --font-body: var(--font-plus-jakarta), system-ui, sans-serif;
-  --font-label: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-inter), system-ui, sans-serif;
+  --font-body: var(--font-inter), system-ui, sans-serif;
+  --font-label: var(--font-inter), system-ui, sans-serif;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 
   /* Semantic Colors */
   --color-primary: #0d9488; /* teal-600 to match logo */
@@ -144,9 +153,11 @@ input[type="password"]::-ms-clear {
   }
 }
 
-/* Force light mode for consistent appearance and prevent horizontal overflow page scroll */
-html {
+/* Force light mode by default, overridden when html.dark is active */
+html:not(.dark) {
   color-scheme: light;
+}
+html {
   max-width: 100%;
   overflow-x: hidden;
 }
@@ -595,7 +606,7 @@ button:active {
   align-items: center;
   gap: 0.5rem;
   padding: 0.375rem 1rem;
-  border-radius: 9999px;
+  border-radius: 0; /* sharp corners */
   background-color: #f0fdf4; /* green-50 */
   color: #0f766e; /* teal-700 */
   border: 1px solid #dcfce7; /* green-100 */
@@ -695,7 +706,7 @@ button:active {
   padding: 0.625rem 1.25rem;
   background-color: #0d9488; /* teal-600 */
   color: #ffffff;
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
   box-shadow: 0 4px 12px 0 rgba(13, 148, 136, 0.15);
   border: 1px solid transparent;
 }
@@ -715,7 +726,7 @@ button:active {
   background-color: #ffffff;
   border: 1px solid #e2e8f0; /* slate-200 */
   color: #475569; /* slate-600 */
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
 }
 
@@ -735,7 +746,7 @@ button:active {
   background-color: #fef2f2; /* red-50 */
   border: 1px solid #fee2e2; /* red-100 */
   color: #b91c1c; /* red-700 */
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
 }
 
 .btn-danger:hover {
@@ -753,7 +764,7 @@ button:active {
   background-color: #f0fdf4; /* green-50 */
   border: 1px solid #dcfce7; /* green-100 */
   color: #15803d; /* green-700 */
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
 }
 
 .btn-success:hover {
@@ -767,7 +778,7 @@ button:active {
   background-color: #faf5ff; /* purple-50 */
   border: 1px solid #f3e8ff; /* purple-100 */
   color: #7e22ce; /* purple-700 */
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
 }
 
 .btn-purple:hover,
@@ -785,7 +796,7 @@ button:active {
 /* Card Container Styling */
 .card-container {
   background-color: #ffffff;
-  border-radius: 1rem; /* rounded-2xl */
+  border-radius: 0; /* sharp corners */
   border: 1px solid #e2e8f0; /* slate-200 */
   padding: 1.5rem; /* p-6 */
   box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05); /* shadow-sm */
@@ -850,7 +861,7 @@ button:active {
   padding-bottom: 0.625rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
+  border-radius: 0; /* sharp corners */
   font-size: 0.875rem;
   color: #0f172a;
   transition: all 0.2s ease-in-out;
@@ -884,7 +895,7 @@ button:active {
 /* Table Styling */
 .table-wrapper {
   background-color: #ffffff;
-  border-radius: 0.75rem; /* rounded-xl */
+  border-radius: 0; /* sharp corners */
   border: 1px solid #e2e8f0; /* slate-200 */
   overflow: hidden;
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
@@ -1023,6 +1034,397 @@ button:active {
   .notification-actions-hover {
     opacity: 1 !important;
   }
+}
+
+/* ============================================================================
+   SYSTEM-WIDE DARK MODE THEME OVERRIDES
+   Activated when <html class="dark"> is set via ThemeProvider.
+   NOTE: Raw --color-slate-* and --color-gray-* variables are NOT inverted so
+   intentionally dark surfaces (bg-slate-900, bg-slate-950, hero, footer, map
+   legend) stay dark and light text on dark backgrounds (text-slate-200/300/400)
+   stays bright and legible.
+   ============================================================================ */
+html.dark {
+  color-scheme: dark;
+  --color-background: #0b1120;
+  --color-foreground: #f1f5f9;
+}
+
+html.dark body,
+html.dark main {
+  background-color: #0b1120;
+  color: #f1f5f9;
+}
+
+/* 1. Dark-on-Light Text Utilities -> Crisp Light Text in Dark Mode */
+html.dark .text-slate-950,
+html.dark .text-gray-950,
+html.dark .text-slate-900,
+html.dark .text-gray-900,
+html.dark .text-slate-800,
+html.dark .text-gray-800 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-gray-700 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-gray-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-gray-500 {
+  color: #94a3b8 !important;
+}
+
+/* Accent Text Contrast in Dark Mode */
+html.dark .text-teal-700,
+html.dark .text-teal-800,
+html.dark .text-teal-900 {
+  color: #5eead4 !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-green-700,
+html.dark .text-green-800 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-blue-600,
+html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-blue-900,
+html.dark .text-sky-700,
+html.dark .text-sky-800,
+html.dark .text-cyan-700,
+html.dark .text-cyan-800 {
+  color: #7dd3fc !important;
+}
+
+html.dark .text-indigo-700,
+html.dark .text-indigo-800,
+html.dark .text-purple-700,
+html.dark .text-purple-800,
+html.dark .text-purple-950 {
+  color: #c4b5fd !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-950,
+html.dark .text-yellow-700,
+html.dark .text-yellow-800,
+html.dark .text-orange-700 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900,
+html.dark .text-rose-950,
+html.dark .text-red-700,
+html.dark .text-red-800 {
+  color: #fda4af !important;
+}
+
+/* 2. Surface & Card Remapping in Dark Mode */
+html.dark .bg-white {
+  background-color: #111c2d !important;
+}
+
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80 {
+  background-color: rgba(17, 28, 45, 0.94) !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-gray-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-gray-50\/80 {
+  background-color: #0b1120 !important;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-gray-100,
+html.dark .bg-slate-100\/80,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-200,
+html.dark .bg-gray-200,
+html.dark .bg-slate-200\/80,
+html.dark .bg-slate-200\/70,
+html.dark .bg-slate-200\/60 {
+  background-color: #1a2639 !important;
+}
+
+/* Keep intentionally dark surfaces (Footer, Donor CTA Card, Map Legend) dark with subtle border */
+html.dark .bg-slate-900 {
+  background-color: #0f172a !important;
+  box-shadow: inset 0 0 0 1px #1e293b;
+}
+
+html.dark .bg-slate-900\/95,
+html.dark .bg-slate-900\/90,
+html.dark .bg-slate-900\/85,
+html.dark .bg-slate-900\/80 {
+  background-color: rgba(15, 23, 42, 0.94) !important;
+}
+
+/* 3. Light Section Gradients -> Seamless Dark Gradients (Fixes Recent Successes, About, Contact, Privacy, Terms) */
+html.dark .from-white,
+html.dark .from-slate-50,
+html.dark .from-gray-50,
+html.dark .from-sky-50,
+html.dark .from-emerald-50,
+html.dark .from-cyan-50,
+html.dark .from-amber-50,
+html.dark .from-amber-50\/60,
+html.dark .from-teal-50 {
+  --tw-gradient-from: #0b1120 !important;
+}
+
+html.dark .via-white,
+html.dark .via-slate-50,
+html.dark .via-slate-50\/60,
+html.dark .via-gray-50 {
+  --tw-gradient-via: #0f172a !important;
+  --tw-gradient-stops: var(
+    --tw-gradient-via-stops,
+    var(--tw-gradient-position),
+    var(--tw-gradient-from) var(--tw-gradient-from-position),
+    var(--tw-gradient-via) var(--tw-gradient-via-position),
+    var(--tw-gradient-to) var(--tw-gradient-to-position)
+  ) !important;
+}
+
+html.dark .to-white,
+html.dark .to-slate-50,
+html.dark .to-gray-50,
+html.dark .to-indigo-50,
+html.dark .to-cyan-50,
+html.dark .to-orange-50,
+html.dark .to-teal-50 {
+  --tw-gradient-to: #0b1120 !important;
+}
+
+/* How It Works Step Circles in Dark Mode */
+html.dark .from-blue-50.to-blue-100 {
+  --tw-gradient-from: #172554 !important;
+  --tw-gradient-to: #1e3a8a !important;
+}
+
+html.dark .from-green-50.to-green-100 {
+  --tw-gradient-from: #052e16 !important;
+  --tw-gradient-to: #064e3b !important;
+}
+
+html.dark .from-cyan-50.to-cyan-100 {
+  --tw-gradient-from: #083344 !important;
+  --tw-gradient-to: #164e63 !important;
+}
+
+/* 4. Borders, Rings & Shadows in Dark Mode */
+html.dark .border-white,
+html.dark .border-slate-100,
+html.dark .border-gray-100,
+html.dark .border-slate-100\/90,
+html.dark .border-slate-200,
+html.dark .border-gray-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/60,
+html.dark .border-slate-300,
+html.dark .border-gray-300,
+html.dark .border-blue-100,
+html.dark .border-sky-100,
+html.dark .border-cyan-100,
+html.dark .border-emerald-100,
+html.dark .border-teal-100,
+html.dark .border-amber-100 {
+  border-color: #1e293b !important;
+}
+
+html.dark .ring-teal-50,
+html.dark .ring-slate-100 {
+  --tw-ring-color: #1e293b !important;
+}
+
+html.dark .shadow-slate-200\/50,
+html.dark .shadow-slate-200 {
+  --tw-shadow-color: rgba(2, 6, 23, 0.7) !important;
+}
+
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+/* 5. Tinted Status & Accent Surfaces in Dark Mode */
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-100,
+html.dark .bg-sky-50,
+html.dark .bg-sky-100 {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+  color: #93c5fd !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/90,
+html.dark .bg-teal-50\/30,
+html.dark .bg-teal-100,
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-100,
+html.dark .bg-green-50,
+html.dark .bg-green-100,
+html.dark .bg-cyan-50 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/70,
+html.dark .bg-red-50,
+html.dark .bg-red-100 {
+  background-color: rgba(244, 63, 94, 0.16) !important;
+  color: #fda4af !important;
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-100,
+html.dark .bg-yellow-50,
+html.dark .bg-yellow-100,
+html.dark .bg-orange-50 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  color: #fcd34d !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-purple-50,
+html.dark .bg-purple-100 {
+  background-color: rgba(139, 92, 246, 0.16) !important;
+  color: #c4b5fd !important;
+  border-color: rgba(139, 92, 246, 0.3) !important;
+}
+
+/* 6. Custom Component Classes & Form Controls in Dark Mode */
+html.dark .page-title {
+  color: #f8fafc;
+}
+
+html.dark .page-subtitle {
+  color: #94a3b8;
+}
+
+html.dark .page-badge {
+  background-color: rgba(13, 148, 136, 0.18);
+  color: #5eead4;
+  border-color: rgba(13, 148, 136, 0.35);
+}
+
+html.dark .card-container,
+html.dark .table-wrapper {
+  background-color: #111c2d;
+  border-color: #1e293b;
+}
+
+html.dark .table-th {
+  background-color: #0f172a;
+  color: #94a3b8;
+  border-bottom-color: #1e293b;
+}
+
+html.dark .table-td,
+html.dark .table-wrapper table tbody tr > td {
+  color: #e2e8f0;
+  border-bottom-color: #1e293b;
+}
+
+html.dark .table-tr-hover:hover {
+  background-color: rgba(30, 41, 59, 0.5);
+}
+
+html.dark .search-bar-input,
+html.dark .form-input,
+html.dark .form-select,
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a;
+  border-color: #26354d;
+  color: #f8fafc;
+}
+
+html.dark .search-bar-input:focus,
+html.dark .form-input:focus,
+html.dark .form-select:focus {
+  background-color: #131f33;
+  border-color: #14b8a6;
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.2);
+}
+
+html.dark .btn-secondary {
+  background-color: #162235;
+  border-color: #26354d;
+  color: #e2e8f0;
+}
+
+html.dark .btn-secondary:hover {
+  background-color: #1e293b;
+  color: #ffffff;
+  border-color: #334155;
+}
+
+/* Buttons with bg-white inside bg-white cards get an elevated dark surface & visible border */
+html.dark .bg-white a.bg-white,
+html.dark .bg-white button.bg-white {
+  background-color: #1a273d !important;
+  border-color: #334155 !important;
+}
+
+/* Keep White Buttons inside Hero Headers Readable in Dark Mode */
+html.dark .from-emerald-600 a.bg-white,
+html.dark .from-emerald-600 button.bg-white,
+html.dark .from-sky-700 a.bg-white,
+html.dark .from-sky-700 button.bg-white,
+html.dark .from-primary a.bg-white,
+html.dark .from-primary button.bg-white {
+  background-color: #ffffff !important;
+  color: #0f766e !important;
+}
+
+/* Scrollbar in Dark Mode */
+html.dark ::-webkit-scrollbar-track {
+  background: #0b1120;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
 }
 
 @keyframes progressFillBar {
