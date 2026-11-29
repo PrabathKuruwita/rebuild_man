@@ -5,14 +5,16 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell } from "lucide-react";
+import { UserCircle, Bell, Sun, Moon } from "lucide-react";
 import MobileNav from "./MobileNav";
 import { useNotifications } from "@/lib/NotificationContext";
+import { useTheme } from "@/lib/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
@@ -213,6 +215,20 @@ export default function Navbar() {
 
           {/* Search + Auth Section */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
+            {/* Theme Toggle Button (Always visible on desktop & mobile) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className={`p-2 transition-colors cursor-pointer touch-manipulation ${
+                isSolid
+                  ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+                  : "text-slate-200 hover:text-white hover:bg-white/10 border border-white/20"
+              }`}
+            >
+              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            </button>
             {/* Desktop Auth Buttons (Unauthenticated) */}
             {!user ? (
               <>

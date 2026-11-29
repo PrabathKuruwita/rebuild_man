@@ -96,7 +96,7 @@ export default function ManageAdminsPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       <div className="page-header-container">
         <h1 className="page-title">Manage Organization Admins</h1>
         <p className="page-subtitle">

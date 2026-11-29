@@ -35,7 +35,9 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  experimental: {},
+  experimental: {
+    agentUpgrade: "security",
+  },
 };
 
 export default nextConfig;

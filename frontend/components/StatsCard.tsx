@@ -1,5 +1,4 @@
 import React from "react";
-import ElevatedCard from "./ElevatedCard";
 import AnimatedStat from "./AnimatedStat";
 
 export interface StatsCardProps {
@@ -25,6 +24,7 @@ export interface StatsCardProps {
   iconBg?: string;
   iconColor?: string;
   isDominant?: boolean;
+  className?: string;
   children?: React.ReactNode;
 }
 
@@ -38,126 +38,91 @@ export default function StatsCard({
   iconBg,
   iconColor,
   isDominant = false,
+  className = "",
   children,
 }: StatsCardProps) {
-  // Map color or status to visual classes
-  const colorMap: Record<string, { bg: string; text: string }> = {
-    critical: {
-      bg: "bg-rose-50",
-      text: "text-rose-600",
-    },
-    rose: {
-      bg: "bg-rose-50",
-      text: "text-rose-600",
-    },
-    warning: {
-      bg: "bg-amber-50",
-      text: "text-amber-600",
-    },
-    amber: {
-      bg: "bg-amber-50",
-      text: "text-amber-600",
-    },
-    orange: {
-      bg: "bg-orange-50",
-      text: "text-orange-600",
-    },
-    success: {
-      bg: "bg-emerald-50",
-      text: "text-emerald-600",
-    },
-    emerald: {
-      bg: "bg-emerald-50",
-      text: "text-emerald-600",
-    },
-    purple: {
-      bg: "bg-purple-50",
-      text: "text-purple-600",
-    },
-    indigo: {
-      bg: "bg-indigo-50",
-      text: "text-indigo-600",
-    },
-    blue: {
-      bg: "bg-blue-50",
-      text: "text-blue-600",
-    },
-    teal: {
-      bg: "bg-teal-50",
-      text: "text-teal-600",
-    },
-    slate: {
-      bg: "bg-slate-50",
-      text: "text-slate-500",
-    },
-    neutral: {
-      bg: "bg-slate-50",
-      text: "text-slate-500",
-    },
+  // Argon circular gradient map for icons
+  const gradientMap: Record<string, string> = {
+    critical: "bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/20",
+    rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/20",
+    warning: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20",
+    amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20",
+    orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-orange-500/20",
+    success: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/20",
+    emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/20",
+    purple: "bg-gradient-to-br from-purple-500 to-violet-600 text-white shadow-purple-500/20",
+    indigo: "bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-indigo-500/20",
+    blue: "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-blue-500/20",
+    teal: "bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-teal-500/20",
+    slate: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-500/20",
+    neutral: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-500/20",
   };
 
   const selectedKey = color || status || "neutral";
-  const preset = colorMap[selectedKey] || colorMap.neutral;
-  const bgClass = iconBg || preset.bg;
-  const textClass = iconColor || preset.text;
-  
-  // Try to parse the value for animation
+  const gradientClass =
+    iconBg || iconColor
+      ? `${iconBg || "bg-emerald-50"} ${iconColor || "text-emerald-600"}`
+      : gradientMap[selectedKey] || gradientMap.neutral;
+
+  // Parse numeric part for AnimatedStat
   let numValue: number | null = null;
   let prefix = "";
   let suffix = "";
-  
-  if (typeof value === 'number') {
+
+  if (typeof value === "number") {
     numValue = value;
-  } else if (typeof value === 'string') {
+  } else if (typeof value === "string") {
     const match = value.match(/^([^0-9]*)([0-9.,]+)([^0-9]*)$/);
     if (match) {
       prefix = match[1];
-      numValue = parseFloat(match[2].replace(/,/g, ''));
+      numValue = parseFloat(match[2].replace(/,/g, ""));
       suffix = match[3];
     }
   }
 
   return (
-    <ElevatedCard
-      className="p-4 sm:p-5 h-full flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-within:ring-2 focus-within:ring-slate-300"
-      isInteractive={true}
-      isDominant={isDominant}
+    <div
+      className={`h-full px-3.5 py-3 rounded-none bg-white shadow-sm border ${
+        isDominant ? "border-emerald-200/80 ring-1 ring-emerald-500/10" : "border-slate-200"
+      } hover:shadow-md hover:border-slate-300 transition-all duration-200 group flex flex-col justify-between ${className}`}
     >
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between gap-2.5">
+        {/* Left column: uppercase label, metric value, inline footer */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate font-label">
+              {label}
+            </span>
+            {status === "critical" && (
+              <span className="flex h-2 w-2 relative shrink-0" title="Critical Status">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+              </span>
+            )}
+          </div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight leading-tight font-heading truncate">
+            {numValue !== null && !isNaN(numValue) ? (
+              <AnimatedStat value={numValue} prefix={prefix} suffix={suffix} />
+            ) : (
+              value
+            )}
+          </div>
+          {subtext && (
+            <div className="text-xs text-slate-500 font-medium truncate font-body">
+              {subtext}
+            </div>
+          )}
+        </div>
+
+        {/* Right column: sharp square gradient icon container */}
         <div
-          className={`w-10 h-10 ${bgClass} ${textClass} rounded-lg flex items-center justify-center transition-transform duration-300 group-hover:scale-110`}
+          className={`w-9 h-9 rounded-none flex items-center justify-center shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 [&>svg]:w-4 [&>svg]:h-4 ${gradientClass}`}
         >
           {icon}
         </div>
-        {status === "critical" && (
-          <span className="flex h-3 w-3 relative" title="Critical Status">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-3 w-3 bg-status-critical"></span>
-          </span>
-        )}
       </div>
-      <div className="flex-grow">
-        <div className="text-slate-500 text-xs font-bold uppercase tracking-widest font-label">
-          {label}
-        </div>
-        <div className="text-2xl lg:text-3xl font-heading font-black text-slate-900 mt-0.5">
-          {numValue !== null && !isNaN(numValue) ? (
-            <AnimatedStat value={numValue} prefix={prefix} suffix={suffix} />
-          ) : (
-            value
-          )}
-        </div>
-        {subtext && (
-          <div className="text-slate-400 text-xs font-medium mt-1 mb-1 font-body">
-            {subtext}
-          </div>
-        )}
-        {children && (
-          <div className="mt-4">
-            {children}
-          </div>
-        )}
-      </div>
-    </ElevatedCard>
+
+      {children && <div className="mt-2 pt-2 border-t border-slate-100">{children}</div>}
+    </div>
   );
 }

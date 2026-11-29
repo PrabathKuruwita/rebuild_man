@@ -30,7 +30,7 @@ export default function ProfilePage() {
     <div className="min-h-screen bg-slate-50 pb-20">
       {/* Teal Header Section - Matches Theme */}
       <div className="bg-gradient-to-r from-primary to-teal-800 text-white pt-16 pb-32">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
               <div className="inline-block px-3 py-1 bg-white/10 rounded-lg text-[10px] font-bold tracking-widest uppercase mb-3 sm:mb-4">
@@ -66,7 +66,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Profile Content - Matches two-column layout in Image 2 */}
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 -mt-20">
+      <div className="w-full px-4 sm:px-6 lg:px-8 -mt-20">
         <ProfileFormContent
           key={user.id || user.email}
           user={user}

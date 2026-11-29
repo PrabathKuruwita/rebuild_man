@@ -883,3 +883,163 @@ export const sendBroadcastNotification = (payload: { audience: string; title: st
     body: JSON.stringify(payload),
   });
 
+// News, Special Occasion & Fundraising Broadcasts
+export type NewsBroadcastCategory =
+  | "SPECIAL_OCCASION"
+  | "FUNDRAISING"
+  | "URGENT_NEED"
+  | "ANNOUNCEMENT";
+
+export interface NewsBroadcast {
+  id: string;
+  title: string;
+  category: NewsBroadcastCategory;
+  content: string;
+  imageUrl?: string;
+  image_url?: string;
+  ctaText?: string;
+  cta_text?: string;
+  ctaLink?: string;
+  cta_link?: string;
+  audience?: string;
+  sendEmail: boolean;
+  send_email?: boolean;
+  showPopup: boolean;
+  show_popup?: boolean;
+  isActive: boolean;
+  is_active?: boolean;
+  emailsQueued?: number;
+  emails_queued?: number;
+  createdAt: string;
+  created_at?: string;
+  createdBy?: number | null;
+  created_by_username?: string | null;
+}
+
+export interface CreateNewsBroadcastInput {
+  title: string;
+  category: NewsBroadcastCategory;
+  content: string;
+  imageFile?: File | null;
+  imageUrl?: string;
+  ctaText?: string;
+  ctaLink?: string;
+  audience?: string;
+  sendEmail: boolean;
+  showPopup: boolean;
+  isActive?: boolean;
+}
+
+export const getNewsBroadcasts = async (): Promise<NewsBroadcast[]> => {
+  const response = await fetchAPI<ApiListResponse<NewsBroadcast> | NewsBroadcast[]>(
+    "/broadcasts/",
+  );
+  return unwrapListResponse(response);
+};
+
+export const getLatestPopupBroadcast = async (): Promise<NewsBroadcast | null> => {
+  try {
+    const res = await fetchAPI<NewsBroadcast | null>("/broadcasts/latest-popup/");
+    if (!res || !res.id) return null;
+    return res;
+  } catch {
+    return null;
+  }
+};
+
+export const createNewsBroadcast = async (
+  input: CreateNewsBroadcastInput,
+): Promise<NewsBroadcast> => {
+  if (input.imageFile) {
+    const formData = new FormData();
+    formData.append("title", input.title);
+    formData.append("category", input.category);
+    formData.append("content", input.content);
+    formData.append("image", input.imageFile);
+    if (input.imageUrl) formData.append("image_url", input.imageUrl);
+    if (input.ctaText !== undefined) formData.append("cta_text", input.ctaText);
+    if (input.ctaLink !== undefined) formData.append("cta_link", input.ctaLink);
+    if (input.audience) formData.append("audience", input.audience);
+    formData.append("send_email", String(input.sendEmail));
+    formData.append("show_popup", String(input.showPopup));
+    formData.append("is_active", String(input.isActive ?? true));
+
+    let token: string | null = null;
+    if (typeof window !== "undefined") {
+      token = localStorage.getItem("accessToken");
+    }
+
+    let response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    });
+
+    if (response.status === 401 && typeof window !== "undefined") {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${newToken}`,
+          },
+          body: formData,
+        });
+      }
+    }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(errText || `Broadcast upload failed (${response.status})`);
+    }
+
+    return response.json();
+  }
+
+  return fetchAPI<NewsBroadcast>("/broadcasts/", {
+    method: "POST",
+    body: JSON.stringify({
+      title: input.title,
+      category: input.category,
+      content: input.content,
+      imageUrl: input.imageUrl || "",
+      image_url: input.imageUrl || "",
+      ctaText: input.ctaText || "Support This Campaign",
+      cta_text: input.ctaText || "Support This Campaign",
+      ctaLink: input.ctaLink || "/needs",
+      cta_link: input.ctaLink || "/needs",
+      audience: input.audience || "ALL",
+      sendEmail: input.sendEmail,
+      send_email: input.sendEmail,
+      showPopup: input.showPopup,
+      show_popup: input.showPopup,
+      isActive: input.isActive ?? true,
+      is_active: input.isActive ?? true,
+    }),
+  });
+};
+
+export const updateNewsBroadcast = (
+  id: string,
+  data: Partial<{
+    isActive: boolean;
+    is_active: boolean;
+    showPopup: boolean;
+    show_popup: boolean;
+    title: string;
+    content: string;
+  }>,
+): Promise<NewsBroadcast> =>
+  fetchAPI<NewsBroadcast>(`/broadcasts/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+
+export const deleteNewsBroadcast = (id: string): Promise<void> =>
+  fetchAPI<void>(`/broadcasts/${id}/`, {
+    method: "DELETE",
+  });
+
+

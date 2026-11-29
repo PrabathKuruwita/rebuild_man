@@ -278,3 +278,7 @@ logs/
 *.ori
 *.orig
 *.old
+
+# Next.js auto-generated AI agent rules
+AGENTS.md
+frontend/AGENTS.md

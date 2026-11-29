@@ -55,7 +55,7 @@ export default function DocumentsPage() {
   if (loading) return <PageLoading />;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
       {/* Header */}
       <div className="page-header-container flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
