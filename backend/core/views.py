@@ -8,10 +8,12 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.throttling import SimpleRateThrottle
 from django.core.cache import cache
 from django.core.files.base import ContentFile
+from django.db import connections
 from django.db.models import Q
 import hashlib
 import hmac
 import io
+import sys
 import time
 import threading
 import uuid
@@ -2169,8 +2171,12 @@ def _compress_and_validate_issue_photo(uploaded_file):
 
 def _lazy_purge_expired_issues_async():
     """Run opportunistic TTL cleanup at most once every 5 minutes without blocking requests."""
-    if getattr(settings, 'TESTING', False) or 'sqlite3' in str(settings.DATABASES.get('default', {}).get('ENGINE', '')):
-        # Avoid SQLite write-lock contention across threads during local dev/tests; run synchronously if due
+    if (
+        getattr(settings, 'TESTING', False)
+        or 'test' in sys.argv
+        or 'sqlite3' in str(settings.DATABASES.get('default', {}).get('ENGINE', ''))
+    ):
+        # Avoid cross-thread DB connections/locks during tests and SQLite dev; run synchronously if due
         if cache.get('issue_reports_purge_lock'):
             return
         cache.set('issue_reports_purge_lock', True, timeout=300)
@@ -2193,6 +2199,9 @@ def _lazy_purge_expired_issues_async():
                 logger.info(f"[IssueReports TTL] Auto-purged {purged} expired issue report(s) and freed disk images.")
         except Exception as err:
             logger.warning(f"[IssueReports TTL] Background purge failed: {err}")
+        finally:
+            # Close this background thread's Django DB connections so PostgreSQL sessions don't leak
+            connections.close_all()
 
     threading.Thread(target=_run, daemon=True).start()
 
