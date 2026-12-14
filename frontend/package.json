@@ -12,7 +12,6 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "cross-env": "^10.1.0",
     "html2pdf.js": "^0.14.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.7.0",
@@ -29,6 +28,7 @@
     "@types/node": "20.19.40",
     "@types/react": "19.2.14",
     "@types/react-dom": "^19",
+    "cross-env": "^10.1.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
