@@ -4,6 +4,7 @@ import "./globals.css";
 import Navbar from "@/components/Navbar";
 import OrgAdminLayoutWrapper from "@/components/OrgAdminLayoutWrapper";
 import NewsBroadcastPopup from "@/components/NewsBroadcastPopup";
+import FloatingReportIssueButton from "@/components/FloatingReportIssueButton";
 import { AuthProvider } from "@/lib/AuthContext";
 import { NotificationProvider } from "@/lib/NotificationContext";
 import { ThemeProvider } from "@/lib/ThemeContext";
@@ -16,7 +17,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Parithyaga Donations",
+  title: "NeedMap Donations",
   description: "Track and manage organizational needs with priority-based allocation",
 };
 
@@ -36,6 +37,7 @@ export default function RootLayout({
             <NotificationProvider>
               <Navbar />
               <NewsBroadcastPopup />
+              <FloatingReportIssueButton />
               <OrgAdminLayoutWrapper>
                 {children}
               </OrgAdminLayoutWrapper>

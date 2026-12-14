@@ -22,6 +22,7 @@ from .views import (
     system_stats,
     NotificationViewSet,
     NewsBroadcastViewSet,
+    CommunityIssueReportViewSet,
 )
 from .search_views import search
 
@@ -37,6 +38,7 @@ router.register(r'donors', DonorUserViewSet, basename='donors')
 router.register(r'admin/approvals', AdminApprovalViewSet, basename='admin_approval')
 router.register(r'notifications', NotificationViewSet, basename='notification')
 router.register(r'broadcasts', NewsBroadcastViewSet, basename='broadcast')
+router.register(r'issue-reports', CommunityIssueReportViewSet, basename='issue_report')
 
 # The API URLs are now determined automatically by the router.
 urlpatterns = [

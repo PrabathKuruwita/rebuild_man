@@ -36,7 +36,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // After hydration on the client, sync state from localStorage
   useEffect(() => {
-    const saved = localStorage.getItem("parithyaga-theme");
+    const saved = localStorage.getItem("needmap-theme");
     const resolvedTheme: Theme = saved === "dark" ? "dark" : "light";
     applyThemeToDOM(resolvedTheme);
     if (resolvedTheme !== "light") {
@@ -49,7 +49,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(newTheme);
     applyThemeToDOM(newTheme);
     if (typeof window !== "undefined") {
-      localStorage.setItem("parithyaga-theme", newTheme);
+      localStorage.setItem("needmap-theme", newTheme);
     }
   };
 
@@ -58,7 +58,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const next: Theme = prev === "dark" ? "light" : "dark";
       applyThemeToDOM(next);
       if (typeof window !== "undefined") {
-        localStorage.setItem("parithyaga-theme", next);
+        localStorage.setItem("needmap-theme", next);
       }
       return next;
     });

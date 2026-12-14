@@ -1,0 +1,950 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Camera,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  HeartHandshake,
+  Search,
+  RefreshCw,
+  Trash2,
+  Building2,
+  UserCheck,
+  User as UserIcon,
+  MapPin,
+  Plus,
+  Image as ImageIcon,
+  ArrowUpRight,
+  Sparkles,
+  X,
+  Timer,
+  AlertTriangle,
+  Loader2,
+} from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import {
+  CommunityIssueReport,
+  IssueReportStatus,
+  Organization,
+  getIssueReports,
+  getOrganizations,
+  verifyIssueReport,
+  resolveIssueReport,
+  rejectIssueReport,
+  contributeToIssueReport,
+  convertIssueToNeed,
+  deleteIssueReport,
+  purgeExpiredIssueReports,
+  issueCategoryLabels,
+  issueStatusLabels,
+} from "@/lib/api";
+import ReportIssueModal from "./ReportIssueModal";
+
+interface CommunityIssuesTableProps {
+  roleView: "DONOR" | "ORG_ADMIN" | "ADMIN";
+  organizationId?: number;
+  title?: string;
+  subtitle?: string;
+}
+
+const STATUS_BADGE_CLASSES: Record<IssueReportStatus, string> = {
+  PENDING_REVIEW: "bg-amber-50 text-amber-700 border-amber-200",
+  VERIFIED_OPEN: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  IN_PROGRESS: "bg-blue-50 text-blue-700 border-blue-200",
+  RESOLVED: "bg-slate-100 text-slate-700 border-slate-300",
+  REJECTED: "bg-red-50 text-red-700 border-red-200",
+};
+
+function formatCountdown(hours: number | null | undefined): string | null {
+  if (hours === null || hours === undefined) return null;
+  if (hours <= 0) return "Deleting soon";
+  if (hours < 24) return `Auto-deletes in ${Math.ceil(hours)}h`;
+  const days = Math.ceil(hours / 24);
+  return `Auto-deletes in ${days}d`;
+}
+
+export default function CommunityIssuesTable({
+  roleView,
+  organizationId,
+  title,
+  subtitle,
+}: CommunityIssuesTableProps) {
+  const { user } = useAuth();
+  const [reports, setReports] = useState<CommunityIssueReport[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  // Filters
+  const [donorScope, setDonorScope] = useState<"verified" | "mine">("verified");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [orgFilter, setOrgFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Modals
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [lightboxReport, setLightboxReport] = useState<CommunityIssueReport | null>(null);
+  const [contributeTarget, setContributeTarget] = useState<CommunityIssueReport | null>(null);
+  const [pledgeNote, setPledgeNote] = useState("");
+  const [resolveTarget, setResolveTarget] = useState<CommunityIssueReport | null>(null);
+  const [retentionDays, setRetentionDays] = useState<number>(7);
+
+  const loadReports = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getIssueReports({
+        scope: roleView === "DONOR" ? donorScope : "all",
+        status: statusFilter,
+        organization: roleView !== "ORG_ADMIN" ? orgFilter : undefined,
+        search: searchQuery,
+      });
+      setReports(data);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Failed to load community issue reports.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [roleView, donorScope, statusFilter, orgFilter, searchQuery]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      if (active) {
+        void loadReports();
+      }
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [loadReports]);
+
+  useEffect(() => {
+    if (roleView !== "ORG_ADMIN") {
+      getOrganizations()
+        .then(setOrganizations)
+        .catch(() => setOrganizations([]));
+    }
+  }, [roleView]);
+
+  const stats = useMemo(() => {
+    const pending = reports.filter((r) => r.status === "PENDING_REVIEW").length;
+    const verified = reports.filter((r) => r.status === "VERIFIED_OPEN").length;
+    const inProgress = reports.filter((r) => r.status === "IN_PROGRESS").length;
+    const resolved = reports.filter((r) => r.status === "RESOLVED").length;
+    return { total: reports.length, pending, verified, inProgress, resolved };
+  }, [reports]);
+
+  const handleVerify = async (report: CommunityIssueReport) => {
+    setActionLoadingId(report.id);
+    setFeedback(null);
+    try {
+      await verifyIssueReport(report.id);
+      setFeedback({
+        type: "success",
+        text: `Verified "${report.title}" (${report.reference_code}). It is now visible to Registered Donors!`,
+      });
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not verify report.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleReject = async (report: CommunityIssueReport) => {
+    setActionLoadingId(report.id);
+    setFeedback(null);
+    try {
+      await rejectIssueReport(report.id);
+      setFeedback({
+        type: "success",
+        text: `Rejected "${report.title}". Photo & database record scheduled for automatic deletion in 24 hours.`,
+      });
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not reject report.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleConvertToNeed = async (report: CommunityIssueReport) => {
+    setActionLoadingId(report.id);
+    setFeedback(null);
+    try {
+      await convertIssueToNeed(report.id);
+      setFeedback({
+        type: "success",
+        text: `Converted "${report.title}" into an official Need Item for ${report.organization_name}!`,
+      });
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not convert issue to Need Item.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleConfirmResolve = async () => {
+    if (!resolveTarget) return;
+    setActionLoadingId(resolveTarget.id);
+    setFeedback(null);
+    try {
+      await resolveIssueReport(resolveTarget.id, retentionDays);
+      setFeedback({
+        type: "success",
+        text:
+          retentionDays === 0
+            ? `Resolved and immediately deleted "${resolveTarget.title}" & its image from server storage.`
+            : `Marked "${resolveTarget.title}" as Resolved. It will auto-delete from DB & disk in ${retentionDays} day(s).`,
+      });
+      setResolveTarget(null);
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not resolve issue.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleSubmitContribution = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!contributeTarget || !pledgeNote.trim()) return;
+    setActionLoadingId(contributeTarget.id);
+    setFeedback(null);
+    try {
+      await contributeToIssueReport(contributeTarget.id, pledgeNote.trim());
+      setFeedback({
+        type: "success",
+        text: `Thank you! Your offer to support "${contributeTarget.title}" has been sent to ${contributeTarget.organization_name}.`,
+      });
+      setContributeTarget(null);
+      setPledgeNote("");
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not submit contribution offer.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleDelete = async (report: CommunityIssueReport) => {
+    setActionLoadingId(report.id);
+    setFeedback(null);
+    try {
+      await deleteIssueReport(report.id);
+      setFeedback({
+        type: "success",
+        text: `Deleted report ${report.reference_code} and freed its disk photo.`,
+      });
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not delete report.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handlePurgeExpired = async () => {
+    setActionLoadingId("purge-all");
+    setFeedback(null);
+    try {
+      const res = await purgeExpiredIssueReports();
+      setFeedback({
+        type: "success",
+        text: `Auto-cleanup complete: purged ${res.purged_count} expired report(s) and disk image(s).`,
+      });
+      await loadReports();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Purge failed.",
+      });
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const defaultTitle =
+    roleView === "ADMIN"
+      ? "All Community Issue Reports (Platform-Wide)"
+      : roleView === "ORG_ADMIN"
+        ? "Reported Organization Issues & Improvements"
+        : "Community Reported Issues";
+
+  const defaultSubtitle =
+    roleView === "ADMIN"
+      ? "Review photo reports from community visitors & donors across all organizations. Solved issues auto-clean from DB & disk."
+      : roleView === "ORG_ADMIN"
+        ? "Issues spotted at your organization by visitors or donors. Verify to open for donor support, convert to an official need, or mark solved."
+        : "Browse verified issues spotted at organizations across Sri Lanka to offer help, or submit a new issue you noticed.";
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      {/* Section Header */}
+      <div className="p-5 sm:p-6 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <Camera className="w-3.5 h-3.5" />
+              Community Sightings
+            </span>
+            {roleView === "ADMIN" && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                <Timer className="w-3 h-3" />
+                Auto-TTL Storage Protection
+              </span>
+            )}
+          </div>
+          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+            {title || defaultTitle}
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            {subtitle || defaultSubtitle}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsReportModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Report an Issue
+          </button>
+
+          {roleView === "ADMIN" && (
+            <button
+              type="button"
+              onClick={handlePurgeExpired}
+              disabled={actionLoadingId === "purge-all"}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+              title="Immediately delete all resolved/rejected issues past their retention timer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Purge Expired
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void loadReports()}
+            className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+            title="Refresh reports"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      {/* Donor Sub-Tabs + Filters Bar */}
+      <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {roleView === "DONOR" && (
+            <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setDonorScope("verified")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  donorScope === "verified"
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Verified Issues to Support
+              </button>
+              <button
+                type="button"
+                onClick={() => setDonorScope("mine")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  donorScope === "mine"
+                    ? "bg-emerald-600 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                My Reported Issues
+              </button>
+            </div>
+          )}
+
+          {/* Quick Status Counters */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">
+              Total: {stats.total}
+            </span>
+            {roleView !== "DONOR" && (
+              <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+                Pending: {stats.pending}
+              </span>
+            )}
+            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+              Verified Open: {stats.verified}
+            </span>
+            <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-800">
+              Donor Pledged: {stats.inProgress}
+            </span>
+          </div>
+        </div>
+
+        {/* Search & Filter Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-initial">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search issue, reporter, org..."
+              className="w-full sm:w-52 pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          {roleView !== "ORG_ADMIN" && organizations.length > 0 && (
+            <select
+              value={orgFilter}
+              onChange={(e) => setOrgFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="ALL">All Organizations</option>
+              {organizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {roleView !== "DONOR" && (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="PENDING_REVIEW">Pending Review</option>
+              <option value="VERIFIED_OPEN">Verified &amp; Open</option>
+              <option value="IN_PROGRESS">Donor Pledged</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="REJECTED">Rejected</option>
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {feedback && (
+        <div
+          className={`mx-5 mt-4 px-4 py-3 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+            feedback.type === "success"
+              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+              : "bg-red-50 text-red-800 border-red-200"
+          }`}
+        >
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Responsive Table */}
+      <div className="overflow-x-auto">
+        {loading ? (
+          <div className="py-12 flex flex-col items-center justify-center text-slate-500 gap-2">
+            <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+            <span className="text-xs font-medium">Loading community issue reports...</span>
+          </div>
+        ) : reports.length === 0 ? (
+          <div className="py-12 px-6 text-center space-y-2">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+              <Camera className="w-6 h-6" />
+            </div>
+            <p className="text-sm font-bold text-slate-800">No community issue reports found</p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              {roleView === "DONOR" && donorScope === "mine"
+                ? "You haven't reported any issues yet. Spot something that needs fixing at a hospital or school? Click 'Report an Issue' to submit a photo!"
+                : "When community visitors or donors report an issue with a photo, it will appear right here."}
+            </p>
+          </div>
+        ) : (
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th className="py-3 px-4">Photo &amp; Issue</th>
+                <th className="py-3 px-4">Organization</th>
+                <th className="py-3 px-4">Posted By (Reporter)</th>
+                <th className="py-3 px-4">Status &amp; Auto-Clean</th>
+                <th className="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+              {reports.map((report) => {
+                const countdown = formatCountdown(report.expires_in_hours);
+                const isBusy = actionLoadingId === report.id;
+                const isOwnPending =
+                  roleView === "DONOR" &&
+                  report.reported_by === user?.id &&
+                  report.status === "PENDING_REVIEW";
+
+                return (
+                  <tr key={report.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                    {/* Col 1: Photo Thumbnail + Issue Summary */}
+                    <td className="py-3.5 px-4 max-w-sm">
+                      <div className="flex items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setLightboxReport(report)}
+                          className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
+                          title="Click to inspect full photo"
+                        >
+                          {report.photo_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={report.photo_url}
+                              alt={report.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon className="w-5 h-5 text-slate-400" />
+                          )}
+                        </button>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                            <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {report.reference_code}
+                            </span>
+                            <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                              {issueCategoryLabels[report.category] || report.category}
+                            </span>
+                          </div>
+                          <p className="font-bold text-slate-900 leading-snug">{report.title}</p>
+                          <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
+                            {report.message}
+                          </p>
+                          {report.location_detail && (
+                            <p className="text-[11px] text-slate-500 mt-1 inline-flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-slate-400" />
+                              {report.location_detail}
+                            </p>
+                          )}
+                          {report.pledged_by_name && (
+                            <div className="mt-1.5 p-2 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] text-blue-900">
+                              <strong>Donor Support ({report.pledged_by_name}):</strong>{" "}
+                              {report.pledge_note}
+                            </div>
+                          )}
+                          {report.converted_need_name && (
+                            <p className="mt-1 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                              <Sparkles className="w-3 h-3" />
+                              Converted to Need: {report.converted_need_name}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Col 2: Organization */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-start gap-2">
+                        <Building2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-bold text-slate-900 text-xs sm:text-sm">
+                            {report.organization_name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {report.organization_district}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    {/* Col 3: Posted User Details */}
+                    <td className="py-3.5 px-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          {report.is_verified_donor_report ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              <UserCheck className="w-3 h-3" />
+                              Verified Donor
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                              <UserIcon className="w-3 h-3" />
+                              Guest Reporter
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-semibold text-slate-900 text-xs">
+                          {report.reporter_name}
+                        </p>
+                        {report.reporter_contact && (
+                          <p className="text-[11px] text-slate-500">{report.reporter_contact}</p>
+                        )}
+                        <p className="text-[10px] text-slate-400">
+                          {new Date(report.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </td>
+
+                    {/* Col 4: Status & Auto-Delete Timer */}
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="space-y-1.5">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                            STATUS_BADGE_CLASSES[report.status]
+                          }`}
+                        >
+                          {report.status === "RESOLVED" ? (
+                            <CheckCircle2 className="w-3 h-3" />
+                          ) : report.status === "REJECTED" ? (
+                            <XCircle className="w-3 h-3" />
+                          ) : (
+                            <Clock className="w-3 h-3" />
+                          )}
+                          {issueStatusLabels[report.status] || report.status}
+                        </span>
+                        {countdown && (
+                          <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
+                            <Timer className="w-3 h-3 text-amber-600" />
+                            <span>{countdown}</span>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+
+                    {/* Col 5: Role-Scoped Actions */}
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {/* DONOR ACTIONS */}
+                        {roleView === "DONOR" &&
+                          (report.status === "VERIFIED_OPEN" ||
+                            report.status === "IN_PROGRESS") && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setContributeTarget(report);
+                                setPledgeNote("");
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              <HeartHandshake className="w-3.5 h-3.5" />
+                              Contribute / Help Fix
+                            </button>
+                          )}
+
+                        {isOwnPending && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDelete(report)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Withdraw
+                          </button>
+                        )}
+
+                        {/* ORG ADMIN & SUPER ADMIN ACTIONS */}
+                        {(roleView === "ORG_ADMIN" || roleView === "ADMIN") && (
+                          <>
+                            {report.status === "PENDING_REVIEW" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleVerify(report)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                title="Verify & publish so Donors can contribute"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Approve for Donors
+                              </button>
+                            )}
+
+                            {!report.converted_need_item &&
+                              (report.status === "PENDING_REVIEW" ||
+                                report.status === "VERIFIED_OPEN") && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => void handleConvertToNeed(report)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold cursor-pointer"
+                                  title="Convert this report into an official trackable Need Item"
+                                >
+                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                  Convert to Need
+                                </button>
+                              )}
+
+                            {report.status !== "RESOLVED" && report.status !== "REJECTED" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setResolveTarget(report);
+                                  setRetentionDays(7);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Mark Solved
+                              </button>
+                            )}
+
+                            {report.status === "PENDING_REVIEW" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleReject(report)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                                title="Reject spam/invalid report (auto-deletes in 24h)"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Reject
+                              </button>
+                            )}
+
+                            {(report.status === "RESOLVED" || report.status === "REJECTED") && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleDelete(report)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                                title="Delete immediately from DB and disk"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Delete Now
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Photo Lightbox Modal */}
+      {lightboxReport && (
+        <div
+          className="fixed inset-0 z-[10060] bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxReport(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">{lightboxReport.title}</h3>
+                <p className="text-xs text-slate-500">
+                  {lightboxReport.organization_name} &middot; {lightboxReport.reference_code}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxReport(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            {lightboxReport.photo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={lightboxReport.photo_url}
+                alt={lightboxReport.title}
+                className="w-full max-h-[60vh] object-contain bg-slate-950"
+              />
+            ) : (
+              <div className="py-12 text-center text-slate-400 text-sm">No photo attached</div>
+            )}
+            <div className="p-4 bg-slate-50 text-xs text-slate-700 space-y-1">
+              <p>{lightboxReport.message}</p>
+              <p className="text-slate-500">
+                Reported by <strong>{lightboxReport.reporter_name}</strong>
+                {lightboxReport.reporter_contact ? ` (${lightboxReport.reporter_contact})` : ""}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Donor Contribution Modal */}
+      {contributeTarget && (
+        <div
+          className="fixed inset-0 z-[10060] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setContributeTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-extrabold text-white">Contribute / Help Fix Issue</h3>
+                <p className="text-xs text-emerald-100">{contributeTarget.organization_name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setContributeTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmitContribution} className="p-5 space-y-4">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                <p className="font-bold text-slate-900">{contributeTarget.title}</p>
+                <p className="text-slate-600 mt-1">{contributeTarget.message}</p>
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  How would you like to help? *
+                </label>
+                <textarea
+                  required
+                  rows={3}
+                  value={pledgeNote}
+                  onChange={(e) => setPledgeNote(e.target.value)}
+                  placeholder="e.g., I can supply 3 replacement wheelchairs next Monday and coordinate directly with the hospital admin."
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setContributeTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoadingId === contributeTarget.id}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  {actionLoadingId === contributeTarget.id ? "Sending..." : "Confirm Support Offer"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Resolve & Auto-Delete TTL Modal */}
+      {resolveTarget && (
+        <div
+          className="fixed inset-0 z-[10060] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setResolveTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                <h3 className="text-base font-extrabold text-white">Mark Issue as Solved</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResolveTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-xs text-slate-600">
+                To keep database &amp; image storage lightweight, resolved issues and their uploaded photos are automatically removed after the retention timeframe below:
+              </p>
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                  Auto-Delete Photo &amp; Record After:
+                </label>
+                <select
+                  value={retentionDays}
+                  onChange={(e) => setRetentionDays(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900"
+                >
+                  <option value={7}>7 Days (Recommended)</option>
+                  <option value={3}>3 Days</option>
+                  <option value={1}>24 Hours</option>
+                  <option value={0}>Delete Immediately Now</option>
+                </select>
+              </div>
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Once expired, both the database record and the photo file in <code>/app/media/issue_reports/</code> are permanently deleted.
+                </span>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setResolveTarget(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoadingId === resolveTarget.id}
+                  onClick={() => void handleConfirmResolve()}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                >
+                  {actionLoadingId === resolveTarget.id ? "Updating..." : "Confirm Solved"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report Issue Modal Triggered From Table Header */}
+      <ReportIssueModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        defaultOrganizationId={organizationId}
+        onSubmitted={() => {
+          void loadReports();
+        }}
+      />
+    </div>
+  );
+}

@@ -27,7 +27,7 @@ def build_broadcast_email_html(
     label, accent_color, badge_bg = CATEGORY_LABELS.get(
         category, ('Platform Announcement', '#0d9488', '#f0fdfa')
     )
-    safe_title = html.escape(title or 'Parithyaga Announcement')
+    safe_title = html.escape(title or 'NeedMap Announcement')
     safe_content = html.escape(content or '').replace('\n', '<br/>')
     safe_cta_text = html.escape(cta_text or 'View Campaign / Donate Now')
 
@@ -35,7 +35,7 @@ def build_broadcast_email_html(
     if resolved_cta_link.startswith('/'):
         resolved_cta_link = f"{frontend_url.rstrip('/')}{resolved_cta_link}"
 
-    logo_url = f"{frontend_url.rstrip('/')}/images/Parithyaga_Logo.png"
+    logo_url = f"{frontend_url.rstrip('/')}/images/NeedMap_Logo.png"
 
     banner_block = ""
     if image_url and not image_url.startswith('data:'):
@@ -66,7 +66,7 @@ def build_broadcast_email_html(
               <table border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td align="left" style="vertical-align: middle;">
-                    <div style="font-size: 20px; font-weight: 800; letter-spacing: 0.3px; color: #ffffff;">Parithyaga</div>
+                    <div style="font-size: 20px; font-weight: 800; letter-spacing: 0.3px; color: #ffffff;">NeedMap</div>
                     <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.2px; color: #a7f3d0; margin-top: 2px;">National Healthcare Donation Platform</div>
                   </td>
                   <td align="right" style="vertical-align: middle;">
@@ -109,8 +109,8 @@ def build_broadcast_email_html(
           <!-- Footer -->
           <tr>
             <td style="background-color: #f8fafc; padding: 20px 28px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 12px;">
-              <p style="margin: 0 0 4px 0; font-weight: 600; color: #475569;">Parithyaga Sri Lanka — Verified Healthcare &amp; Community Support</p>
-              <p style="margin: 0;">You received this official broadcast because you are a registered supporter on Parithyaga.</p>
+              <p style="margin: 0 0 4px 0; font-weight: 600; color: #475569;">NeedMap Sri Lanka — Verified Healthcare &amp; Community Support</p>
+              <p style="margin: 0;">You received this official broadcast because you are a registered supporter on NeedMap.</p>
             </td>
           </tr>
         </table>
@@ -142,13 +142,13 @@ def send_broadcast_emails_async(
         try:
             frontend_url = getattr(settings, 'FRONTEND_URL', 'http://localhost:3000')
             label, _, _ = CATEGORY_LABELS.get(category, ('Announcement', '#0d9488', '#f0fdfa'))
-            subject = f"[{label}] {title} – Parithyaga"
+            subject = f"[{label}] {title} – NeedMap"
             plain_body = (
                 f"{title}\n"
                 f"Category: {label}\n\n"
                 f"{content}\n\n"
                 f"{cta_text or 'View Campaign'}: {cta_link or f'{frontend_url}/needs'}\n\n"
-                f"— The Parithyaga Team"
+                f"— The NeedMap Team"
             )
             html_body = build_broadcast_email_html(
                 title=title,

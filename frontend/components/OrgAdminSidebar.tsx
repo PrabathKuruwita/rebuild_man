@@ -8,6 +8,7 @@ import {
   ClipboardList,
   HeartHandshake,
   FileText,
+  Camera,
   List,
   Users,
   Building2,
@@ -76,6 +77,12 @@ export default function OrgAdminSidebar({
       icon: <Building2 size={20} />,
       active: (pathname === "/organizations" && isProfileTab) || (pathname.startsWith("/organizations/") && pathname.endsWith("/edit")),
     },
+    {
+      label: "Community Issues",
+      href: "/org-admin#community-issues",
+      icon: <Camera size={20} />,
+      active: false,
+    },
   ];
 
   return (
@@ -85,8 +92,8 @@ export default function OrgAdminSidebar({
         <div className={`h-16 sm:h-20 flex items-center px-6 border-b border-slate-200 mb-6 transition-all duration-300 ${isCollapsed ? "justify-center px-0" : ""}`}>
           <Link href="/" className="flex items-center gap-2 sm:gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg p-1">
             <Image 
-              src="/images/Parithyaga_Logo.png" 
-              alt="Parithyaga Logo" 
+              src="/images/NeedMap_Logo.png" 
+              alt="NeedMap Logo" 
               width={40} 
               height={40}
               priority
@@ -96,7 +103,7 @@ export default function OrgAdminSidebar({
             {!isCollapsed && (
               <div className="flex flex-col">
                 <span className="font-bold text-base text-slate-900 leading-tight tracking-tight whitespace-nowrap">
-                  Parithyaga
+                  NeedMap
                 </span>
                 <span className="text-[8px] text-slate-500 font-medium uppercase tracking-wider whitespace-nowrap">
                   Donation Platform

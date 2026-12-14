@@ -5,8 +5,9 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell, Sun, Moon } from "lucide-react";
+import { UserCircle, Bell, Sun, Moon, Camera } from "lucide-react";
 import MobileNav from "./MobileNav";
+import ReportIssueModal from "./ReportIssueModal";
 import { useNotifications } from "@/lib/NotificationContext";
 import { useTheme } from "@/lib/ThemeContext";
 
@@ -17,6 +18,7 @@ export default function Navbar() {
   const { theme, toggleTheme } = useTheme();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showReportIssueModal, setShowReportIssueModal] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -156,8 +158,8 @@ export default function Navbar() {
           >
             <Link href="/" className="flex items-center gap-2 sm:gap-3">
               <Image
-                src="/images/Parithyaga_Logo.png"
-                alt="Parithyaga Logo"
+                src="/images/NeedMap_Logo.png"
+                alt="NeedMap Logo"
                 width={50}
                 height={50}
                 priority
@@ -168,7 +170,7 @@ export default function Navbar() {
                 <span
                   className={`font-black text-lg sm:text-2xl leading-tight tracking-wide transition-colors duration-300 ${logoTextColor}`}
                 >
-                  PARITHYAGA
+                  NEEDMAP
                 </span>
               </div>
             </Link>
@@ -209,6 +211,18 @@ export default function Navbar() {
                 >
                   Contact Us
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowReportIssueModal(true)}
+                  className={`inline-flex items-center gap-1.5 font-label text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
+                    isSolid
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                      : "bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30"
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  Report Issue
+                </button>
               </>
             )}
           </div>
@@ -491,6 +505,11 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+
+      <ReportIssueModal
+        isOpen={showReportIssueModal}
+        onClose={() => setShowReportIssueModal(false)}
+      />
     </nav>
   );
 }
