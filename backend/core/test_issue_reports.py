@@ -208,3 +208,38 @@ class CommunityIssueReportTests(TestCase):
         self.assertEqual(CommunityIssueReport.objects.filter(id=report_id).count(), 0)
         import os
         self.assertFalse(os.path.exists(photo_path))
+
+    def test_lazy_purge_does_not_spawn_thread_during_tests_and_closes_connections_in_async(self):
+        from unittest.mock import patch
+        from django.conf import settings
+        from core.views import _lazy_purge_expired_issues_async
+
+        self.assertTrue(getattr(settings, "TESTING", False))
+
+        # Even if DB engine is PostgreSQL, TESTING=True must keep purge synchronous (no leaked session)
+        with patch("core.views.threading.Thread") as mock_thread:
+            cache.clear()
+            _lazy_purge_expired_issues_async()
+            mock_thread.assert_not_called()
+
+        # In production async mode (non-test, non-sqlite), worker must close thread DB connections
+        fake_pg_db = {"default": {"ENGINE": "django.db.backends.postgresql"}}
+        with (
+            patch.object(settings, "TESTING", False),
+            patch.object(settings, "DATABASES", fake_pg_db),
+            patch("core.views.sys.argv", ["gunicorn"]),
+            patch("core.views.CommunityIssueReport.purge_expired", return_value=0),
+            patch("core.views.connections.close_all") as mock_close_all,
+            patch("core.views.threading.Thread") as mock_thread,
+        ):
+            def run_inline(target=None, **kwargs):
+                class _ImmediateThread:
+                    def start(self_inner):
+                        target()
+                return _ImmediateThread()
+
+            mock_thread.side_effect = run_inline
+            cache.clear()
+            _lazy_purge_expired_issues_async()
+            mock_thread.assert_called_once()
+            mock_close_all.assert_called_once()
