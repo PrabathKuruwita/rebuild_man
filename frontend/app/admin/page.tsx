@@ -36,6 +36,7 @@ import {
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
+import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -831,6 +832,11 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+        </div>
+
+        {/* Platform-Wide Community Issue Reports Table (All Organizations) */}
+        <div id="community-issues" className="mt-6">
+          <CommunityIssuesTable roleView="ADMIN" />
         </div>
       </div>
 

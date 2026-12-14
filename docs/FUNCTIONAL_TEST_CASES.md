@@ -185,7 +185,7 @@ This document contains detailed functional test cases for positive scenarios in 
     2. The System Administrator rejects the request (TC_ADMIN_002).
 *   **Test Steps**:
     1. Access the mailbox for the original recipient email: `communityhospitalprojectfct@gmail.com`.
-    2. Search the inbox/spam folder for an email sent from `NeedTracker` or `Parithyaga` with the subject prefix for rejections.
+    2. Search the inbox/spam folder for an email sent from `NeedTracker` or `NeedMap` with the subject prefix for rejections.
     3. Navigate to `/admin/approvals` -> **Rejected** tab on the System Admin Console and verify the displayed email address for the rejected user.
 *   **Test Data**:
     *   Original Recipient Email: `communityhospitalprojectfct@gmail.com`

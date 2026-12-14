@@ -54,6 +54,7 @@ import {
 } from "recharts";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import DonateModal from "@/components/DonateModal";
+import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 
 export default function DonorDashboard() {
   const { user } = useAuth();
@@ -79,7 +80,7 @@ export default function DonorDashboard() {
   const [donorTypeFilter, setDonorTypeFilter] = useState("ALL");
 
   // UI Navigation, Quick Discovery & Quick-View States
-  const [activeTab, setActiveTab] = useState<"discover" | "pledges" | "analytics">("discover");
+  const [activeTab, setActiveTab] = useState<"discover" | "pledges" | "issues" | "analytics">("discover");
   const [needFilterPill, setNeedFilterPill] = useState<"ALL" | "CRITICAL">("ALL");
   const [hospitalFilter, setHospitalFilter] = useState<string>("ALL");
   const [districtFilter, setDistrictFilter] = useState<string>("ALL");
@@ -759,6 +760,17 @@ export default function DonorDashboard() {
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab("issues")}
+              className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                activeTab === "issues"
+                  ? "bg-white text-teal-700 shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Community Issues
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab("analytics")}
               className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
                 activeTab === "analytics"
@@ -924,6 +936,11 @@ export default function DonorDashboard() {
             </div>
           </div>
         </div>
+
+        {/* TAB 4: COMMUNITY REPORTED ISSUES */}
+        {activeTab === "issues" && (
+          <CommunityIssuesTable roleView="DONOR" />
+        )}
 
         {/* TAB 1: HIGH-DENSITY NEEDS DISCOVERY */}
         {activeTab === "discover" && (

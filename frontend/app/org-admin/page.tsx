@@ -15,6 +15,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import StatsCard from "@/components/StatsCard";
 import AnalyticsView from "@/components/AnalyticsView";
 import OrgLobbyMap from "@/components/OrgLobbyMap";
+import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 import {
   Building2,
   Layers,
@@ -615,6 +616,15 @@ export default function OrgAdminDashboard() {
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Community Issue Reports Table (Scoped strictly to this Organization) */}
+        <div id="community-issues" className="mt-6">
+          <CommunityIssuesTable
+            roleView="ORG_ADMIN"
+            organizationId={organization.id}
+            title={`${organization.name} — Reported Community Issues`}
+          />
         </div>
       </div>
 

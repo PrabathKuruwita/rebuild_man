@@ -248,7 +248,7 @@ export default function LoginContent() {
           <div className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/60 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
               <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
-              Secure access to Parithyaga
+              Secure access to NeedMap
             </span>
             <h1 className="mt-4 text-3xl font-bold tracking-tight md:text-4xl text-gray-900">
               Sign in or join the donation network
@@ -800,7 +800,7 @@ export default function LoginContent() {
                             htmlFor="org-terms"
                             className="text-xs text-gray-500 leading-relaxed"
                           >
-                            I agree to Parithyaga&apos;s{" "}
+                            I agree to NeedMap&apos;s{" "}
                             <Link href="/terms" className="text-rose-600 hover:underline">
                               Terms of Service
                             </Link>{" "}
@@ -833,7 +833,7 @@ export default function LoginContent() {
             <aside className="rounded-none border border-gray-200 bg-white shadow-sm overflow-hidden sticky top-24 hidden lg:block">
               <div className="p-6">
                 <h3 className="text-base font-semibold text-gray-900">
-                  Why Parithyaga?
+                  Why NeedMap?
                 </h3>
                 <ul className="mt-4 space-y-4 text-sm">
                   <li className="flex gap-3">

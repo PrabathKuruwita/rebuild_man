@@ -22,7 +22,7 @@ export default function AboutPage() {
         <div className="absolute -top-16 right-0 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="mx-auto max-w-6xl text-center">
           <h1 className="text-4xl md:text-6xl font-black tracking-tight mb-6 leading-tight text-white">
-            About <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-sky-200">Parithyaga</span>
+            About <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-sky-200">NeedMap</span>
           </h1>
           <p className="mt-5 max-w-3xl mx-auto text-xl text-sky-100 sm:text-2xl font-medium">
             Turning donation needs into clear action and measurable impact.

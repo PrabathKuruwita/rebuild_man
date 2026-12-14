@@ -145,7 +145,7 @@ export default function NewsBroadcastPopup() {
                 <Sparkles className="w-6 h-6 text-emerald-300" />
               </div>
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
-                Parithyaga Official Broadcast
+                NeedMap Official Broadcast
               </p>
               <p className="text-sm text-slate-200 mt-1 max-w-xs line-clamp-2">
                 {broadcast.title}
@@ -175,7 +175,7 @@ export default function NewsBroadcastPopup() {
                 : "Latest Update"}
             </span>
             <span className="text-emerald-700 font-semibold">
-              Verified Parithyaga Campaign
+              Verified NeedMap Campaign
             </span>
           </div>
 
