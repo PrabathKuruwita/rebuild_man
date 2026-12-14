@@ -34,11 +34,17 @@ RUN pip install --upgrade pip && \
 # Copy project files
 COPY . .
 
-# Fix Windows CRLF line endings and ensure script is executable
+# Fix Windows CRLF line endings, ensure script is executable, and run as non-root user (fixes Trivy DS002)
 RUN apt-get update && apt-get install -y --no-install-recommends dos2unix \
     && dos2unix /app/entrypoint.sh \
     && chmod +x /app/entrypoint.sh \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && addgroup --system app \
+    && adduser --system --ingroup app app \
+    && mkdir -p /app/staticfiles /app/media \
+    && chown -R app:app /app
+
+USER app
 
 # Expose port
 EXPOSE 8000
