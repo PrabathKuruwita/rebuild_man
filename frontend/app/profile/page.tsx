@@ -1,12 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
-import { updateCurrentUser } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
-import { User, Mail, Phone, Lock, UserCircle, Save, Eye, EyeOff, ArrowLeft } from "lucide-react";
+import { ApiError, updateCurrentUser } from "@/lib/api";
+import StandardLoader from "@/components/StandardLoader";
+import { User, Mail, Phone, Lock, UserCircle, Save, Eye, EyeOff } from "lucide-react";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -19,11 +25,7 @@ export default function ProfilePage() {
   }, [authLoading, user, router]);
 
   if (authLoading || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <LoadingSpinner />
-      </div>
-    );
+    return <StandardLoader />;
   }
 
   return (
@@ -44,23 +46,6 @@ export default function ProfilePage() {
                 Current login session is active.
               </p>
             </div>
-            <Link
-              href={
-                user.role === "ADMIN"
-                  ? "/admin"
-                  : user.role === "ORG_ADMIN"
-                    ? "/org-admin"
-                    : "/"
-              }
-              className="bg-white text-primary px-3.5 py-2 sm:px-6 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold sm:font-bold shadow-md hover:bg-slate-50 transition-all whitespace-nowrap shrink-0 inline-flex items-center gap-2 self-start sm:self-auto"
-            >
-              <ArrowLeft size={14} className="shrink-0 sm:w-4 sm:h-4" />
-              <span>
-                {user.role === "ADMIN" || user.role === "ORG_ADMIN"
-                  ? "Back to Dashboard"
-                  : "Back to Home"}
-              </span>
-            </Link>
           </div>
         </div>
       </div>
@@ -83,7 +68,8 @@ interface ProfileFormContentProps {
 }
 
 function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
-  const [saving, setSaving] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState({
@@ -100,31 +86,80 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [profileErrors, setProfileErrors] = useState<{ email?: string }>({});
+  const [passwordErrors, setPasswordErrors] = useState<{
+    current_password?: string;
+    new_password?: string;
+    new_password2?: string;
+  }>({});
+
+  const validateProfileEmail = (val: string): string | undefined => {
+    if (!val.trim()) return "Email address is required.";
+    if (!isValidEmail(val)) return "Please enter a valid email address.";
+    return undefined;
+  };
+
+  const validatePasswordField = (
+    field: "current_password" | "new_password" | "new_password2",
+    val: string,
+    form = passwordForm,
+  ): string | undefined => {
+    if (field === "current_password") {
+      return val ? undefined : "Current password is required.";
+    }
+    if (field === "new_password") {
+      if (!val) return "New password is required.";
+      if (val.length < 8) return "Password must be at least 8 characters.";
+      return undefined;
+    }
+    if (!val) return "Please confirm your new password.";
+    if (val !== form.new_password) return "New passwords does not match.";
+    return undefined;
+  };
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setMessage(null);
     setError(null);
+    const emailErr = validateProfileEmail(profileForm.email);
+    setProfileErrors({ email: emailErr });
+    if (emailErr) return;
+
+    setIsSavingProfile(true);
     try {
       const updated = await updateCurrentUser(profileForm);
       setUser(updated);
       setMessage("Profile updated successfully.");
       setTimeout(() => setMessage(null), 3000);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to update profile.",
-      );
+      if (err instanceof ApiError && err.fieldErrors.email) {
+        setProfileErrors({ email: err.fieldErrors.email });
+      } else {
+        setError(
+          err instanceof Error ? err.message : "Failed to update profile.",
+        );
+      }
     } finally {
-      setSaving(false);
+      setIsSavingProfile(false);
     }
   };
 
   const handlePasswordSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
     setMessage(null);
     setError(null);
+
+    const currErr = validatePasswordField("current_password", passwordForm.current_password);
+    const newErr = validatePasswordField("new_password", passwordForm.new_password);
+    const confErr = validatePasswordField("new_password2", passwordForm.new_password2);
+    setPasswordErrors({
+      current_password: currErr,
+      new_password: newErr,
+      new_password2: confErr,
+    });
+    if (currErr || newErr || confErr) return;
+
+    setIsUpdatingPassword(true);
     try {
       await updateCurrentUser(passwordForm);
       setPasswordForm({
@@ -132,14 +167,39 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
         new_password: "",
         new_password2: "",
       });
+      setPasswordErrors({});
       setMessage("Password changed successfully.");
       setTimeout(() => setMessage(null), 3000);
     } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to change password.",
-      );
+      if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
+        const mappedCurrent =
+          err.fieldErrors.current_password || err.fieldErrors.old_password;
+        const mappedNew = err.fieldErrors.new_password;
+        const mappedConfirm = err.fieldErrors.new_password2;
+        if (mappedCurrent || mappedNew || mappedConfirm) {
+          setPasswordErrors({
+            current_password: mappedCurrent,
+            new_password: mappedNew,
+            new_password2: mappedConfirm,
+          });
+          return;
+        }
+      }
+      if (
+        err instanceof Error &&
+        err.message.toLowerCase().includes("current password")
+      ) {
+        setPasswordErrors((prev) => ({
+          ...prev,
+          current_password: "Current password is incorrect.",
+        }));
+      } else {
+        setError(
+          err instanceof Error ? err.message : "Failed to change password.",
+        );
+      }
     } finally {
-      setSaving(false);
+      setIsUpdatingPassword(false);
     }
   };
 
@@ -176,7 +236,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
             </div>
           </div>
 
-          <form onSubmit={handleProfileSave} className="space-y-6">
+          <form noValidate onSubmit={handleProfileSave} className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -228,6 +288,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"
               >
                 Email
+                <RequiredAsterisk />
               </label>
               <div className="relative">
                 <Mail
@@ -239,13 +300,31 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   title="Email"
                   placeholder="Email Address"
                   type="email"
+                  {...getFieldAriaProps(
+                    profileErrors.email,
+                    "profile-email-error",
+                    true,
+                  )}
                   value={profileForm.email}
-                  onChange={(e) =>
-                    setProfileForm((p) => ({ ...p, email: e.target.value }))
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProfileForm((p) => ({ ...p, email: val }));
+                    if (profileErrors.email) {
+                      setProfileErrors({ email: validateProfileEmail(val) });
+                    }
+                  }}
+                  onBlur={() =>
+                    setProfileErrors({
+                      email: validateProfileEmail(profileForm.email),
+                    })
                   }
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-primary transition-all"
+                  className={`w-full bg-slate-50 border rounded-xl pl-12 pr-4 py-3 text-sm focus:outline-none transition-all ${getFieldBorderClass(
+                    profileErrors.email,
+                    "border-slate-100 focus:ring-4 focus:ring-teal-500/10 focus:border-primary",
+                  )}`}
                 />
               </div>
+              <FieldError id="profile-email-error" error={profileErrors.email} />
             </div>
 
             <div>
@@ -278,11 +357,11 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
 
             <button
               type="submit"
-              disabled={saving}
-              className="w-full bg-primary text-white rounded-xl py-3 text-sm font-bold shadow-lg shadow-teal-600/20 hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
+              disabled={isSavingProfile}
+              className="w-full bg-primary text-white rounded-xl py-3 text-sm font-bold shadow-lg shadow-teal-600/20 hover:bg-teal-700 disabled:opacity-60 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
             >
               <Save size={18} />
-              {saving ? "Saving changes..." : "Save details"}
+              {isSavingProfile ? "Saving changes..." : "Save details"}
             </button>
           </form>
         </div>
@@ -303,13 +382,14 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
             </div>
           </div>
 
-          <form onSubmit={handlePasswordSave} className="space-y-6">
+          <form noValidate onSubmit={handlePasswordSave} className="space-y-6">
             <div>
               <label
                 htmlFor="current_password"
                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"
               >
                 Current password
+                <RequiredAsterisk />
               </label>
               <div className="relative">
                 <input
@@ -317,14 +397,36 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   title="Current Password"
                   placeholder="Current password"
                   type={showCurrentPassword ? "text" : "password"}
+                  {...getFieldAriaProps(
+                    passwordErrors.current_password,
+                    "profile-current-password-error",
+                    true,
+                  )}
                   value={passwordForm.current_password}
-                  onChange={(e) =>
-                    setPasswordForm((p) => ({
-                      ...p,
-                      current_password: e.target.value,
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const updated = { ...passwordForm, current_password: val };
+                    setPasswordForm(updated);
+                    if (passwordErrors.current_password) {
+                      setPasswordErrors((prev) => ({
+                        ...prev,
+                        current_password: undefined,
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      current_password: validatePasswordField(
+                        "current_password",
+                        passwordForm.current_password,
+                      ),
                     }))
                   }
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-primary transition-all"
+                  className={`w-full bg-slate-50 border rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none transition-all ${getFieldBorderClass(
+                    passwordErrors.current_password,
+                    "border-slate-100 focus:ring-4 focus:ring-teal-500/10 focus:border-primary",
+                  )}`}
                 />
                 <button
                   type="button"
@@ -339,6 +441,10 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   )}
                 </button>
               </div>
+              <FieldError
+                id="profile-current-password-error"
+                error={passwordErrors.current_password}
+              />
             </div>
 
             <div>
@@ -347,6 +453,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"
               >
                 New password
+                <RequiredAsterisk />
               </label>
               <div className="relative">
                 <input
@@ -354,14 +461,45 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   title="New Password"
                   placeholder="New password"
                   type={showNewPassword ? "text" : "password"}
+                  {...getFieldAriaProps(
+                    passwordErrors.new_password,
+                    "profile-new-password-error",
+                    true,
+                  )}
                   value={passwordForm.new_password}
-                  onChange={(e) =>
-                    setPasswordForm((p) => ({
-                      ...p,
-                      new_password: e.target.value,
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const updated = { ...passwordForm, new_password: val };
+                    setPasswordForm(updated);
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      new_password:
+                        val.length > 0 || prev.new_password
+                          ? validatePasswordField("new_password", val, updated)
+                          : undefined,
+                      new_password2:
+                        prev.new_password2 || updated.new_password2.length > 0
+                          ? validatePasswordField(
+                              "new_password2",
+                              updated.new_password2,
+                              updated,
+                            )
+                          : undefined,
+                    }));
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      new_password: validatePasswordField(
+                        "new_password",
+                        passwordForm.new_password,
+                      ),
                     }))
                   }
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-primary transition-all"
+                  className={`w-full bg-slate-50 border rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none transition-all ${getFieldBorderClass(
+                    passwordErrors.new_password,
+                    "border-slate-100 focus:ring-4 focus:ring-teal-500/10 focus:border-primary",
+                  )}`}
                 />
                 <button
                   type="button"
@@ -376,6 +514,10 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   )}
                 </button>
               </div>
+              <FieldError
+                id="profile-new-password-error"
+                error={passwordErrors.new_password}
+              />
             </div>
 
             <div>
@@ -384,6 +526,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2"
               >
                 Confirm new password
+                <RequiredAsterisk />
               </label>
               <div className="relative">
                 <input
@@ -391,14 +534,40 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   title="Confirm new password"
                   placeholder="Confirm new password"
                   type={showConfirmPassword ? "text" : "password"}
+                  {...getFieldAriaProps(
+                    passwordErrors.new_password2,
+                    "profile-confirm-password-error",
+                    true,
+                  )}
                   value={passwordForm.new_password2}
-                  onChange={(e) =>
-                    setPasswordForm((p) => ({
-                      ...p,
-                      new_password2: e.target.value,
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const updated = { ...passwordForm, new_password2: val };
+                    setPasswordForm(updated);
+                    if (val.length > 0 || passwordErrors.new_password2) {
+                      setPasswordErrors((prev) => ({
+                        ...prev,
+                        new_password2: validatePasswordField(
+                          "new_password2",
+                          val,
+                          updated,
+                        ),
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setPasswordErrors((prev) => ({
+                      ...prev,
+                      new_password2: validatePasswordField(
+                        "new_password2",
+                        passwordForm.new_password2,
+                      ),
                     }))
                   }
-                  className="w-full bg-slate-50 border border-slate-100 rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none focus:ring-4 focus:ring-teal-500/10 focus:border-primary transition-all"
+                  className={`w-full bg-slate-50 border rounded-xl pl-4 pr-11 py-3 text-sm focus:outline-none transition-all ${getFieldBorderClass(
+                    passwordErrors.new_password2,
+                    "border-slate-100 focus:ring-4 focus:ring-teal-500/10 focus:border-primary",
+                  )}`}
                 />
                 <button
                   type="button"
@@ -413,14 +582,18 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                   )}
                 </button>
               </div>
+              <FieldError
+                id="profile-confirm-password-error"
+                error={passwordErrors.new_password2}
+              />
             </div>
 
             <button
               type="submit"
-              disabled={saving}
-              className="w-full bg-slate-900 text-white rounded-xl py-3 text-sm font-bold hover:bg-slate-800 transition-all"
+              disabled={isUpdatingPassword}
+              className="w-full bg-slate-900 text-white rounded-xl py-3 text-sm font-bold hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
             >
-              {saving ? "Updating..." : "Update password"}
+              {isUpdatingPassword ? "Updating..." : "Update password"}
             </button>
           </form>
         </div>

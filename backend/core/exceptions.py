@@ -1,9 +1,13 @@
 """
 Custom exception handlers for better error messages
 """
+import logging
+from django.conf import settings
 from rest_framework.views import exception_handler
 from rest_framework.response import Response
 from rest_framework import status
+
+logger = logging.getLogger(__name__)
 
 
 def custom_exception_handler(exc, context):
@@ -98,5 +102,16 @@ fetch('http://localhost:8000/api/documents/', {
             }
             return Response(custom_response, status=status.HTTP_400_BAD_REQUEST)
     
+    # Return JSON for unhandled exceptions rather than falling back to HTML 500 pages
+    if response is None:
+        logger.exception("Unhandled API exception: %s", exc)
+        return Response(
+            {
+                'error': 'Internal Server Error',
+                'message': str(exc) if settings.DEBUG else 'An unexpected server error occurred. Please try again later.',
+            },
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
     # Return the default response for other errors
     return response

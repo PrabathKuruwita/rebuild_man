@@ -5,8 +5,14 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Organization, getOrganization, createSection } from "@/lib/api";
 import SectionAccordion from "@/components/SectionAccordion";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { useAuth } from "@/lib/AuthContext";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 const orgTypeConfig: Record<string, { label: string; gradient: string }> = {
   HOSPITAL: { label: "Hospital", gradient: "from-blue-600 to-blue-900" },
@@ -32,6 +38,7 @@ export default function OrganizationDetailPage() {
   const [sectionHead, setSectionHead] = useState("");
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [sectionNameError, setSectionNameError] = useState<string | null>(null);
 
   const fetchOrganization = useCallback(async () => {
     try {
@@ -58,6 +65,11 @@ export default function OrganizationDetailPage() {
 
   const handleAddSection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!sectionName.trim()) {
+      setSectionNameError("Section name is required.");
+      return;
+    }
+    setSectionNameError(null);
     setSectionSaving(true);
     setSectionError(null);
     try {
@@ -71,6 +83,7 @@ export default function OrganizationDetailPage() {
       setShowAddSection(false);
       setSectionName("");
       setSectionHead("");
+      setSectionNameError(null);
     } catch (err) {
       setSectionError(
         err instanceof Error ? err.message : "Failed to create section",
@@ -80,7 +93,7 @@ export default function OrganizationDetailPage() {
     }
   };
 
-  if (loading) return <PageLoading />;
+  if (loading) return <StandardLoader />;
 
   if (error || !organization) {
     return (
@@ -460,22 +473,47 @@ export default function OrganizationDetailPage() {
                 Add New Section
               </h3>
 
-              <form onSubmit={handleAddSection} className="space-y-4">
+              <form noValidate onSubmit={handleAddSection} className="space-y-4">
                 <div>
                   <label
                     htmlFor="sectionName"
                     className="block text-sm font-medium text-gray-700 mb-1"
                   >
-                    Section Name <span className="text-red-500">*</span>
+                    Section Name
+                    <RequiredAsterisk />
                   </label>
                   <input
                     id="sectionName"
                     type="text"
-                    required
+                    {...getFieldAriaProps(
+                      sectionNameError,
+                      "org-add-section-name-error",
+                      true,
+                    )}
                     placeholder="e.g. OPD, Kitchen, Maternity Ward"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                    className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none ${getFieldBorderClass(
+                      sectionNameError,
+                      "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500",
+                    )}`}
                     value={sectionName}
-                    onChange={(e) => setSectionName(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSectionName(val);
+                      if (sectionNameError) {
+                        setSectionNameError(
+                          val.trim() ? null : "Section name is required.",
+                        );
+                      }
+                    }}
+                    onBlur={() =>
+                      setSectionNameError(
+                        sectionName.trim() ? null : "Section name is required.",
+                      )
+                    }
+                  />
+                  <FieldError
+                    id="org-add-section-name-error"
+                    error={sectionNameError}
                   />
                 </div>
 

@@ -57,34 +57,84 @@ export function useInView<T extends HTMLElement = HTMLDivElement>(
     if (prefersReducedMotion) return;
     if (!element) return;
 
+    if (typeof window === "undefined") return;
+
+    const isVisibleOrPassed = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const vh = window.innerHeight || document.documentElement.clientHeight;
+      return (rect.top < vh && rect.bottom > 0) || (once && rect.bottom <= 0);
+    };
+
     if (typeof IntersectionObserver === "undefined") {
       const id = requestAnimationFrame(() => setInView(true));
       return () => cancelAnimationFrame(id);
     }
 
+    let stopped = false;
+
+    const markVisible = (
+      obs?: IntersectionObserver,
+      onScroll?: () => void
+    ) => {
+      if (stopped) return;
+      setInView(true);
+      if (once) {
+        stopped = true;
+        obs?.disconnect();
+        if (onScroll) {
+          window.removeEventListener("scroll", onScroll);
+          window.removeEventListener("resize", onScroll);
+        }
+      }
+    };
+
+    // For tall elements (> 60% of viewport), a non-zero threshold can be unreachable on mobile.
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const rect = element.getBoundingClientRect();
+    const effectiveThreshold =
+      vh > 0 && rect.height > vh * 0.6 ? 0 : threshold;
+
+    const handleViewportCheck = () => {
+      if (stopped) return;
+      if (isVisibleOrPassed()) {
+        markVisible(observer, handleViewportCheck);
+      } else if (!once) {
+        setInView(false);
+      }
+    };
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
-            setInView(true);
-            if (once) {
-              observer.unobserve(entry.target);
-            }
+            markVisible(observer, handleViewportCheck);
+          } else if (once && entry.boundingClientRect.bottom <= 0) {
+            markVisible(observer, handleViewportCheck);
           } else if (!once) {
             setInView(false);
           }
         }
       },
       {
-        threshold,
+        threshold: effectiveThreshold,
         rootMargin,
       }
     );
 
     observer.observe(element);
+    window.addEventListener("scroll", handleViewportCheck, { passive: true });
+    window.addEventListener("resize", handleViewportCheck, { passive: true });
+
+    // Immediate post-layout check in case element is already visible or scrolled past on refresh
+    const rafId = requestAnimationFrame(handleViewportCheck);
 
     return () => {
+      stopped = true;
+      cancelAnimationFrame(rafId);
       observer.disconnect();
+      window.removeEventListener("scroll", handleViewportCheck);
+      window.removeEventListener("resize", handleViewportCheck);
     };
   }, [element, threshold, rootMargin, once, prefersReducedMotion]);
 

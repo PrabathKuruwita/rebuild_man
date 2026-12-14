@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Sora, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
+import NetworkStatusBanner from "@/components/NetworkStatusBanner";
 import OrgAdminLayoutWrapper from "@/components/OrgAdminLayoutWrapper";
 import { AuthProvider } from "@/lib/AuthContext";
 import { NotificationProvider } from "@/lib/NotificationContext";
@@ -38,6 +39,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           <NotificationProvider>
+            <NetworkStatusBanner />
             <Navbar />
             <OrgAdminLayoutWrapper>
               {children}

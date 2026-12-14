@@ -14,6 +14,11 @@ function OrgAdminScrollManager() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    // Never hijack scroll on the public home / donor dashboard route
+    if (pathname === "/") {
+      return;
+    }
+
     const isProfileTab = searchParams.get("profile") === "true";
     // "Manage Needs" is the ONLY tab that targets /organizations without ?profile=true
     const isManageNeeds = pathname === "/organizations" && !isProfileTab;
@@ -206,9 +211,11 @@ export default function OrgAdminLayoutWrapper({
 
   return (
     <>
-      <Suspense fallback={null}>
-        <OrgAdminScrollManager />
-      </Suspense>
+      {!isHomePage && (
+        <Suspense fallback={null}>
+          <OrgAdminScrollManager />
+        </Suspense>
+      )}
       <main id="org-admin-main" className={`min-h-screen ${isHomePage ? "" : "pt-16 sm:pt-20"}`}>
         {children}
       </main>

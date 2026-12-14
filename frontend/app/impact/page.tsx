@@ -6,7 +6,7 @@ import { getSystemStats, SystemStats, getNeeds, getOrganizations, Organization }
 import { HeartHandshake, MapPin, Building2, TrendingUp, CheckCircle2, ArrowRight } from "lucide-react";
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import AnimatedStat from "@/components/AnimatedStat";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import AnalyticsLineChart from "@/components/AnalyticsLineChart";
 
 export default function ImpactPage() {
@@ -64,7 +64,7 @@ export default function ImpactPage() {
     loadImpactData();
   }, []);
 
-  if (loading) return <PageLoading />;
+  if (loading) return <StandardLoader />;
 
   // Calculate real stats based on active platform data
   const provinces = stats ? stats.provinces_covered : 0;

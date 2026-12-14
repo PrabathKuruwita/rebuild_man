@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import { getDonors, DonorUser } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { Search, X, Users } from "lucide-react";
 
 export default function DonorsPage() {
@@ -61,7 +61,7 @@ export default function DonorsPage() {
   }, [user, loadDonors]);
 
   if (loading) {
-    return <LoadingSpinner />;
+    return <StandardLoader />;
   }
 
   if (!user || user.role !== "ADMIN") {

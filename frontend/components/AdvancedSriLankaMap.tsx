@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Marker } from "leaflet";
 import { Organization } from "@/lib/api";
+import StandardLoader from "@/components/StandardLoader";
 import "leaflet/dist/leaflet.css";
 
 type LeafletMap = {
@@ -454,8 +455,7 @@ export default function AdvancedSriLankaMap({
       {isLoading && (
         <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-indigo-700 flex items-center justify-center z-50">
           <div className="text-white text-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-200 border-t-white mx-auto mb-3"></div>
-            <p className="text-sm font-medium">Loading Sri Lanka Map...</p>
+            <StandardLoader variant="section" size="lg" tone="light" label="Loading Sri Lanka Map..." className="py-0" />
             <p className="text-xs text-blue-100 mt-1">
               Initializing 9 hospital locations
             </p>

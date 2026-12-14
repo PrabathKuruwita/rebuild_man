@@ -881,6 +881,17 @@ button:active {
   box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.1);
 }
 
+.form-input[aria-invalid="true"],
+.form-select[aria-invalid="true"] {
+  border-color: #ef4444;
+}
+
+.form-input[aria-invalid="true"]:focus,
+.form-select[aria-invalid="true"]:focus {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
 /* Table Styling */
 .table-wrapper {
   background-color: #ffffff;

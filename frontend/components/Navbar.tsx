@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { UserCircle, Bell } from "lucide-react";
 import MobileNav from "./MobileNav";
 import { useNotifications } from "@/lib/NotificationContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -20,6 +21,7 @@ export default function Navbar() {
   const notificationsRef = useRef<HTMLDivElement>(null);
   const { notifications, unreadCount, markAsRead, markAllAsRead } =
     useNotifications();
+  const { isOnline } = useNetworkStatus();
 
   const isOrgAdminPath =
     pathname.startsWith("/org-admin") ||
@@ -258,13 +260,27 @@ export default function Navbar() {
               >
                 {/* Pulsing System Status */}
                 {isSidebarLayout && (
-                  <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full animate-fade-in mr-2 shrink-0 select-none">
+                  <div
+                    className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full animate-fade-in mr-2 shrink-0 select-none border ${
+                      isOnline
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-100"
+                        : "bg-rose-50 text-rose-700 border-rose-200"
+                    }`}
+                  >
                     <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      <span
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          isOnline ? "bg-emerald-400" : "bg-rose-400"
+                        }`}
+                      ></span>
+                      <span
+                        className={`relative inline-flex rounded-full h-2 w-2 ${
+                          isOnline ? "bg-emerald-500" : "bg-rose-500"
+                        }`}
+                      ></span>
                     </span>
                     <span className="text-[10px] font-bold uppercase tracking-wider">
-                      System Online
+                      {isOnline ? "System Online" : "Offline"}
                     </span>
                   </div>
                 )}

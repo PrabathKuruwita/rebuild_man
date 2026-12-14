@@ -119,7 +119,8 @@ If no clear sections are identified, use "General Needs" as the section name.
             
             response = self.model.generate_content(
                 prompt,
-                generation_config=generation_config
+                generation_config=generation_config,
+                request_options={'timeout': 30},
             )
             
             if not response or not response.text:

@@ -83,8 +83,17 @@ export default function AnimatedCounter({
     const startVal = hasAnimatedRef.current ? prevValueRef.current : 0;
     const diff = targetNumber - startVal;
     let startTimestamp: number | null = null;
-    let animationFrameId: number;
+    let animationFrameId: number | undefined;
     let delayTimeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const finishAnimation = () => {
+      setCurrentValue(targetNumber);
+      prevValueRef.current = targetNumber;
+      hasAnimatedRef.current = true;
+    };
+
+    // Guarantee final value even if rAF is throttled (e.g. background tab or post-refresh load)
+    const safetyTimeoutId = setTimeout(finishAnimation, duration + delay + 250);
 
     const startAnimation = () => {
       const step = (timestamp: number) => {
@@ -100,13 +109,14 @@ export default function AnimatedCounter({
         const nextVal = startVal + diff * easeProgress;
 
         setCurrentValue(nextVal);
+        prevValueRef.current = nextVal;
+        hasAnimatedRef.current = true;
 
         if (progress < 1) {
           animationFrameId = window.requestAnimationFrame(step);
         } else {
-          setCurrentValue(targetNumber);
-          prevValueRef.current = targetNumber;
-          hasAnimatedRef.current = true;
+          clearTimeout(safetyTimeoutId);
+          finishAnimation();
         }
       };
 
@@ -121,7 +131,8 @@ export default function AnimatedCounter({
 
     return () => {
       if (delayTimeoutId) clearTimeout(delayTimeoutId);
-      if (animationFrameId) window.cancelAnimationFrame(animationFrameId);
+      if (safetyTimeoutId) clearTimeout(safetyTimeoutId);
+      if (animationFrameId !== undefined) window.cancelAnimationFrame(animationFrameId);
     };
   }, [isNumeric, targetNumber, duration, delay, isTargetInView, prefersReducedMotion]);
 

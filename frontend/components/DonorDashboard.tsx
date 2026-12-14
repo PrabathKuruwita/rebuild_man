@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from "react";
+import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import {
   Donation,
@@ -46,13 +46,40 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
+import {
+  RevealSection,
+  AnimatedCounter,
+  useInView,
+} from "@/components/animations";
 
 export default function DonorDashboard() {
+  const isSmOrLarger = useSyncExternalStore(
+    subscribeMinSm,
+    getMinSmSnapshot,
+    getMinSmServerSnapshot,
+  );
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
   const donationIdParam = searchParams.get("donation");
+  const historyTableScrollRef = useRef<HTMLDivElement | null>(null);
+  const modalHistoryPushedRef = useRef(false);
+  const ignoringNextPopstateRef = useRef(false);
+  const scrollRestoreRef = useRef<{
+    scrollY: number;
+    tableScrollTop: number;
+    pledgeId?: number;
+    anchorKey?: string;
+  } | null>(null);
   const [donations, setDonations] = useState<Donation[]>([]);
   const [needsMap, setNeedsMap] = useState<Map<number, NeedItem>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -74,6 +101,10 @@ export default function DonorDashboard() {
   const [cancelTargetId, setCancelTargetId] = useState<number | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelReasonOption, setCancelReasonOption] = useState("");
+  const [cancelFieldErrors, setCancelFieldErrors] = useState<{
+    reasonOption?: string;
+    customReason?: string;
+  }>({});
   const [isCancelling, setIsCancelling] = useState(false);
   const [viewingDonation, setViewingDonation] = useState<Donation | null>(null);
 
@@ -111,6 +142,9 @@ export default function DonorDashboard() {
   const [editConfirmAction, setEditConfirmAction] = useState<
     "save" | "discard" | null
   >(null);
+  const [editFieldErrors, setEditFieldErrors] = useState<Record<string, string>>(
+    {},
+  );
 
   const fetchData = useCallback(async () => {
     try {
@@ -169,6 +203,222 @@ export default function DonorDashboard() {
     return viewingDonation;
   })();
 
+  const captureScrollAnchor = useCallback(
+    (pledgeId?: number, anchorKey?: string) => {
+      scrollRestoreRef.current = {
+        scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+        tableScrollTop: historyTableScrollRef.current?.scrollTop ?? 0,
+        pledgeId,
+        anchorKey,
+      };
+    },
+    [],
+  );
+
+  const restoreScrollAnchor = useCallback((ensureAnchorVisible = true) => {
+    const saved = scrollRestoreRef.current;
+    if (!saved || typeof window === "undefined") return;
+
+    const applyRestore = () => {
+      window.scrollTo({ top: saved.scrollY, behavior: "auto" });
+      if (historyTableScrollRef.current) {
+        historyTableScrollRef.current.scrollTop = saved.tableScrollTop;
+      }
+      if (ensureAnchorVisible) {
+        const selector = saved.anchorKey
+          ? `[data-scroll-anchor="${saved.anchorKey}"]`
+          : saved.pledgeId !== undefined
+            ? `[data-pledge-id="${saved.pledgeId}"]`
+            : null;
+        const el = selector ? document.querySelector<HTMLElement>(selector) : null;
+        if (el) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top < 0 || rect.bottom > window.innerHeight) {
+            el.scrollIntoView({ block: "nearest", behavior: "auto" });
+          }
+        }
+      }
+    };
+
+    requestAnimationFrame(() => {
+      applyRestore();
+      requestAnimationFrame(() => {
+        applyRestore();
+        scrollRestoreRef.current = null;
+      });
+    });
+  }, []);
+
+  const pushModalHistoryState = useCallback((pledgeId: number) => {
+    if (typeof window === "undefined" || modalHistoryPushedRef.current) return;
+    try {
+      const currentState =
+        window.history.state && typeof window.history.state === "object"
+          ? window.history.state
+          : {};
+      // Omit 3rd URL arg so Next.js App Router does not dispatch ACTION_RESTORE on modal open
+      window.history.pushState(
+        { ...currentState, modalOpen: true, pledgeId },
+        "",
+      );
+      modalHistoryPushedRef.current = true;
+    } catch {
+      // Ignore if browser restricts pushState
+    }
+  }, []);
+
+  const cleanupModalHistoryState = useCallback(() => {
+    if (typeof window === "undefined" || !modalHistoryPushedRef.current) return;
+    modalHistoryPushedRef.current = false;
+    if (window.history.state?.modalOpen) {
+      ignoringNextPopstateRef.current = true;
+      window.history.back();
+      setTimeout(() => {
+        ignoringNextPopstateRef.current = false;
+      }, 150);
+    }
+  }, []);
+
+  const isAnyModalOpen =
+    editingDonation !== null ||
+    cancelTargetId !== null ||
+    selectedViewingDonation !== null;
+
+  const modalStateRef = useRef({
+    isAnyModalOpen,
+    donationIdParam,
+    pathname,
+    searchQueryString: searchParams.toString(),
+  });
+
+  useEffect(() => {
+    modalStateRef.current = {
+      isAnyModalOpen,
+      donationIdParam,
+      pathname,
+      searchQueryString: searchParams.toString(),
+    };
+  }, [isAnyModalOpen, donationIdParam, pathname, searchParams]);
+
+  // Intercept browser/hardware Back in capture phase before Next.js App Router handles popstate
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (ignoringNextPopstateRef.current) {
+        event.stopImmediatePropagation();
+        ignoringNextPopstateRef.current = false;
+        restoreScrollAnchor(true);
+        return;
+      }
+
+      const {
+        isAnyModalOpen: currentlyOpen,
+        donationIdParam: currentDonationParam,
+        pathname: currentPathname,
+        searchQueryString,
+      } = modalStateRef.current;
+
+      if (!currentlyOpen && !modalHistoryPushedRef.current) {
+        return;
+      }
+
+      event.stopImmediatePropagation();
+      modalHistoryPushedRef.current = false;
+      setViewingDonation(null);
+      setEditingDonation(null);
+      setEditConfirmAction(null);
+      setCancelTargetId(null);
+      setCancelReason("");
+      setCancelReasonOption("");
+
+      if (currentDonationParam) {
+        const nextParams = new URLSearchParams(searchQueryString);
+        nextParams.delete("donation");
+        const query = nextParams.toString();
+        router.replace(query ? `${currentPathname}?${query}` : currentPathname, {
+          scroll: false,
+        });
+      }
+
+      restoreScrollAnchor(true);
+    };
+
+    window.addEventListener("popstate", handlePopState, true);
+    return () => {
+      window.removeEventListener("popstate", handlePopState, true);
+    };
+  }, [router, restoreScrollAnchor]);
+
+  // Lock background scroll and preserve manual scroll restoration while a modal is open
+  useEffect(() => {
+    if (typeof document === "undefined" || !isAnyModalOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    const prevScrollRestoration =
+      typeof window !== "undefined" && "scrollRestoration" in window.history
+        ? window.history.scrollRestoration
+        : null;
+
+    document.body.style.overflow = "hidden";
+    if (prevScrollRestoration !== null) {
+      try {
+        window.history.scrollRestoration = "manual";
+      } catch {
+        // Ignore if browser restricts history.scrollRestoration
+      }
+    }
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (prevScrollRestoration !== null) {
+        requestAnimationFrame(() => {
+          try {
+            window.history.scrollRestoration = prevScrollRestoration;
+          } catch {
+            // Ignore
+          }
+        });
+      }
+    };
+  }, [isAnyModalOpen]);
+
+  const handleOpenViewModal = (donation: Donation, anchorKey?: string) => {
+    captureScrollAnchor(donation.id, anchorKey);
+    pushModalHistoryState(donation.id);
+    setViewingDonation(donation);
+  };
+
+  const handleCloseViewModal = () => {
+    setViewingDonation(null);
+    cleanupModalHistoryState();
+    if (donationIdParam) {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("donation");
+      const query = nextParams.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, {
+        scroll: false,
+      });
+    }
+    restoreScrollAnchor(true);
+  };
+
+  const handleOpenCancelModal = (donationId: number, anchorKey?: string) => {
+    captureScrollAnchor(donationId, anchorKey);
+    pushModalHistoryState(donationId);
+    setCancelFieldErrors({});
+    setCancelTargetId(donationId);
+  };
+
+  const handleCloseCancelModal = () => {
+    setCancelTargetId(null);
+    setCancelReason("");
+    setCancelReasonOption("");
+    setCancelFieldErrors({});
+    cleanupModalHistoryState();
+    restoreScrollAnchor(true);
+  };
+
   const isEditOrg = editingDonation
     ? editingDonation.donor_type === "organization" ||
       Boolean(editingDonation.organization_name)
@@ -189,9 +439,12 @@ export default function DonorDashboard() {
       )
     : editingDonation?.quantity || 1;
 
-  const handleStartEdit = (donation: Donation) => {
+  const handleStartEdit = (donation: Donation, anchorKey?: string) => {
+    captureScrollAnchor(donation.id, anchorKey);
+    pushModalHistoryState(donation.id);
     setEditingDonation(donation);
     setEditConfirmAction(null);
+    setEditFieldErrors({});
     setEditQuantity(donation.quantity);
     setEditDeliveryDate(
       donation.estimated_delivery_date
@@ -330,48 +583,119 @@ export default function DonorDashboard() {
     setEditConfirmAction("discard");
   };
 
+  const validateEditField = (field: string, value: string): string | undefined => {
+    switch (field) {
+      case "editQuantity": {
+        const num = parseInt(value, 10);
+        if (!value.trim() || isNaN(num) || num < 1) {
+          return "Quantity must be at least 1.";
+        }
+        if (realTimeRequired && num > realTimeRequired) {
+          return `Quantity cannot exceed ${realTimeRequired}.`;
+        }
+        return undefined;
+      }
+      case "editOrgName":
+        return value.trim() ? undefined : "Organization name is required.";
+      case "editOfficerPhone":
+        return value.trim()
+          ? undefined
+          : "Organization contact number is required.";
+      case "editOfficerName":
+        return value.trim()
+          ? undefined
+          : "Contact person's full name is required.";
+      case "editOfficerDesignation":
+        return value.trim()
+          ? undefined
+          : "Contact person's designation is required.";
+      case "editOrgEmail":
+        if (!value.trim()) return "Organization email address is required.";
+        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        return undefined;
+      case "editDonorName":
+        return value.trim() ? undefined : "Full name is required.";
+      case "editDonorPhone":
+        return value.trim() ? undefined : "Contact number is required.";
+      case "editDonorEmail":
+        if (!value.trim()) return "Email address is required.";
+        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        return undefined;
+      case "editDonorAddress":
+        return value.trim() ? undefined : "Address is required.";
+      default:
+        return undefined;
+    }
+  };
+
+  const revalidateEditFieldIfError = (field: string, value: string) => {
+    if (!editFieldErrors[field]) return;
+    const err = validateEditField(field, value);
+    setEditFieldErrors((prev) => {
+      const next = { ...prev };
+      if (err) next[field] = err;
+      else delete next[field];
+      return next;
+    });
+  };
+
+  const handleEditFieldBlur = (field: string, value: string) => {
+    const err = validateEditField(field, value);
+    setEditFieldErrors((prev) => {
+      const next = { ...prev };
+      if (err) next[field] = err;
+      else delete next[field];
+      return next;
+    });
+  };
+
   const handleConfirmDiscard = () => {
     setEditingDonation(null);
     setEditConfirmAction(null);
+    setEditFieldErrors({});
+    cleanupModalHistoryState();
+    restoreScrollAnchor(true);
   };
 
   const handlePromptSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasEditChanges || isSavingEdit) return;
+
+    const fieldsToCheck: Record<string, string> = {
+      editQuantity: String(editQuantity),
+      ...(isEditOrg
+        ? {
+            editOrgName,
+            editOfficerName,
+            editOfficerDesignation,
+            editOfficerPhone,
+            editOrgEmail,
+          }
+        : {
+            editDonorName,
+            editDonorPhone,
+            editDonorEmail,
+            editDonorAddress,
+          }),
+    };
+    const nextErrors: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fieldsToCheck)) {
+      const err = validateEditField(k, v);
+      if (err) nextErrors[k] = err;
+    }
+    setEditFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
     const numQty =
       typeof editQuantity === "number"
         ? editQuantity
         : parseInt(String(editQuantity), 10);
-    if (isNaN(numQty) || numQty < 1) {
-      setError("Please enter a valid quantity of 1 or more.");
-      return;
-    }
     const validatedQty = realTimeRequired
       ? Math.min(realTimeRequired, numQty)
       : numQty;
     setEditQuantity(validatedQty);
-    if (isEditOrg) {
-      if (
-        !editOrgName.trim() ||
-        !editOfficerName.trim() ||
-        !editOfficerDesignation.trim() ||
-        !editOfficerPhone.trim() ||
-        !editOrgEmail.trim()
-      ) {
-        setError("Please fill in all required organization contact fields.");
-        return;
-      }
-    } else {
-      if (
-        !editDonorName.trim() ||
-        !editDonorPhone.trim() ||
-        !editDonorEmail.trim() ||
-        !editDonorAddress.trim()
-      ) {
-        setError("Please fill in all required donor contact fields.");
-        return;
-      }
-    }
     setEditConfirmAction("save");
   };
 
@@ -412,7 +736,10 @@ export default function DonorDashboard() {
       setMessage("Your pledge was updated successfully.");
       setEditingDonation(null);
       setEditConfirmAction(null);
+      setEditFieldErrors({});
+      cleanupModalHistoryState();
       await fetchData();
+      restoreScrollAnchor(true);
       setTimeout(() => setMessage(""), 3500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to update pledge.");
@@ -428,6 +755,9 @@ export default function DonorDashboard() {
     } else {
       setEditingDonation(null);
       setEditConfirmAction(null);
+      setEditFieldErrors({});
+      cleanupModalHistoryState();
+      restoreScrollAnchor(true);
     }
   };
 
@@ -560,6 +890,16 @@ export default function DonorDashboard() {
   // Handle Cancel Pledge Submit
   const handleCancelSubmit = async () => {
     if (cancelTargetId === null) return;
+    const optionErr = cancelReasonOption
+      ? undefined
+      : "Please select a cancellation reason.";
+    const customErr =
+      cancelReasonOption === "Other" && !cancelReason.trim()
+        ? "Please specify your cancellation reason."
+        : undefined;
+    setCancelFieldErrors({ reasonOption: optionErr, customReason: customErr });
+    if (optionErr || customErr) return;
+
     setIsCancelling(true);
     try {
       await cancelDonation(cancelTargetId, cancelReason);
@@ -567,7 +907,10 @@ export default function DonorDashboard() {
       setCancelTargetId(null);
       setCancelReason("");
       setCancelReasonOption("");
+      setCancelFieldErrors({});
+      cleanupModalHistoryState();
       await fetchData();
+      restoreScrollAnchor(true);
       setTimeout(() => setMessage(""), 3500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to cancel pledge.");
@@ -576,7 +919,7 @@ export default function DonorDashboard() {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  if (loading) return <StandardLoader />;
 
   return (
     <div className="min-h-screen bg-slate-100 pb-20 font-sans">
@@ -586,26 +929,28 @@ export default function DonorDashboard() {
         className="bg-gradient-to-r from-teal-700 via-teal-800 to-emerald-900 text-white pt-28 pb-32"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div>
-              <div className="inline-block px-3 py-1 bg-white/10 rounded-lg text-[10px] font-bold tracking-widest uppercase mb-3 border border-white/10">
-                Donor Dashboard
+          <RevealSection y={15} duration={500} threshold={0.15}>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div>
+                <div className="inline-block px-3 py-1 bg-white/10 rounded-lg text-[10px] font-bold tracking-widest uppercase mb-3 border border-white/10">
+                  Donor Dashboard
+                </div>
+                <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
+                  Welcome back, {user?.username}!
+                </h1>
+                <p className="text-teal-100 mt-2 text-sm max-w-xl leading-relaxed">
+                  {`Thank you for your generosity. You have supported ${totalOrgsSupported} organizations. Let's see your real-time impact metrics below.`}
+                </p>
               </div>
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
-                Welcome back, {user?.username}!
-              </h1>
-              <p className="text-teal-100 mt-2 text-sm max-w-xl leading-relaxed">
-                {`Thank you for your generosity. You have supported ${totalOrgsSupported} organizations. Let's see your real-time impact metrics below.`}
-              </p>
+              <a
+                href="/needs"
+                className="bg-white text-teal-700 hover:bg-slate-100 transition px-6 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 self-start md:self-auto"
+              >
+                <HeartHandshake size={18} />
+                Explore New Needs
+              </a>
             </div>
-            <a
-              href="/needs"
-              className="bg-white text-teal-700 hover:bg-slate-100 transition px-6 py-3 rounded-xl text-sm font-bold shadow-lg flex items-center justify-center gap-2 self-start md:self-auto"
-            >
-              <HeartHandshake size={18} />
-              Explore New Needs
-            </a>
-          </div>
+          </RevealSection>
         </div>
       </div>
 
@@ -627,638 +972,168 @@ export default function DonorDashboard() {
 
         {/* Metrics Row */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {/* Card 1: Total Pledges */}
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:shadow-[0_14px_35px_rgb(0,0,0,0.09)] transition-all duration-300 hover:-translate-y-0.5 group flex items-center gap-4">
-            <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300">
-              <HeartHandshake className="text-blue-600" size={24} />
-            </div>
-            <div>
-              <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-                Total Pledges
-              </p>
-              <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-                {totalPledges}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 2: Successful Deliveries */}
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:shadow-[0_14px_35px_rgb(0,0,0,0.09)] transition-all duration-300 hover:-translate-y-0.5 group flex items-center gap-4">
-            <div className="w-12 h-12 bg-purple-50 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300">
-              <CheckCircle2 className="text-purple-600" size={24} />
-            </div>
-            <div>
-              <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-                Delivered
-              </p>
-              <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-                {successfulDeliveries}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 3: Success Rate */}
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:shadow-[0_14px_35px_rgb(0,0,0,0.09)] transition-all duration-300 hover:-translate-y-0.5 group flex items-center gap-4">
-            <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300">
-              <TrendingUp className="text-emerald-600" size={24} />
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-1.5">
-                <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-                  Success Rate
-                </p>
-                <div className="relative cursor-help text-slate-400 hover:text-slate-600 group/info flex items-center">
-                  <Info size={13} />
-                  <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-900 text-white text-[11px] font-medium leading-relaxed p-3 rounded-xl shadow-xl opacity-0 group-hover/info:opacity-100 pointer-events-none transition-opacity z-20">
-                    Calculated as Delivered / Relevant Completed Pledges. System
-                    auto-cancellations (due to surplus needs met elsewhere) are
-                    excluded so your success rating is not penalized.
-                    <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
-                  </div>
+          <KpiStatCard
+            index={0}
+            icon={<HeartHandshake className="text-blue-600" size={24} />}
+            iconBgClass="bg-blue-50"
+            label="Total Pledges"
+            value={totalPledges}
+            duration={900}
+            delay={0}
+          />
+          <KpiStatCard
+            index={1}
+            icon={<CheckCircle2 className="text-purple-600" size={24} />}
+            iconBgClass="bg-purple-50"
+            label="Delivered"
+            value={successfulDeliveries}
+            duration={900}
+            delay={80}
+          />
+          <KpiStatCard
+            index={2}
+            icon={<TrendingUp className="text-emerald-600" size={24} />}
+            iconBgClass="bg-emerald-50"
+            label="Success Rate"
+            value={deliverySuccessRate}
+            suffix="%"
+            duration={950}
+            delay={160}
+            wrapperClassName="relative z-10"
+            labelExtra={
+              <div className="relative cursor-help text-slate-400 hover:text-slate-600 group/info flex items-center">
+                <Info size={13} />
+                <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 bg-slate-900 text-white text-[11px] font-medium leading-relaxed p-3 rounded-xl shadow-xl opacity-0 group-hover/info:opacity-100 pointer-events-none transition-opacity z-20">
+                  Calculated as Delivered / Relevant Completed Pledges. System
+                  auto-cancellations (due to surplus needs met elsewhere) are
+                  excluded so your success rating is not penalized.
+                  <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
                 </div>
               </div>
-              <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-                {deliverySuccessRate}%
-              </p>
-            </div>
-          </div>
-
-          {/* Card 4: Orgs Supported */}
-          <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:shadow-[0_14px_35px_rgb(0,0,0,0.09)] transition-all duration-300 hover:-translate-y-0.5 group flex items-center gap-4">
-            <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300">
-              <Building className="text-amber-600" size={24} />
-            </div>
-            <div>
-              <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-                Organizations Supported
-              </p>
-              <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
-                {totalOrgsSupported}
-              </p>
-            </div>
-          </div>
+            }
+          />
+          <KpiStatCard
+            index={3}
+            icon={<Building className="text-amber-600" size={24} />}
+            iconBgClass="bg-amber-50"
+            label="Organizations Supported"
+            value={totalOrgsSupported}
+            duration={850}
+            delay={240}
+          />
         </div>
 
         {/* Visual Analytics Row */}
         <div className="mb-10">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-              <BarChart3 className="text-blue-600" size={20} />
-              Donation Analytics
-            </h2>
-          </div>
+          <RevealSection y={12} duration={500} threshold={0.15}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                <BarChart3 className="text-blue-600" size={20} />
+                Donation Analytics
+              </h2>
+            </div>
+          </RevealSection>
           {totalPledges > 0 ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {/* Status Chart */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between min-h-[360px] sm:min-h-[340px] h-auto">
-                <div className="flex flex-col items-start gap-1.5">
-                  <h3 className="text-sm font-bold text-slate-800 whitespace-nowrap">
-                    Donation Status Breakdown
-                  </h3>
-                  <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
-                    Metric: Requests
-                  </span>
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
-                    All Time
-                  </span>
-                </div>
-
-                {pieChartData.length > 0 ? (
-                  <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-4 gap-4 sm:gap-6">
-                    <div
-                      className="w-[160px] sm:w-[180px] h-[160px] sm:h-[180px] shrink-0"
-                      style={{ minWidth: 160, minHeight: 160 }}
-                    >
-                      {isMounted && (
-                        <ResponsiveContainer
-                          width="100%"
-                          height="100%"
-                          minWidth={160}
-                          minHeight={160}
-                          debounce={50}
-                        >
-                          <PieChart>
-                            <Pie
-                              data={pieChartData}
-                              cx="50%"
-                              cy="50%"
-                              innerRadius={50}
-                              outerRadius={70}
-                              paddingAngle={3}
-                              dataKey="value"
-                            >
-                              {pieChartData.map((entry, index) => (
-                                <Cell
-                                  key={`cell-${index}`}
-                                  fill={entry.color}
-                                />
-                              ))}
-                            </Pie>
-                            <Tooltip />
-                          </PieChart>
-                        </ResponsiveContainer>
-                      )}
-                    </div>
-                    {/* Legend */}
-                    <div className="flex-1 pl-0 sm:pl-6 space-y-2 sm:space-y-2.5 w-full sm:w-auto">
-                      {pieChartData.map((entry, index) => (
-                        <div key={index} className="flex items-start gap-2.5">
-                          <span
-                            className="w-3 h-3 rounded-full mt-1 shrink-0"
-                            style={{ backgroundColor: entry.color }}
-                          />
-                          <div>
-                            <p className="text-xs font-semibold text-slate-700 leading-tight">
-                              {entry.name}
-                            </p>
-                            <p className="text-[11px] text-slate-400 font-bold mt-0.5">
-                              {entry.value}{" "}
-                              {entry.value === 1 ? "pledge" : "pledges"}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
-                    <p className="text-sm font-semibold text-slate-700">
-                      No Chart Data Available
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Status breakdown will display once pledges are recorded.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* Contributions Chart */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between min-h-[360px] sm:min-h-[340px] h-auto">
-                <div className="flex flex-col items-start gap-1.5">
-                  <div className="flex items-center justify-between w-full">
-                    <h3 className="text-sm font-bold text-slate-800 whitespace-nowrap">
-                      Support by Organization
-                    </h3>
-                    {barChartData.length > 5 && (
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        Scroll to view all {barChartData.length}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
-                      Metric: Units
-                    </span>
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
-                      By Recipient
-                    </span>
-                  </div>
-                </div>
-
-                {barChartData.length > 0 ? (
-                  <div
-                    className="flex-1 mt-6 h-[220px] overflow-x-auto overflow-y-hidden pb-1"
-                    style={{ minHeight: 220 }}
-                  >
-                    {isMounted && (
-                      <div
-                        style={{
-                          width:
-                            barChartData.length > 5
-                              ? `${Math.max(barChartData.length * 85, 480)}px`
-                              : "100%",
-                          height: "100%",
-                          minWidth:
-                            barChartData.length > 5
-                              ? `${Math.max(barChartData.length * 85, 480)}px`
-                              : "100%",
-                          minHeight: 200,
-                        }}
-                      >
-                        <ResponsiveContainer
-                          width="100%"
-                          height="100%"
-                          minWidth={240}
-                          minHeight={200}
-                          debounce={50}
-                        >
-                          <BarChart
-                            data={barChartData}
-                            margin={{
-                              top: 5,
-                              right: 15,
-                              left: -20,
-                              bottom: 25,
-                            }}
-                          >
-                            <CartesianGrid
-                              strokeDasharray="3 3"
-                              vertical={false}
-                              stroke="#F1F5F9"
-                            />
-                            <XAxis
-                              dataKey="name"
-                              stroke="#94A3B8"
-                              fontSize={9}
-                              tickLine={false}
-                              angle={-20}
-                              textAnchor="end"
-                              height={55}
-                              interval={0}
-                              tickFormatter={(val: string) =>
-                                val && val.length > 16
-                                  ? `${val.slice(0, 14)}…`
-                                  : val
-                              }
-                            />
-                            <YAxis
-                              stroke="#94A3B8"
-                              fontSize={11}
-                              tickLine={false}
-                              axisLine={false}
-                            />
-                            <Tooltip
-                              formatter={(value) => [
-                                `${value} units`,
-                                "Total Contributed",
-                              ]}
-                              labelFormatter={(label) => label}
-                            />
-                            <Bar
-                              dataKey="value"
-                              fill="#3B82F6"
-                              radius={[4, 4, 0, 0]}
-                              barSize={barChartData.length > 8 ? 22 : 28}
-                            />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
-                    <p className="text-sm font-semibold text-slate-700">
-                      No Recipient Data Available
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Recipient breakdown will display once pledges are
-                      confirmed.
-                    </p>
-                  </div>
-                )}
-              </div>
+              <DonationStatusBreakdownCard
+                pieChartData={pieChartData}
+                isMounted={isMounted}
+              />
+              <SupportByOrganizationCard
+                barChartData={barChartData}
+                isMounted={isMounted}
+              />
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center shadow-xs">
-              <div className="w-12 h-12 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mb-3">
-                <BarChart3 size={24} />
+            <RevealSection y={16} duration={500} threshold={0.15}>
+              <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center shadow-xs">
+                <div className="w-12 h-12 bg-slate-50 text-slate-400 rounded-full flex items-center justify-center mb-3">
+                  <BarChart3 size={24} />
+                </div>
+                <h3 className="text-base font-bold text-slate-800 mb-1">
+                  No Donation Analytics Yet
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md">
+                  Your pledge distribution, recipient breakdown, and fulfillment
+                  analytics will appear here once you make your first
+                  contribution.
+                </p>
               </div>
-              <h3 className="text-base font-bold text-slate-800 mb-1">
-                No Donation Analytics Yet
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md">
-                Your pledge distribution, recipient breakdown, and fulfillment
-                analytics will appear here once you make your first
-                contribution.
-              </p>
-            </div>
+            </RevealSection>
           )}
         </div>
 
         {/* Active Deliveries / Stepper Section */}
         <div className="mb-10">
-          <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <Clock className="text-blue-600" size={20} />
-            Active Delivery Stepper
-          </h2>
+          <RevealSection y={12} duration={500} threshold={0.15}>
+            <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+              <Clock className="text-blue-600" size={20} />
+              Active Delivery Stepper
+            </h2>
+          </RevealSection>
           {activePledges.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {activePledges.map((pledge) => {
-                const need = needsMap.get(pledge.need_item);
-                const isCancelled = pledge.status === "CANCELLED";
-                const cancelledAtStep = isCancelled
-                  ? pledge.confirmed_by_name
-                    ? 2
-                    : 1
-                  : 0;
-                const step = isCancelled
-                  ? 0
-                  : pledge.status === "PENDING"
-                    ? 1
-                    : pledge.status === "CONFIRMED"
-                      ? 2
-                      : 3;
-                return (
-                  <div
-                    key={pledge.id}
-                    onClick={() => setViewingDonation(pledge)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setViewingDonation(pledge);
-                      }
-                    }}
-                    className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between gap-4 cursor-pointer hover:shadow-md hover:border-blue-300 transition-all duration-200 group relative text-left"
-                    title="Click card to view Pledge Receipt Details"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h4 className="font-bold text-slate-800 text-sm group-hover:text-blue-600 transition-colors">
-                            {pledge.need_item_detail?.name}
-                          </h4>
-                          <p className="text-xs text-slate-500 font-medium mt-0.5">
-                            {need?.section_detail?.organization_name} •{" "}
-                            {need?.section_detail?.name}
-                          </p>
-                        </div>
-                        <div
-                          className="flex gap-1.5 shrink-0"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {pledge.status === "PENDING" && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleStartEdit(pledge);
-                              }}
-                              className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
-                              title="Edit Pledge"
-                              aria-label="Edit Pledge"
-                            >
-                              <Pencil size={15} />
-                            </button>
-                          )}
-                          {pledge.status === "FULFILLED" ||
-                          pledge.status === "CANCELLED" ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                dismissPledge(pledge.id);
-                              }}
-                              className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
-                              title="Remove Card"
-                              aria-label="Remove Card"
-                            >
-                              <XCircle size={15} />
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCancelTargetId(pledge.id);
-                              }}
-                              className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
-                              title="Cancel Pledge"
-                              aria-label="Cancel Pledge"
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between text-xs text-slate-400 mt-3 font-semibold">
-                        <span>
-                          Quantity: {pledge.quantity}{" "}
-                          {pledge.need_item_detail?.unit || "units"}
-                        </span>
-                        {pledge.estimated_delivery_date && (
-                          <span className="flex items-center gap-1">
-                            <Calendar size={12} />
-                            Est:{" "}
-                            {new Date(
-                              pledge.estimated_delivery_date,
-                            ).toLocaleDateString()}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Stepper progress */}
-                    <div className="mt-2">
-                      <div className="relative flex items-center justify-between">
-                        {/* Connecting Lines */}
-                        <div className="absolute left-0 right-0 h-1 bg-slate-100 z-0 rounded-full" />
-                        <div
-                          className="absolute left-0 h-1 z-0 rounded-full transition-all"
-                          style={{
-                            width: "50%",
-                            background: isCancelled
-                              ? cancelledAtStep === 2
-                                ? "#EF4444"
-                                : "#F1F5F9"
-                              : step >= 2
-                                ? "#10B981"
-                                : "#F1F5F9",
-                          }}
-                        />
-                        <div
-                          className="absolute left-1/2 h-1 z-0 rounded-full transition-all"
-                          style={{
-                            width: "50%",
-                            background:
-                              !isCancelled && step === 3
-                                ? "#8B5CF6"
-                                : "#F1F5F9",
-                          }}
-                        />
-
-                        {/* Step 1: Pledged */}
-                        <div className="flex flex-col items-center relative z-10">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition shadow-sm relative z-10 ring-4 ring-white ${
-                              isCancelled
-                                ? cancelledAtStep === 1
-                                  ? "bg-red-500 text-white shadow-md"
-                                  : "bg-amber-500 text-white shadow-md"
-                                : "bg-amber-500 text-white shadow-md"
-                            }`}
-                          >
-                            {isCancelled && cancelledAtStep === 1 ? "✕" : "1"}
-                          </div>
-                          <span
-                            className={`text-[10px] font-bold mt-1.5 ${
-                              isCancelled
-                                ? cancelledAtStep === 1
-                                  ? "text-red-500"
-                                  : "text-amber-500"
-                                : "text-amber-500"
-                            }`}
-                          >
-                            Pledged
-                          </span>
-                        </div>
-
-                        {/* Step 2: Confirmed by Org */}
-                        <div className="flex flex-col items-center relative z-10">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition shadow-sm relative z-10 ring-4 ring-white ${
-                              isCancelled
-                                ? cancelledAtStep === 2
-                                  ? "bg-red-500 text-white shadow-md"
-                                  : "bg-slate-200 text-slate-500"
-                                : step >= 2
-                                  ? "bg-emerald-500 text-white shadow-md"
-                                  : "bg-slate-200 text-slate-500"
-                            }`}
-                          >
-                            {isCancelled && cancelledAtStep === 2 ? "✕" : "2"}
-                          </div>
-                          <span
-                            className={`text-[10px] font-bold mt-1.5 ${
-                              isCancelled
-                                ? cancelledAtStep === 2
-                                  ? "text-red-500"
-                                  : "text-slate-400"
-                                : step >= 2
-                                  ? "text-emerald-500"
-                                  : "text-slate-400"
-                            }`}
-                          >
-                            Confirmed
-                          </span>
-                        </div>
-
-                        {/* Step 3: Delivered */}
-                        <div className="flex flex-col items-center relative z-10">
-                          <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition shadow-sm relative z-10 ring-4 ring-white ${
-                              !isCancelled && step === 3
-                                ? "bg-purple-600 text-white shadow-md"
-                                : "bg-slate-200 text-slate-500"
-                            }`}
-                          >
-                            3
-                          </div>
-                          <span
-                            className={`text-[10px] font-bold mt-1.5 ${
-                              !isCancelled && step === 3
-                                ? "text-purple-600"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            Delivered
-                          </span>
-                        </div>
-                      </div>
-                      <div
-                        className={`flex items-start gap-2 mt-3.5 py-2 px-3 rounded-xl border text-[11px] font-medium ${
-                          pledge.status === "CANCELLED"
-                            ? "bg-rose-50 border-rose-100 text-rose-800"
-                            : "bg-slate-50 border-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {step === 1 && (
-                          <>
-                            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
-                            <span>
-                              Pledge registered. Awaiting verification from
-                              hospital.
-                            </span>
-                          </>
-                        )}
-                        {step === 2 && (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5 animate-pulse" />
-                            <span>
-                              Verified! Hospital is expecting delivery. Please
-                              deliver items.
-                            </span>
-                          </>
-                        )}
-                        {step === 3 && (
-                          <>
-                            <Gift className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
-                            <span>
-                              Fulfilled! Hospital has received your donation.
-                              Thank you!
-                            </span>
-                          </>
-                        )}
-                        {pledge.status === "CANCELLED" && (
-                          <>
-                            <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
-                            <div className="text-left w-full">
-                              <span className="font-bold text-red-750">
-                                This pledge has been cancelled by{" "}
-                                {pledge.cancelled_by_role === "DONOR"
-                                  ? "you (Donor)"
-                                  : pledge.cancelled_by_role === "ORG_ADMIN"
-                                    ? "the Recipient Organization"
-                                    : pledge.cancelled_by_role === "ADMIN"
-                                      ? "the Administrator"
-                                      : "an administrator"}
-                                .
-                              </span>
-                              {pledge.cancellation_reason && (
-                                <p className="text-[10px] text-red-600 mt-1 font-semibold leading-relaxed">
-                                  Reason: &quot;{pledge.cancellation_reason}
-                                  &quot;
-                                </p>
-                              )}
-                            </div>
-                          </>
-                        )}
-                      </div>
-
-                      {/* View Receipt Details affordance */}
-                      <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-blue-600 2xl:text-slate-400 2xl:group-hover:text-blue-600 transition-colors [@media(hover:none)]:text-blue-600">
-                        <span className="font-semibold text-blue-600 2xl:text-slate-500 2xl:group-hover:text-blue-600 transition-colors [@media(hover:none)]:text-blue-600">
-                          Click card to view receipt details
-                        </span>
-                        <span className="text-[10px] font-bold group-hover:translate-x-0.5 transition-transform text-blue-600 2xl:text-slate-500 2xl:group-hover:text-blue-600 [@media(hover:none)]:text-blue-600">
-                          View Details →
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              {activePledges.map((pledge, index) => (
+                <ActiveDeliveryStepperCard
+                  key={pledge.id}
+                  pledge={pledge}
+                  need={needsMap.get(pledge.need_item)}
+                  index={index}
+                  onView={() =>
+                    handleOpenViewModal(pledge, `stepper-${pledge.id}`)
+                  }
+                  onEdit={() =>
+                    handleStartEdit(pledge, `stepper-${pledge.id}`)
+                  }
+                  onDismiss={() => dismissPledge(pledge.id)}
+                  onCancel={() =>
+                    handleOpenCancelModal(pledge.id, `stepper-${pledge.id}`)
+                  }
+                />
+              ))}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center shadow-xs">
-              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mb-3">
-                <Clock size={24} />
+            <RevealSection y={16} duration={500} threshold={0.15}>
+              <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center shadow-xs">
+                <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mb-3">
+                  <Clock size={24} />
+                </div>
+                <h3 className="text-base font-bold text-slate-800 mb-1">
+                  No Active Deliveries
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500 max-w-md">
+                  You have no pending or in-transit delivery pledges at the
+                  moment. All previous pledges are completed or you can start a
+                  new contribution.
+                </p>
+                <Link
+                  href="/needs"
+                  className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/60 rounded-lg transition-colors"
+                >
+                  Browse Needs to Donate
+                </Link>
               </div>
-              <h3 className="text-base font-bold text-slate-800 mb-1">
-                No Active Deliveries
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md">
-                You have no pending or in-transit delivery pledges at the
-                moment. All previous pledges are completed or you can start a
-                new contribution.
-              </p>
-              <Link
-                href="/needs"
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/60 rounded-lg transition-colors"
-              >
-                Browse Needs to Donate
-              </Link>
-            </div>
+            </RevealSection>
           )}
         </div>
 
-        {/* Contribution History Table */}
+        {/* Contribution History Table — always rendered at opacity 1 so tall mobile card lists never get trapped hidden */}
         <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs w-full max-w-full overflow-hidden">
           <div className="border-b border-gray-100 pb-5 sm:pb-6 mb-5 sm:mb-6">
-            <div className="mb-4">
-              <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                Pledges & Donation History
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Search and review all your registered donation contributions
-              </p>
-            </div>
+            <RevealSection y={10} duration={450} threshold={0}>
+              <div className="mb-4">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                  Pledges & Donation History
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  Search and review all your registered donation contributions
+                </p>
+              </div>
+            </RevealSection>
 
             {/* Filters row placed under the subtitle */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 w-full">
-              {/* Search input with full placeholder visibility and clear button */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 sm:gap-4 w-full">
+              {/* Search input: full width above filters on mobile, concise placeholder on < sm */}
               <div className="relative flex-1 min-w-0 w-full">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4 pointer-events-none" />
                 <input
@@ -1266,31 +1141,36 @@ export default function DonorDashboard() {
                   name="search"
                   autoComplete="off"
                   type="text"
-                  placeholder="Search need, organization, section, pledged date..."
+                  placeholder={
+                    isSmOrLarger
+                      ? "Search need, organization, section, pledged date..."
+                      : "Search need, org, section, pledged date..."
+                  }
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-9 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 placeholder:text-gray-400 transition shadow-xs"
+                  className="w-full min-h-[44px] pl-10 pr-10 py-2 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 placeholder:text-gray-400 transition shadow-xs"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded-full hover:bg-gray-100 transition"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-2 rounded-lg hover:bg-gray-100 transition touch-manipulation"
                     title="Clear search"
+                    aria-label="Clear search"
                   >
-                    <X size={14} />
+                    <X size={15} />
                   </button>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end sm:items-center gap-3 sm:gap-4 w-full lg:w-auto shrink-0">
                 {/* Donor Type Selector */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
                   <label
                     htmlFor="donor-type-filter"
-                    className="text-sm text-gray-600 font-semibold whitespace-nowrap"
+                    className="text-[11px] sm:text-sm text-gray-600 font-semibold whitespace-nowrap"
                   >
-                    Donor Type:
+                    Donor Type
                   </label>
                   <select
                     id="donor-type-filter"
@@ -1298,7 +1178,7 @@ export default function DonorDashboard() {
                     autoComplete="off"
                     value={donorTypeFilter}
                     onChange={(e) => setDonorTypeFilter(e.target.value)}
-                    className="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 font-medium transition cursor-pointer shadow-xs"
+                    className="w-full sm:w-auto min-w-0 min-h-[44px] px-3 py-2 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 font-medium transition cursor-pointer shadow-xs"
                   >
                     <option value="ALL">All Types</option>
                     <option value="private">Private</option>
@@ -1307,12 +1187,12 @@ export default function DonorDashboard() {
                 </div>
 
                 {/* Status Selector */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2 min-w-0">
                   <label
                     htmlFor="status-filter"
-                    className="text-sm text-gray-600 font-semibold whitespace-nowrap"
+                    className="text-[11px] sm:text-sm text-gray-600 font-semibold whitespace-nowrap"
                   >
-                    Status:
+                    Status
                   </label>
                   <select
                     id="status-filter"
@@ -1320,7 +1200,7 @@ export default function DonorDashboard() {
                     autoComplete="off"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 font-medium transition cursor-pointer shadow-xs"
+                    className="w-full sm:w-auto min-w-0 min-h-[44px] px-3 py-2 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white text-gray-900 font-medium transition cursor-pointer shadow-xs"
                   >
                     <option value="ALL">All Statuses</option>
                     <option value="PENDING">Pending</option>
@@ -1334,152 +1214,258 @@ export default function DonorDashboard() {
           </div>
 
           {filteredHistory.length > 0 ? (
-            <div className="overflow-x-auto overflow-y-auto max-h-[600px] w-full max-w-full">
-              <table className="w-full min-w-[850px] border-separate border-spacing-0">
-                <thead>
-                  <tr>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Status
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Donor Type
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Need Item
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Organization
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Section
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Pledged Qty
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Pledged Date
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredHistory.map((donation) => {
-                    const need = needsMap.get(donation.need_item);
-                    const isOrg =
-                      donation.donor_type === "organization" ||
-                      Boolean(
-                        donation.organization_name &&
-                        donation.organization_name.trim(),
-                      );
-                    return (
-                      <tr
-                        key={donation.id}
-                        className="hover:bg-slate-50/50 transition"
-                      >
-                        <td className="px-6 py-4">
-                          <span
-                            className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
-                              donation.status === "FULFILLED"
-                                ? "bg-purple-100 text-purple-800"
-                                : donation.status === "CONFIRMED"
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : donation.status === "CANCELLED"
-                                    ? "bg-red-100 text-red-800"
-                                    : "bg-amber-100 text-amber-800"
-                            }`}
+            <>
+              {/* Mobile View: Stacked Cards (< md) */}
+              <div className="grid grid-cols-1 gap-3.5 md:hidden">
+                {filteredHistory.map((donation) => {
+                  const need = needsMap.get(donation.need_item);
+                  const isOrg = isOrganizationDonation(donation);
+                  const statusBadge = getHistoryStatusBadge(donation.status);
+                  const unitLabel = donation.need_item_detail?.unit || "units";
+
+                  return (
+                    <div
+                      key={donation.id}
+                      data-pledge-id={donation.id}
+                      data-scroll-anchor={`history-card-${donation.id}`}
+                      className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-col gap-3 min-w-0"
+                    >
+                      {/* Card Header: Item, Recipient & Status */}
+                      <div className="flex items-start justify-between gap-2.5 min-w-0">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold text-slate-900 leading-snug break-words">
+                            {donation.need_item_detail?.name || "Need Item"}
+                          </h3>
+                          <p className="text-xs text-slate-500 font-medium mt-0.5 break-words">
+                            {need?.section_detail?.organization_name ||
+                              "Verified Organization"}{" "}
+                            • {need?.section_detail?.name || "-"}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${statusBadge.className}`}
+                        >
+                          {statusBadge.label}
+                        </span>
+                      </div>
+
+                      {/* Structured Metadata Grid */}
+                      <div className="grid grid-cols-2 gap-2.5 bg-slate-50/80 rounded-xl p-3 border border-slate-100 text-xs">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Pledged Qty
+                          </p>
+                          <p className="font-bold text-slate-900 mt-0.5">
+                            {donation.quantity} {unitLabel}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Pledged Date
+                          </p>
+                          <p className="font-semibold text-slate-700 mt-0.5">
+                            {new Date(donation.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <div className="col-span-2 min-w-0 pt-1 border-t border-slate-200/60">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                            Donor Type
+                          </p>
+                          <DonorTypeBadge
+                            isOrg={isOrg}
+                            organizationName={donation.organization_name}
+                            inlineOrgName
+                          />
+                        </div>
+                      </div>
+
+                      {/* Touch-Friendly Actions (44px+ targets) */}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleOpenViewModal(
+                              donation,
+                              `history-card-${donation.id}`,
+                            )
+                          }
+                          className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 rounded-xl transition touch-manipulation shadow-xs active:scale-[0.98]"
+                        >
+                          <Eye size={15} />
+                          View Details
+                        </button>
+                        {donation.status === "PENDING" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleStartEdit(
+                                donation,
+                                `history-card-${donation.id}`,
+                              )
+                            }
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-xl transition touch-manipulation shadow-xs active:scale-[0.98]"
+                            title="Edit Pledge"
+                            aria-label="Edit Pledge"
                           >
-                            {donation.status === "FULFILLED"
-                              ? "Delivered"
-                              : donation.status}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          {isOrg ? (
-                            <div className="flex flex-col">
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit">
-                                <Building2
-                                  size={12}
-                                  className="shrink-0 text-indigo-600"
-                                />
-                                Organization
-                              </span>
-                              {donation.organization_name && (
-                                <span
-                                  className="text-[11px] text-slate-500 font-medium mt-1 truncate max-w-[140px]"
-                                  title={donation.organization_name}
+                            <Pencil size={15} />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        {(donation.status === "PENDING" ||
+                          donation.status === "CONFIRMED") && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleOpenCancelModal(
+                                donation.id,
+                                `history-card-${donation.id}`,
+                              )
+                            }
+                            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-xl transition touch-manipulation shadow-xs active:scale-[0.98]"
+                            title="Cancel Pledge"
+                            aria-label="Cancel Pledge"
+                          >
+                            <Trash2 size={15} />
+                            <span>Cancel</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop View: Full Data Table (>= md) */}
+              <div
+                ref={historyTableScrollRef}
+                className="hidden md:block overflow-x-auto overflow-y-auto max-h-[600px] w-full max-w-full"
+              >
+                <table className="w-full min-w-[850px] border-separate border-spacing-0">
+                  <thead>
+                    <tr>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Status
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Donor Type
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Need Item
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Organization
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Section
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Pledged Qty
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Pledged Date
+                      </th>
+                      <th className="px-6 py-4 text-left text-xs font-bold text-slate-400 uppercase tracking-widest bg-white border-b border-slate-100 sticky top-0 z-10">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {filteredHistory.map((donation) => {
+                      const need = needsMap.get(donation.need_item);
+                      const isOrg = isOrganizationDonation(donation);
+                      const statusBadge = getHistoryStatusBadge(donation.status);
+                      return (
+                        <tr
+                          key={donation.id}
+                          data-pledge-id={donation.id}
+                          data-scroll-anchor={`history-row-${donation.id}`}
+                          className="hover:bg-slate-50/50 transition"
+                        >
+                          <td className="px-6 py-4">
+                            <span
+                              className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${statusBadge.className}`}
+                            >
+                              {statusBadge.label}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap">
+                            <DonorTypeBadge
+                              isOrg={isOrg}
+                              organizationName={donation.organization_name}
+                            />
+                          </td>
+                          <td className="px-6 py-4 text-sm font-semibold text-slate-800">
+                            {donation.need_item_detail?.name}
+                          </td>
+                          <td className="px-6 py-4 text-sm font-medium text-slate-700">
+                            {need?.section_detail?.organization_name ||
+                              "Verified Organization"}
+                          </td>
+                          <td className="px-6 py-4 text-sm text-slate-500 font-semibold">
+                            {need?.section_detail?.name || "-"}
+                          </td>
+                          <td className="px-6 py-4 text-sm font-bold text-slate-900">
+                            {donation.quantity}{" "}
+                            {donation.need_item_detail?.unit || "units"}
+                          </td>
+                          <td className="px-6 py-4 text-sm text-slate-500">
+                            {new Date(donation.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                onClick={() =>
+                                  handleOpenViewModal(
+                                    donation,
+                                    `history-row-${donation.id}`,
+                                  )
+                                }
+                                className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
+                                title="View Details"
+                                aria-label="View Details"
+                              >
+                                <Eye size={15} />
+                              </button>
+                              {donation.status === "PENDING" && (
+                                <button
+                                  onClick={() =>
+                                    handleStartEdit(
+                                      donation,
+                                      `history-row-${donation.id}`,
+                                    )
+                                  }
+                                  className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
+                                  title="Edit Pledge"
+                                  aria-label="Edit Pledge"
                                 >
-                                  {donation.organization_name}
-                                </span>
+                                  <Pencil size={15} />
+                                </button>
+                              )}
+                              {(donation.status === "PENDING" ||
+                                donation.status === "CONFIRMED") && (
+                                <button
+                                  onClick={() =>
+                                    handleOpenCancelModal(
+                                      donation.id,
+                                      `history-row-${donation.id}`,
+                                    )
+                                  }
+                                  className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
+                                  title="Cancel Pledge"
+                                  aria-label="Cancel Pledge"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
                               )}
                             </div>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70 w-fit">
-                              <UserIcon
-                                size={12}
-                                className="shrink-0 text-blue-600"
-                              />
-                              Private
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-sm font-semibold text-slate-800">
-                          {donation.need_item_detail?.name}
-                        </td>
-                        <td className="px-6 py-4 text-sm font-medium text-slate-700">
-                          {need?.section_detail?.organization_name ||
-                            "Verified Organization"}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-slate-500 font-semibold">
-                          {need?.section_detail?.name || "-"}
-                        </td>
-                        <td className="px-6 py-4 text-sm font-bold text-slate-900">
-                          {donation.quantity}{" "}
-                          {donation.need_item_detail?.unit || "units"}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-slate-500">
-                          {new Date(donation.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => setViewingDonation(donation)}
-                              className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
-                              title="View Details"
-                              aria-label="View Details"
-                            >
-                              <Eye size={15} />
-                            </button>
-                            {donation.status === "PENDING" && (
-                              <button
-                                onClick={() => handleStartEdit(donation)}
-                                className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
-                                title="Edit Pledge"
-                                aria-label="Edit Pledge"
-                              >
-                                <Pencil size={15} />
-                              </button>
-                            )}
-                            {(donation.status === "PENDING" ||
-                              donation.status === "CONFIRMED") && (
-                              <button
-                                onClick={() => setCancelTargetId(donation.id)}
-                                className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95"
-                                title="Cancel Pledge"
-                                aria-label="Cancel Pledge"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           ) : (
             <div className="text-center py-12 bg-slate-50 rounded-2xl">
               <Gift className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -1518,6 +1504,7 @@ export default function DonorDashboard() {
 
                 {/* Form wrapping scrollable middle content & sticky footer */}
                 <form
+                  noValidate
                   onSubmit={handlePromptSave}
                   className="flex flex-col flex-1 overflow-hidden min-h-0"
                 >
@@ -1552,8 +1539,8 @@ export default function DonorDashboard() {
                         htmlFor="edit-pledge-quantity"
                         className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
                       >
-                        Quantity ({currentUnit}){" "}
-                        <span className="text-red-500">*</span>
+                        Quantity ({currentUnit})
+                        <RequiredAsterisk />
                       </label>
                       <div className="flex items-center gap-3 sm:gap-4">
                         <div className="relative flex-1">
@@ -1564,44 +1551,43 @@ export default function DonorDashboard() {
                             type="number"
                             min="1"
                             max={realTimeRequired}
+                            {...getFieldAriaProps(
+                              editFieldErrors.editQuantity,
+                              "edit-pledge-quantity-error",
+                              true,
+                            )}
                             value={editQuantity}
                             onChange={(e) => {
                               const val = e.target.value;
                               if (val === "") {
                                 setEditQuantity("");
+                                revalidateEditFieldIfError("editQuantity", "");
                                 return;
                               }
                               const parsed = parseInt(val, 10);
                               if (!isNaN(parsed)) {
-                                if (
-                                  realTimeRequired &&
-                                  parsed > realTimeRequired
-                                ) {
-                                  setEditQuantity(realTimeRequired);
-                                } else {
-                                  setEditQuantity(parsed);
-                                }
+                                const clamped =
+                                  realTimeRequired && parsed > realTimeRequired
+                                    ? realTimeRequired
+                                    : parsed;
+                                setEditQuantity(clamped);
+                                revalidateEditFieldIfError(
+                                  "editQuantity",
+                                  String(clamped),
+                                );
                               }
                             }}
-                            onBlur={() => {
-                              const num =
-                                typeof editQuantity === "number"
-                                  ? editQuantity
-                                  : parseInt(String(editQuantity), 10);
-                              if (isNaN(num) || num < 1) {
-                                setEditQuantity(1);
-                              } else if (
-                                realTimeRequired &&
-                                num > realTimeRequired
-                              ) {
-                                setEditQuantity(realTimeRequired);
-                              } else {
-                                setEditQuantity(num);
-                              }
-                            }}
+                            onBlur={() =>
+                              handleEditFieldBlur(
+                                "editQuantity",
+                                String(editQuantity),
+                              )
+                            }
                             onFocus={(e) => e.target.select()}
-                            className="w-full pl-4 pr-8 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            required
+                            className={`w-full pl-4 pr-8 py-2.5 border rounded-xl focus:outline-none text-sm bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${getFieldBorderClass(
+                              editFieldErrors.editQuantity,
+                              "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                            )}`}
                           />
                           <div className="absolute right-1.5 top-1 bottom-1 flex flex-col justify-center select-none pointer-events-auto">
                             <button
@@ -1611,10 +1597,13 @@ export default function DonorDashboard() {
                                   typeof editQuantity === "number"
                                     ? editQuantity
                                     : parseInt(String(editQuantity), 10) || 0;
-                                setEditQuantity(
-                                  realTimeRequired
-                                    ? Math.min(realTimeRequired, curr + 1)
-                                    : curr + 1,
+                                const nextVal = realTimeRequired
+                                  ? Math.min(realTimeRequired, curr + 1)
+                                  : curr + 1;
+                                setEditQuantity(nextVal);
+                                revalidateEditFieldIfError(
+                                  "editQuantity",
+                                  String(nextVal),
                                 );
                               }}
                               className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
@@ -1629,7 +1618,12 @@ export default function DonorDashboard() {
                                   typeof editQuantity === "number"
                                     ? editQuantity
                                     : parseInt(String(editQuantity), 10) || 1;
-                                setEditQuantity(Math.max(1, curr - 1));
+                                const nextVal = Math.max(1, curr - 1);
+                                setEditQuantity(nextVal);
+                                revalidateEditFieldIfError(
+                                  "editQuantity",
+                                  String(nextVal),
+                                );
                               }}
                               className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
                               aria-label="Decrease quantity"
@@ -1642,6 +1636,10 @@ export default function DonorDashboard() {
                           Required: {realTimeRequired} {currentUnit}
                         </span>
                       </div>
+                      <FieldError
+                        id="edit-pledge-quantity-error"
+                        error={editFieldErrors.editQuantity}
+                      />
                     </div>
 
                     <div>
@@ -1706,18 +1704,36 @@ export default function DonorDashboard() {
                                 htmlFor="edit-org-name"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Organization Name{" "}
-                                <span className="text-red-500">*</span>
+                                Organization Name
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-org-name"
                                 name="organization_name"
                                 autoComplete="organization"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editOrgName,
+                                  "edit-org-name-error",
+                                  true,
+                                )}
                                 value={editOrgName}
-                                onChange={(e) => setEditOrgName(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditOrgName(val);
+                                  revalidateEditFieldIfError("editOrgName", val);
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur("editOrgName", editOrgName)
+                                }
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editOrgName,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-org-name-error"
+                                error={editFieldErrors.editOrgName}
                               />
                             </div>
                             <div>
@@ -1744,20 +1760,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-officer-phone"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Organization&apos;s Contact Number{" "}
-                                <span className="text-red-500">*</span>
+                                Organization&apos;s Contact Number
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-officer-phone"
                                 name="officer_phone"
                                 autoComplete="tel"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editOfficerPhone,
+                                  "edit-officer-phone-error",
+                                  true,
+                                )}
                                 value={editOfficerPhone}
-                                onChange={(e) =>
-                                  setEditOfficerPhone(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditOfficerPhone(val);
+                                  revalidateEditFieldIfError(
+                                    "editOfficerPhone",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editOfficerPhone",
+                                    editOfficerPhone,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editOfficerPhone,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-officer-phone-error"
+                                error={editFieldErrors.editOfficerPhone}
                               />
                             </div>
                             <div>
@@ -1765,20 +1803,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-officer-name"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Contact Person&apos;s Full Name{" "}
-                                <span className="text-red-500">*</span>
+                                Contact Person&apos;s Full Name
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-officer-name"
                                 name="officer_name"
                                 autoComplete="name"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editOfficerName,
+                                  "edit-officer-name-error",
+                                  true,
+                                )}
                                 value={editOfficerName}
-                                onChange={(e) =>
-                                  setEditOfficerName(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditOfficerName(val);
+                                  revalidateEditFieldIfError(
+                                    "editOfficerName",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editOfficerName",
+                                    editOfficerName,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editOfficerName,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-officer-name-error"
+                                error={editFieldErrors.editOfficerName}
                               />
                             </div>
                             <div>
@@ -1786,20 +1846,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-officer-designation"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Contact Person&apos;s Designation{" "}
-                                <span className="text-red-500">*</span>
+                                Contact Person&apos;s Designation
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-officer-designation"
                                 name="officer_designation"
                                 autoComplete="organization-title"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editOfficerDesignation,
+                                  "edit-officer-designation-error",
+                                  true,
+                                )}
                                 value={editOfficerDesignation}
-                                onChange={(e) =>
-                                  setEditOfficerDesignation(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditOfficerDesignation(val);
+                                  revalidateEditFieldIfError(
+                                    "editOfficerDesignation",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editOfficerDesignation",
+                                    editOfficerDesignation,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editOfficerDesignation,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-officer-designation-error"
+                                error={editFieldErrors.editOfficerDesignation}
                               />
                             </div>
                             <div>
@@ -1807,20 +1889,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-org-email"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Organization&apos;s Email Address{" "}
-                                <span className="text-red-500">*</span>
+                                Organization&apos;s Email Address
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-org-email"
                                 name="organization_email"
                                 autoComplete="email"
                                 type="email"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editOrgEmail,
+                                  "edit-org-email-error",
+                                  true,
+                                )}
                                 value={editOrgEmail}
-                                onChange={(e) =>
-                                  setEditOrgEmail(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditOrgEmail(val);
+                                  revalidateEditFieldIfError(
+                                    "editOrgEmail",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editOrgEmail",
+                                    editOrgEmail,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editOrgEmail,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-org-email-error"
+                                error={editFieldErrors.editOrgEmail}
                               />
                             </div>
                           </div>
@@ -1841,20 +1945,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-donor-name"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Full Name{" "}
-                                <span className="text-red-500">*</span>
+                                Full Name
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-donor-name"
                                 name="donor_name"
                                 autoComplete="name"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editDonorName,
+                                  "edit-donor-name-error",
+                                  true,
+                                )}
                                 value={editDonorName}
-                                onChange={(e) =>
-                                  setEditDonorName(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditDonorName(val);
+                                  revalidateEditFieldIfError(
+                                    "editDonorName",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editDonorName",
+                                    editDonorName,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editDonorName,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-donor-name-error"
+                                error={editFieldErrors.editDonorName}
                               />
                             </div>
                             <div>
@@ -1862,20 +1988,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-donor-phone"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Contact Number{" "}
-                                <span className="text-red-500">*</span>
+                                Contact Number
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-donor-phone"
                                 name="donor_phone"
                                 autoComplete="tel"
                                 type="text"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editDonorPhone,
+                                  "edit-donor-phone-error",
+                                  true,
+                                )}
                                 value={editDonorPhone}
-                                onChange={(e) =>
-                                  setEditDonorPhone(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditDonorPhone(val);
+                                  revalidateEditFieldIfError(
+                                    "editDonorPhone",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editDonorPhone",
+                                    editDonorPhone,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editDonorPhone,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-donor-phone-error"
+                                error={editFieldErrors.editDonorPhone}
                               />
                             </div>
                             <div className="sm:col-span-2">
@@ -1883,20 +2031,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-donor-email"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Email Address{" "}
-                                <span className="text-red-500">*</span>
+                                Email Address
+                                <RequiredAsterisk />
                               </label>
                               <input
                                 id="edit-donor-email"
                                 name="donor_email"
                                 autoComplete="email"
                                 type="email"
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editDonorEmail,
+                                  "edit-donor-email-error",
+                                  true,
+                                )}
                                 value={editDonorEmail}
-                                onChange={(e) =>
-                                  setEditDonorEmail(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditDonorEmail(val);
+                                  revalidateEditFieldIfError(
+                                    "editDonorEmail",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editDonorEmail",
+                                    editDonorEmail,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                                  editFieldErrors.editDonorEmail,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-donor-email-error"
+                                error={editFieldErrors.editDonorEmail}
                               />
                             </div>
                             <div className="sm:col-span-2">
@@ -1904,19 +2074,42 @@ export default function DonorDashboard() {
                                 htmlFor="edit-donor-address"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
-                                Address <span className="text-red-500">*</span>
+                                Address
+                                <RequiredAsterisk />
                               </label>
                               <textarea
                                 id="edit-donor-address"
                                 name="donor_address"
                                 autoComplete="street-address"
                                 rows={2}
+                                {...getFieldAriaProps(
+                                  editFieldErrors.editDonorAddress,
+                                  "edit-donor-address-error",
+                                  true,
+                                )}
                                 value={editDonorAddress}
-                                onChange={(e) =>
-                                  setEditDonorAddress(e.target.value)
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setEditDonorAddress(val);
+                                  revalidateEditFieldIfError(
+                                    "editDonorAddress",
+                                    val,
+                                  );
+                                }}
+                                onBlur={() =>
+                                  handleEditFieldBlur(
+                                    "editDonorAddress",
+                                    editDonorAddress,
+                                  )
                                 }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs bg-white text-gray-900 font-medium resize-y"
-                                required
+                                className={`w-full px-3 py-2 border rounded-xl focus:outline-none text-xs bg-white text-gray-900 font-medium resize-y ${getFieldBorderClass(
+                                  editFieldErrors.editDonorAddress,
+                                  "border-slate-200 focus:ring-2 focus:ring-blue-500",
+                                )}`}
+                              />
+                              <FieldError
+                                id="edit-donor-address-error"
+                                error={editFieldErrors.editDonorAddress}
                               />
                             </div>
                           </div>
@@ -2219,23 +2412,44 @@ export default function DonorDashboard() {
                 className="block text-xs font-bold text-slate-450 uppercase tracking-wider mb-2"
               >
                 Cancellation Reason
+                <RequiredAsterisk />
               </label>
               <select
                 id="donor-cancel-reason"
                 name="cancel_reason"
                 autoComplete="off"
                 value={cancelReasonOption}
+                {...getFieldAriaProps(
+                  cancelFieldErrors.reasonOption,
+                  "donor-cancel-reason-error",
+                  true,
+                )}
                 onChange={(e) => {
                   const val = e.target.value;
                   setCancelReasonOption(val);
                   if (val !== "Other") {
                     setCancelReason(val);
+                    setCancelFieldErrors({});
                   } else {
                     setCancelReason("");
+                    setCancelFieldErrors((prev) => ({
+                      ...prev,
+                      reasonOption: undefined,
+                    }));
                   }
                 }}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-sm bg-white text-gray-900 font-medium transition"
-                required
+                onBlur={() =>
+                  setCancelFieldErrors((prev) => ({
+                    ...prev,
+                    reasonOption: cancelReasonOption
+                      ? undefined
+                      : "Please select a cancellation reason.",
+                  }))
+                }
+                className={`w-full px-4 py-2.5 border rounded-xl focus:outline-none text-sm bg-white text-gray-900 font-medium transition ${getFieldBorderClass(
+                  cancelFieldErrors.reasonOption,
+                  "border-slate-200 focus:ring-2 focus:ring-red-500",
+                )}`}
               >
                 <option value="" disabled>
                   Select a reason...
@@ -2254,6 +2468,10 @@ export default function DonorDashboard() {
                 </option>
                 <option value="Other">Other</option>
               </select>
+              <FieldError
+                id="donor-cancel-reason-error"
+                error={cancelFieldErrors.reasonOption}
+              />
             </div>
 
             {cancelReasonOption === "Other" && (
@@ -2263,6 +2481,7 @@ export default function DonorDashboard() {
                   className="block text-xs font-bold text-slate-450 uppercase tracking-wider mb-2"
                 >
                   Please specify
+                  <RequiredAsterisk />
                 </label>
                 <textarea
                   id="donor-cancel-other"
@@ -2270,20 +2489,47 @@ export default function DonorDashboard() {
                   autoComplete="off"
                   placeholder="Please specify your cancellation reason..."
                   value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  className="w-full px-4 py-3 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-red-500 text-sm min-h-[100px] text-slate-800 bg-white"
-                  required
+                  {...getFieldAriaProps(
+                    cancelFieldErrors.customReason,
+                    "donor-cancel-other-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCancelReason(val);
+                    if (cancelFieldErrors.customReason) {
+                      setCancelFieldErrors((prev) => ({
+                        ...prev,
+                        customReason: val.trim()
+                          ? undefined
+                          : "Please specify your cancellation reason.",
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setCancelFieldErrors((prev) => ({
+                      ...prev,
+                      customReason: cancelReason.trim()
+                        ? undefined
+                        : "Please specify your cancellation reason.",
+                    }))
+                  }
+                  className={`w-full px-4 py-3 border rounded-2xl focus:outline-none text-sm min-h-[100px] text-slate-800 bg-white ${getFieldBorderClass(
+                    cancelFieldErrors.customReason,
+                    "border-slate-200 focus:ring-2 focus:ring-red-500",
+                  )}`}
+                />
+                <FieldError
+                  id="donor-cancel-other-error"
+                  error={cancelFieldErrors.customReason}
                 />
               </div>
             )}
 
             <div className="flex gap-4 mt-6">
               <button
-                onClick={() => {
-                  setCancelTargetId(null);
-                  setCancelReason("");
-                  setCancelReasonOption("");
-                }}
+                type="button"
+                onClick={handleCloseCancelModal}
                 className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-250 text-slate-700 rounded-xl text-sm font-bold transition"
                 disabled={isCancelling}
               >
@@ -2292,11 +2538,7 @@ export default function DonorDashboard() {
               <button
                 onClick={handleCancelSubmit}
                 className="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-xl text-sm font-bold transition"
-                disabled={
-                  isCancelling ||
-                  !cancelReasonOption ||
-                  (cancelReasonOption === "Other" && !cancelReason.trim())
-                }
+                disabled={isCancelling}
               >
                 {isCancelling ? "Cancelling..." : "Cancel Pledge"}
               </button>
@@ -2315,10 +2557,7 @@ export default function DonorDashboard() {
               </h3>
               <button
                 type="button"
-                onClick={() => {
-                  setViewingDonation(null);
-                  router.replace("/");
-                }}
+                onClick={handleCloseViewModal}
                 className="text-red-600 hover:text-red-700 hover:bg-red-50 p-2 rounded-xl transition cursor-pointer active:scale-95"
                 title="Close"
                 aria-label="Close"
@@ -2630,6 +2869,818 @@ export default function DonorDashboard() {
             </div>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function KpiStatCard({
+  index,
+  icon,
+  iconBgClass,
+  label,
+  value,
+  suffix = "",
+  duration,
+  delay,
+  wrapperClassName = "",
+  labelExtra,
+}: {
+  index: number;
+  icon: React.ReactNode;
+  iconBgClass: string;
+  label: string;
+  value: number;
+  suffix?: string;
+  duration: number;
+  delay: number;
+  wrapperClassName?: string;
+  labelExtra?: React.ReactNode;
+}) {
+  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
+    threshold: 0.05,
+    once: true,
+  });
+
+  const show = prefersReducedMotion || isInView;
+  const delaySec = index * 0.08;
+
+  return (
+    <div
+      ref={ref}
+      className={wrapperClassName}
+      style={
+        prefersReducedMotion
+          ? undefined
+          : {
+              opacity: show ? 1 : 0,
+              transform: show ? "translate3d(0, 0, 0)" : "translate3d(0, 16px, 0)",
+              transition: `opacity 550ms cubic-bezier(0.16, 1, 0.3, 1) ${delaySec}s, transform 550ms cubic-bezier(0.16, 1, 0.3, 1) ${delaySec}s`,
+              willChange: show ? "auto" : "opacity, transform",
+            }
+      }
+    >
+      <div className="bg-white rounded-2xl border border-slate-100 p-5 sm:p-6 shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:shadow-[0_14px_35px_rgb(0,0,0,0.09)] transition-all duration-300 hover:-translate-y-0.5 group flex items-center gap-4 h-full">
+        <div
+          className={`w-12 h-12 ${iconBgClass} rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-300`}
+        >
+          {icon}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <p className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+              {label}
+            </p>
+            {labelExtra}
+          </div>
+          <p className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight mt-0.5">
+            <AnimatedCounter
+              value={value}
+              suffix={suffix}
+              duration={duration}
+              delay={delay}
+              inView={show}
+            />
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Scroll-triggered Donut Chart card for Donation Status Breakdown.
+ * Gates chart sweep and legend count-ups on viewport entry.
+ */
+function DonationStatusBreakdownCard({
+  pieChartData,
+  isMounted,
+}: {
+  pieChartData: { name: string; value: number; color: string }[];
+  isMounted: boolean;
+}) {
+  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
+    threshold: 0.15,
+    once: true,
+  });
+
+  const show = prefersReducedMotion || isInView;
+
+  return (
+    <div
+      ref={ref}
+      className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between min-h-[360px] sm:min-h-[340px] h-auto"
+      style={
+        prefersReducedMotion
+          ? undefined
+          : {
+              opacity: show ? 1 : 0,
+              transform: show ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
+              transition:
+                "opacity 600ms cubic-bezier(0.16, 1, 0.3, 1), transform 600ms cubic-bezier(0.16, 1, 0.3, 1)",
+              willChange: show ? "auto" : "opacity, transform",
+            }
+      }
+    >
+      <div className="flex flex-col items-start gap-1.5">
+        <h3 className="text-sm font-bold text-slate-800 whitespace-nowrap">
+          Donation Status Breakdown
+        </h3>
+        <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
+          Metric: Requests
+        </span>
+        <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+          All Time
+        </span>
+      </div>
+
+      {pieChartData.length > 0 ? (
+        <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-4 gap-4 sm:gap-6">
+          <div
+            className="w-[160px] sm:w-[180px] h-[160px] sm:h-[180px] shrink-0 relative flex items-center justify-center"
+            style={{ minWidth: 160, minHeight: 160 }}
+          >
+            {/* Subtle track visible before/during arc sweep */}
+            <svg
+              className="absolute inset-0 w-full h-full pointer-events-none"
+              viewBox="0 0 180 180"
+              aria-hidden="true"
+            >
+              <circle
+                cx={90}
+                cy={90}
+                r={60}
+                fill="none"
+                stroke="#F1F5F9"
+                strokeWidth={20}
+              />
+            </svg>
+            {isMounted && show && (
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                minWidth={160}
+                minHeight={160}
+                debounce={50}
+              >
+                <PieChart>
+                  <Pie
+                    data={pieChartData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={70}
+                    paddingAngle={3}
+                    dataKey="value"
+                    startAngle={90}
+                    endAngle={-270}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationBegin={80}
+                    animationDuration={950}
+                    animationEasing="ease-out"
+                  >
+                    {pieChartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+          {/* Staggered Legend with Count-Ups */}
+          <div className="flex-1 pl-0 sm:pl-6 space-y-2 sm:space-y-2.5 w-full sm:w-auto">
+            {pieChartData.map((entry, index) => (
+              <div
+                key={entry.name}
+                className="flex items-start gap-2.5"
+                style={
+                  prefersReducedMotion
+                    ? undefined
+                    : {
+                        opacity: show ? 1 : 0,
+                        transform: show
+                          ? "translate3d(0, 0, 0)"
+                          : "translate3d(0, 8px, 0)",
+                        transition: `opacity 500ms cubic-bezier(0.16, 1, 0.3, 1) ${
+                          index * 90
+                        }ms, transform 500ms cubic-bezier(0.16, 1, 0.3, 1) ${
+                          index * 90
+                        }ms`,
+                      }
+                }
+              >
+                <span
+                  className="w-3 h-3 rounded-full mt-1 shrink-0"
+                  style={{ backgroundColor: entry.color }}
+                />
+                <div>
+                  <p className="text-xs font-semibold text-slate-700 leading-tight">
+                    {entry.name}
+                  </p>
+                  <p className="text-[11px] text-slate-400 font-bold mt-0.5">
+                    <AnimatedCounter
+                      value={entry.value}
+                      inView={isInView}
+                      duration={900}
+                      delay={index * 90}
+                    />{" "}
+                    {entry.value === 1 ? "pledge" : "pledges"}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
+          <p className="text-sm font-semibold text-slate-700">
+            No Chart Data Available
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            Status breakdown will display once pledges are recorded.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Scroll-triggered Bar Chart card for Support by Organization.
+ * Gates bar growth animation on viewport entry.
+ */
+function SupportByOrganizationCard({
+  barChartData,
+  isMounted,
+}: {
+  barChartData: { name: string; fullName: string; value: number }[];
+  isMounted: boolean;
+}) {
+  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
+    threshold: 0.15,
+    once: true,
+  });
+
+  const show = prefersReducedMotion || isInView;
+
+  return (
+    <div
+      ref={ref}
+      className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between min-h-[360px] sm:min-h-[340px] h-auto"
+      style={
+        prefersReducedMotion
+          ? undefined
+          : {
+              opacity: show ? 1 : 0,
+              transform: show ? "translate3d(0, 0, 0)" : "translate3d(0, 20px, 0)",
+              transition:
+                "opacity 600ms cubic-bezier(0.16, 1, 0.3, 1) 100ms, transform 600ms cubic-bezier(0.16, 1, 0.3, 1) 100ms",
+              willChange: show ? "auto" : "opacity, transform",
+            }
+      }
+    >
+      <div className="flex flex-col items-start gap-1.5">
+        <div className="flex items-center justify-between w-full">
+          <h3 className="text-sm font-bold text-slate-800 whitespace-nowrap">
+            Support by Organization
+          </h3>
+          {barChartData.length > 5 && (
+            <span className="text-[10px] text-slate-400 font-medium">
+              Scroll to view all {barChartData.length}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
+            Metric: Units
+          </span>
+          <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+            By Recipient
+          </span>
+        </div>
+      </div>
+
+      {barChartData.length > 0 ? (
+        <div
+          className="flex-1 mt-6 h-[220px] overflow-x-auto overflow-y-hidden pb-1"
+          style={{ minHeight: 220 }}
+        >
+          {isMounted && show && (
+            <div
+              style={{
+                width:
+                  barChartData.length > 5
+                    ? `${Math.max(barChartData.length * 85, 480)}px`
+                    : "100%",
+                height: "100%",
+                minWidth:
+                  barChartData.length > 5
+                    ? `${Math.max(barChartData.length * 85, 480)}px`
+                    : "100%",
+                minHeight: 200,
+              }}
+            >
+              <ResponsiveContainer
+                width="100%"
+                height="100%"
+                minWidth={240}
+                minHeight={200}
+                debounce={50}
+              >
+                <BarChart
+                  data={barChartData}
+                  margin={{
+                    top: 5,
+                    right: 15,
+                    left: -20,
+                    bottom: 25,
+                  }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#F1F5F9"
+                  />
+                  <XAxis
+                    dataKey="name"
+                    stroke="#94A3B8"
+                    fontSize={9}
+                    tickLine={false}
+                    angle={-20}
+                    textAnchor="end"
+                    height={55}
+                    interval={0}
+                    tickFormatter={(val: string) =>
+                      val && val.length > 16 ? `${val.slice(0, 14)}…` : val
+                    }
+                  />
+                  <YAxis
+                    stroke="#94A3B8"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    formatter={(value) => [
+                      `${value} units`,
+                      "Total Contributed",
+                    ]}
+                    labelFormatter={(label) => label}
+                  />
+                  <Bar
+                    dataKey="value"
+                    fill="#3B82F6"
+                    radius={[4, 4, 0, 0]}
+                    barSize={barChartData.length > 8 ? 22 : 28}
+                    isAnimationActive={!prefersReducedMotion}
+                    animationBegin={120}
+                    animationDuration={950}
+                    animationEasing="ease-out"
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
+          <p className="text-sm font-semibold text-slate-700">
+            No Recipient Data Available
+          </p>
+          <p className="text-xs text-slate-400 mt-1">
+            Recipient breakdown will display once pledges are confirmed.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Scroll-triggered delivery stepper card with animated connecting progress lines.
+ */
+function ActiveDeliveryStepperCard({
+  pledge,
+  need,
+  index,
+  onView,
+  onEdit,
+  onDismiss,
+  onCancel,
+}: {
+  pledge: Donation;
+  need?: NeedItem;
+  index: number;
+  onView: () => void;
+  onEdit: () => void;
+  onDismiss: () => void;
+  onCancel: () => void;
+}) {
+  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
+    threshold: 0.15,
+    once: true,
+  });
+
+  const show = prefersReducedMotion || isInView;
+  const staggerMs = (index % 3) * 75;
+
+  const isCancelled = pledge.status === "CANCELLED";
+  const cancelledAtStep = isCancelled
+    ? pledge.confirmed_by_name
+      ? 2
+      : 1
+    : 0;
+  const step = isCancelled
+    ? 0
+    : pledge.status === "PENDING"
+      ? 1
+      : pledge.status === "CONFIRMED"
+        ? 2
+        : 3;
+
+  const firstSegmentFilled = isCancelled ? cancelledAtStep === 2 : step >= 2;
+  const secondSegmentFilled = !isCancelled && step === 3;
+  const step1Active = true;
+  const step2Active = isCancelled ? cancelledAtStep === 2 : step >= 2;
+  const step3Active = !isCancelled && step === 3;
+
+  return (
+    <div
+      ref={ref}
+      data-pledge-id={pledge.id}
+      data-scroll-anchor={`stepper-${pledge.id}`}
+      onClick={onView}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onView();
+        }
+      }}
+      className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between gap-4 cursor-pointer hover:shadow-md hover:border-blue-300 transition-all duration-200 group relative text-left"
+      style={
+        prefersReducedMotion
+          ? undefined
+          : {
+              opacity: show ? 1 : 0,
+              transform: show ? "translate3d(0, 0, 0)" : "translate3d(0, 18px, 0)",
+              transition: `opacity 550ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs}ms, transform 550ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs}ms, box-shadow 200ms ease, border-color 200ms ease`,
+              willChange: show ? "auto" : "opacity, transform",
+            }
+      }
+      title="Click card to view Pledge Receipt Details"
+    >
+      <div>
+        <div className="flex items-start justify-between">
+          <div>
+            <h4 className="font-bold text-slate-800 text-sm group-hover:text-blue-600 transition-colors">
+              {pledge.need_item_detail?.name}
+            </h4>
+            <p className="text-xs text-slate-500 font-medium mt-0.5">
+              {need?.section_detail?.organization_name} •{" "}
+              {need?.section_detail?.name}
+            </p>
+          </div>
+          <div
+            className="flex gap-1.5 shrink-0"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {pledge.status === "PENDING" && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit();
+                }}
+                className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
+                title="Edit Pledge"
+                aria-label="Edit Pledge"
+              >
+                <Pencil size={15} />
+              </button>
+            )}
+            {pledge.status === "FULFILLED" || pledge.status === "CANCELLED" ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss();
+                }}
+                className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
+                title="Remove Card"
+                aria-label="Remove Card"
+              >
+                <XCircle size={15} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCancel();
+                }}
+                className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-lg transition touch-manipulation shadow-xs active:scale-95 cursor-pointer"
+                title="Cancel Pledge"
+                aria-label="Cancel Pledge"
+              >
+                <Trash2 size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-slate-400 mt-3 font-semibold">
+          <span>
+            Quantity:{" "}
+            <AnimatedCounter
+              value={pledge.quantity}
+              inView={isInView}
+              duration={700}
+              delay={staggerMs}
+            />{" "}
+            {pledge.need_item_detail?.unit || "units"}
+          </span>
+          {pledge.estimated_delivery_date && (
+            <span className="flex items-center gap-1">
+              <Calendar size={12} />
+              Est:{" "}
+              {new Date(pledge.estimated_delivery_date).toLocaleDateString()}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Stepper progress */}
+      <div className="mt-2">
+        <div className="relative flex items-center justify-between">
+          {/* Connecting Track & Animated Fills */}
+          <div className="absolute left-0 right-0 h-1 bg-slate-100 z-0 rounded-full" />
+          <div
+            className="absolute left-0 h-1 z-0 rounded-full"
+            style={{
+              width: show && firstSegmentFilled ? "50%" : "0%",
+              background: isCancelled && cancelledAtStep === 2 ? "#EF4444" : "#10B981",
+              transition: prefersReducedMotion
+                ? "none"
+                : `width 480ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs + 140}ms`,
+            }}
+          />
+          <div
+            className="absolute left-1/2 h-1 z-0 rounded-full"
+            style={{
+              width: show && secondSegmentFilled ? "50%" : "0%",
+              background: "#8B5CF6",
+              transition: prefersReducedMotion
+                ? "none"
+                : `width 480ms cubic-bezier(0.16, 1, 0.3, 1) ${staggerMs + 420}ms`,
+            }}
+          />
+
+          {/* Step 1: Pledged */}
+          <div className="flex flex-col items-center relative z-10">
+            <div
+              className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow-sm relative z-10 ring-4 ring-white ${
+                isCancelled && cancelledAtStep === 1
+                  ? "bg-red-500 text-white shadow-md"
+                  : "bg-amber-500 text-white shadow-md"
+              }`}
+              style={
+                prefersReducedMotion || !step1Active
+                  ? undefined
+                  : {
+                      transform: show ? "scale(1)" : "scale(0.75)",
+                      transition: `transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1) ${staggerMs + 80}ms`,
+                    }
+              }
+            >
+              {isCancelled && cancelledAtStep === 1 ? "✕" : "1"}
+            </div>
+            <span
+              className={`text-[10px] font-bold mt-1.5 ${
+                isCancelled && cancelledAtStep === 1
+                  ? "text-red-500"
+                  : "text-amber-500"
+              }`}
+            >
+              Pledged
+            </span>
+          </div>
+
+          {/* Step 2: Confirmed by Org */}
+          <div className="flex flex-col items-center relative z-10">
+            <div
+              className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow-sm relative z-10 ring-4 ring-white ${
+                isCancelled
+                  ? cancelledAtStep === 2
+                    ? "bg-red-500 text-white shadow-md"
+                    : "bg-slate-200 text-slate-500"
+                  : step >= 2
+                    ? "bg-emerald-500 text-white shadow-md"
+                    : "bg-slate-200 text-slate-500"
+              }`}
+              style={
+                prefersReducedMotion || !step2Active
+                  ? undefined
+                  : {
+                      transform: show ? "scale(1)" : "scale(0.75)",
+                      transition: `transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1) ${staggerMs + 320}ms`,
+                    }
+              }
+            >
+              {isCancelled && cancelledAtStep === 2 ? "✕" : "2"}
+            </div>
+            <span
+              className={`text-[10px] font-bold mt-1.5 ${
+                isCancelled
+                  ? cancelledAtStep === 2
+                    ? "text-red-500"
+                    : "text-slate-400"
+                  : step >= 2
+                    ? "text-emerald-500"
+                    : "text-slate-400"
+              }`}
+            >
+              Confirmed
+            </span>
+          </div>
+
+          {/* Step 3: Delivered */}
+          <div className="flex flex-col items-center relative z-10">
+            <div
+              className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shadow-sm relative z-10 ring-4 ring-white ${
+                !isCancelled && step === 3
+                  ? "bg-purple-600 text-white shadow-md"
+                  : "bg-slate-200 text-slate-500"
+              }`}
+              style={
+                prefersReducedMotion || !step3Active
+                  ? undefined
+                  : {
+                      transform: show ? "scale(1)" : "scale(0.75)",
+                      transition: `transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1) ${staggerMs + 600}ms`,
+                    }
+              }
+            >
+              3
+            </div>
+            <span
+              className={`text-[10px] font-bold mt-1.5 ${
+                !isCancelled && step === 3
+                  ? "text-purple-600"
+                  : "text-slate-400"
+              }`}
+            >
+              Delivered
+            </span>
+          </div>
+        </div>
+        <div
+          className={`flex items-start gap-2 mt-3.5 py-2 px-3 rounded-xl border text-[11px] font-medium ${
+            pledge.status === "CANCELLED"
+              ? "bg-rose-50 border-rose-100 text-rose-800"
+              : "bg-slate-50 border-slate-100 text-slate-500"
+          }`}
+        >
+          {step === 1 && (
+            <>
+              <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+              <span>
+                Pledge registered. Awaiting verification from hospital.
+              </span>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5 animate-pulse" />
+              <span>
+                Verified! Hospital is expecting delivery. Please deliver items.
+              </span>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <Gift className="w-3.5 h-3.5 text-purple-600 shrink-0 mt-0.5" />
+              <span>
+                Fulfilled! Hospital has received your donation. Thank you!
+              </span>
+            </>
+          )}
+          {pledge.status === "CANCELLED" && (
+            <>
+              <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0 mt-0.5" />
+              <div className="text-left w-full">
+                <span className="font-bold text-red-750">
+                  This pledge has been cancelled by{" "}
+                  {pledge.cancelled_by_role === "DONOR"
+                    ? "you (Donor)"
+                    : pledge.cancelled_by_role === "ORG_ADMIN"
+                      ? "the Recipient Organization"
+                      : pledge.cancelled_by_role === "ADMIN"
+                        ? "the Administrator"
+                        : "an administrator"}
+                  .
+                </span>
+                {pledge.cancellation_reason && (
+                  <p className="text-[10px] text-red-600 mt-1 font-semibold leading-relaxed">
+                    Reason: &quot;{pledge.cancellation_reason}&quot;
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* View Receipt Details affordance */}
+        <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-blue-600 2xl:text-slate-400 2xl:group-hover:text-blue-600 transition-colors [@media(hover:none)]:text-blue-600">
+          <span className="font-semibold text-blue-600 2xl:text-slate-500 2xl:group-hover:text-blue-600 transition-colors [@media(hover:none)]:text-blue-600">
+            Click card to view receipt details
+          </span>
+          <span className="text-[10px] font-bold group-hover:translate-x-0.5 transition-transform text-blue-600 2xl:text-slate-500 2xl:group-hover:text-blue-600 [@media(hover:none)]:text-blue-600">
+            View Details →
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function subscribeMinSm(callback: () => void) {
+  if (typeof window === "undefined" || !window.matchMedia) return () => {};
+  const mq = window.matchMedia("(min-width: 640px)");
+  mq.addEventListener("change", callback);
+  return () => mq.removeEventListener("change", callback);
+}
+
+function getMinSmSnapshot() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(min-width: 640px)").matches;
+}
+
+function getMinSmServerSnapshot() {
+  return false;
+}
+
+function isOrganizationDonation(donation: Donation) {
+  return (
+    donation.donor_type === "organization" ||
+    Boolean(donation.organization_name && donation.organization_name.trim())
+  );
+}
+
+function getHistoryStatusBadge(status: Donation["status"]) {
+  switch (status) {
+    case "FULFILLED":
+      return { label: "Delivered", className: "bg-purple-100 text-purple-800" };
+    case "CONFIRMED":
+      return { label: "CONFIRMED", className: "bg-emerald-100 text-emerald-800" };
+    case "CANCELLED":
+      return { label: "CANCELLED", className: "bg-red-100 text-red-800" };
+    default:
+      return { label: status, className: "bg-amber-100 text-amber-800" };
+  }
+}
+
+function DonorTypeBadge({
+  isOrg,
+  organizationName,
+  inlineOrgName = false,
+}: {
+  isOrg: boolean;
+  organizationName?: string;
+  inlineOrgName?: boolean;
+}) {
+  if (!isOrg) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70 w-fit">
+        <UserIcon size={12} className="shrink-0 text-blue-600" />
+        Private
+      </span>
+    );
+  }
+
+  return (
+    <div
+      className={
+        inlineOrgName
+          ? "flex flex-wrap items-center gap-1.5 min-w-0"
+          : "flex flex-col"
+      }
+    >
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70 w-fit shrink-0">
+        <Building2 size={12} className="shrink-0 text-indigo-600" />
+        Organization
+      </span>
+      {organizationName && (
+        <span
+          className={`text-[11px] text-slate-500 font-medium truncate ${
+            inlineOrgName ? "max-w-full" : "mt-1 max-w-[140px]"
+          }`}
+          title={organizationName}
+        >
+          {organizationName}
+        </span>
       )}
     </div>
   );

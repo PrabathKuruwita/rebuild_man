@@ -8,6 +8,13 @@ import {
   unitLabels,
 } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import StandardLoader from "@/components/StandardLoader";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 interface ManualNeedEntryFormProps {
   onClose: () => void;
@@ -19,7 +26,7 @@ interface ManualNeedEntryFormProps {
 const defaultForm = {
   name: "",
   priority: "CRITICAL" as "CRITICAL" | "ESSENTIAL" | "NICE",
-  quantity_required: 1,
+  quantity_required: "1",
   unit: "UNIT" as "UNIT" | "BOX" | "KG" | "LITER",
   description: "",
   organization_id: "",
@@ -41,6 +48,12 @@ export default function ManualNeedEntryForm({
   const [loadingOrgs, setLoadingOrgs] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    section_id?: string;
+    name?: string;
+    quantity_required?: string;
+    description?: string;
+  }>({});
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
@@ -76,36 +89,56 @@ export default function ManualNeedEntryForm({
     : undefined;
   const sections = selectedOrg?.sections ?? [];
 
+  const validateNeedField = (
+    field: "section_id" | "name" | "quantity_required" | "description",
+    value: string,
+  ): string | undefined => {
+    switch (field) {
+      case "section_id":
+        return value ? undefined : "Please select a section / department.";
+      case "name":
+        if (!value.trim()) return "Need item name is required.";
+        if (value.trim().length > 75) return "Need name cannot exceed 75 characters.";
+        return undefined;
+      case "quantity_required": {
+        const num = parseInt(value, 10);
+        if (!value.trim() || isNaN(num) || num < 1) {
+          return "Quantity must be at least 1.";
+        }
+        return undefined;
+      }
+      case "description":
+        if (value.trim().length > 300) {
+          return "Description cannot exceed 300 characters.";
+        }
+        return undefined;
+    }
+  };
+
   async function submitForm() {
     setError(null);
 
-    if (!form.section_id) {
-      setError("Please select a section / department.");
-      return;
-    }
-    if (!form.name.trim()) {
-      setError("Need name is required.");
-      return;
-    }
-    if (form.name.trim().length > 75) {
-      setError("Need name cannot exceed 75 characters.");
-      return;
-    }
-    if (form.description.trim().length > 300) {
-      setError("Description cannot exceed 300 characters.");
-      return;
-    }
-    if (form.quantity_required < 1) {
-      setError("Quantity must be at least 1.");
+    const sectionErr = validateNeedField("section_id", form.section_id);
+    const nameErr = validateNeedField("name", form.name);
+    const qtyErr = validateNeedField("quantity_required", form.quantity_required);
+    const descErr = validateNeedField("description", form.description);
+    setFieldErrors({
+      section_id: sectionErr,
+      name: nameErr,
+      quantity_required: qtyErr,
+      description: descErr,
+    });
+    if (sectionErr || nameErr || qtyErr || descErr) {
       return;
     }
 
+    const parsedQty = parseInt(form.quantity_required, 10);
     setSubmitting(true);
     try {
       await createNeed({
         name: form.name.trim(),
         priority: form.priority,
-        quantity_required: form.quantity_required,
+        quantity_required: parsedQty,
         unit: form.unit,
         description: form.description.trim(),
         section: parseInt(form.section_id),
@@ -207,6 +240,7 @@ export default function ManualNeedEntryForm({
             </div>
           ) : (
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
                 submitForm();
@@ -216,7 +250,8 @@ export default function ManualNeedEntryForm({
               {/* Organization */}
               <div>
                 <label className="form-label">
-                  Organization <span className="text-red-500">*</span>
+                  Organization
+                  <RequiredAsterisk />
                 </label>
                 {loadingOrgs ? (
                   <div className="h-10 bg-gray-100 rounded-lg animate-pulse" />
@@ -228,6 +263,7 @@ export default function ManualNeedEntryForm({
                   <input
                     type="text"
                     readOnly
+                    aria-required="true"
                     value={
                       selectedOrg
                         ? `${selectedOrg.name}${selectedOrg.district ? ` — ${selectedOrg.district}` : ""}`
@@ -242,19 +278,41 @@ export default function ManualNeedEntryForm({
 
               {/* Section */}
               <div>
-                <label className="form-label">
-                  Section <span className="text-red-500">*</span>
+                <label htmlFor="manual-need-section" className="form-label">
+                  Section
+                  <RequiredAsterisk />
                 </label>
                 <select
+                  id="manual-need-section"
                   value={form.section_id}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, section_id: e.target.value }))
+                  {...getFieldAriaProps(
+                    fieldErrors.section_id,
+                    "manual-need-section-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((f) => ({ ...f, section_id: val }));
+                    if (fieldErrors.section_id) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        section_id: validateNeedField("section_id", val),
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      section_id: validateNeedField("section_id", form.section_id),
+                    }))
                   }
-                  required
                   disabled={!form.organization_id || sections.length === 0}
                   aria-label="Section"
                   title="Section"
-                  className="form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className={`form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed ${getFieldBorderClass(
+                    fieldErrors.section_id,
+                    "",
+                  )}`}
                 >
                   <option value="">
                     {!form.organization_id
@@ -270,6 +328,10 @@ export default function ManualNeedEntryForm({
                     </option>
                   ))}
                 </select>
+                <FieldError
+                  id="manual-need-section-error"
+                  error={fieldErrors.section_id}
+                />
               </div>
 
               <hr className="border-gray-100" />
@@ -277,30 +339,57 @@ export default function ManualNeedEntryForm({
               {/* Need Name */}
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label className="form-label mb-0">
-                    Need Item Name <span className="text-red-500">*</span>
+                  <label htmlFor="manual-need-name" className="form-label mb-0">
+                    Need Item Name
+                    <RequiredAsterisk />
                   </label>
                   <span className="text-xs text-gray-400">
                     {form.name.length}/75
                   </span>
                 </div>
                 <input
+                  id="manual-need-name"
                   type="text"
                   maxLength={75}
                   value={form.name}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, name: e.target.value }))
+                  {...getFieldAriaProps(
+                    fieldErrors.name,
+                    "manual-need-name-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((f) => ({ ...f, name: val }));
+                    if (fieldErrors.name) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        name: validateNeedField("name", val),
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      name: validateNeedField("name", form.name),
+                    }))
                   }
                   placeholder="e.g., Saline Bottles, Surgical Gloves, Rice Bags…"
-                  required
-                  className="form-input w-full text-gray-900 placeholder:text-gray-400"
+                  className={`form-input w-full text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
+                    fieldErrors.name,
+                    "",
+                  )}`}
+                />
+                <FieldError
+                  id="manual-need-name-error"
+                  error={fieldErrors.name}
                 />
               </div>
 
               {/* Priority */}
               <div>
                 <label className="form-label mb-2">
-                  Priority Level <span className="text-red-500">*</span>
+                  Priority Level
+                  <RequiredAsterisk />
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["CRITICAL", "ESSENTIAL", "NICE"] as const).map((p) => {
@@ -335,22 +424,51 @@ export default function ManualNeedEntryForm({
               {/* Quantity + Unit */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="form-label">
-                    Quantity Required <span className="text-red-500">*</span>
+                  <label htmlFor="manual-need-qty" className="form-label">
+                    Quantity Required
+                    <RequiredAsterisk />
                   </label>
                   <input
+                    id="manual-need-qty"
                     type="number"
                     min={1}
                     value={form.quantity_required}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        quantity_required: parseInt(e.target.value) || 1,
+                    {...getFieldAriaProps(
+                      fieldErrors.quantity_required,
+                      "manual-need-qty-error",
+                      true,
+                    )}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((f) => ({ ...f, quantity_required: val }));
+                      if (fieldErrors.quantity_required) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          quantity_required: validateNeedField(
+                            "quantity_required",
+                            val,
+                          ),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        quantity_required: validateNeedField(
+                          "quantity_required",
+                          form.quantity_required,
+                        ),
                       }))
                     }
-                    required
                     title="Quantity Required"
-                    className="form-input w-full text-gray-900"
+                    className={`form-input w-full text-gray-900 ${getFieldBorderClass(
+                      fieldErrors.quantity_required,
+                      "",
+                    )}`}
+                  />
+                  <FieldError
+                    id="manual-need-qty-error"
+                    error={fieldErrors.quantity_required}
                   />
                 </div>
                 <div>
@@ -439,25 +557,7 @@ export default function ManualNeedEntryForm({
             >
               {submitting ? (
                 <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
+                  <StandardLoader variant="inline" className="w-4 h-4" />
                   Saving…
                 </>
               ) : (

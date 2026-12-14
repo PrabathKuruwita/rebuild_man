@@ -13,7 +13,7 @@ import {
   getPublicRecentDonations,
   PublicDonation,
 } from "@/lib/api";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import { useAuth } from "@/lib/AuthContext";
 import DonorDashboard from "@/components/DonorDashboard";
@@ -37,6 +37,80 @@ import {
   Pause,
 } from "lucide-react";
 import { FaFacebook, FaTwitter, FaLinkedin, FaInstagram } from "react-icons/fa";
+import {
+  FieldError,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
+
+function NewsletterSubscribeForm() {
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
+
+  const validateEmail = (val: string): string | null => {
+    if (!val.trim()) return "Email address is required.";
+    if (!isValidEmail(val)) return "Please enter a valid email address.";
+    return null;
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const err = validateEmail(email);
+    setError(err);
+    if (err) {
+      setSubscribed(false);
+      return;
+    }
+    setSubscribed(true);
+    setEmail("");
+  };
+
+  return (
+    <div>
+      <form noValidate className="flex gap-2" onSubmit={handleSubmit}>
+        <input
+          id="newsletter-email"
+          name="email"
+          autoComplete="email"
+          type="email"
+          value={email}
+          {...getFieldAriaProps(error, "newsletter-email-error", false)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setEmail(val);
+            if (subscribed) setSubscribed(false);
+            if (error) setError(validateEmail(val));
+          }}
+          onBlur={() => {
+            if (email.trim() && !isValidEmail(email)) {
+              setError("Please enter a valid email address.");
+            }
+          }}
+          placeholder="Enter your email address"
+          aria-label="Email address for newsletter"
+          className={`bg-slate-800/50 border rounded-none px-4 py-3 text-sm w-full focus:outline-none text-white transition-all ${getFieldBorderClass(
+            error,
+            "border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary"
+          )}`}
+        />
+        <button
+          type="submit"
+          className="bg-primary hover:bg-teal-700 text-white px-6 py-3 rounded-full text-sm font-bold transition-all shadow-lg shadow-primary/20 shrink-0"
+        >
+          Subscribe
+        </button>
+      </form>
+      <FieldError id="newsletter-email-error" error={error} />
+      {subscribed && !error && (
+        <p className="mt-1.5 text-xs font-medium text-emerald-400">
+          Thank you for subscribing!
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface SuccessStory {
   id?: number;
@@ -627,7 +701,7 @@ export default function Home() {
     };
   }, [fetchData]);
 
-  if (loading || authLoading) return <PageLoading />;
+  if (loading || authLoading) return <StandardLoader />;
 
   if (user?.role === "DONOR") {
     return <DonorDashboard />;
@@ -675,7 +749,22 @@ export default function Home() {
                         key={i}
                         className="text-white text-sm sm:text-base md:text-lg lg:text-xl font-sans font-normal tracking-wide mr-8 sm:mr-14 shrink-0 flex items-center gap-2 sm:gap-3"
                       >
-                        {donation.donor_name}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{donation.donor_name}</span>
+                          {donation.donor_type && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-wider border ${
+                                donation.donor_type === "organization"
+                                  ? "bg-teal-500/15 text-teal-300 border-teal-400/30"
+                                  : "bg-sky-500/15 text-sky-300 border-sky-400/30"
+                              }`}
+                            >
+                              {donation.donor_type === "organization"
+                                ? "Organization"
+                                : "Private"}
+                            </span>
+                          )}
+                        </span>
                         <span className="text-[9px] sm:text-[10px] font-bold tracking-widest uppercase text-slate-400 mt-0.5">
                           DONATED {donation.quantity} {donation.need_item_name}{" "}
                           TO
@@ -811,12 +900,13 @@ export default function Home() {
                     </Link>
                   </div>
                 ) : (
-                  <div className="text-center py-8">
-                    <p className="text-slate-300 mb-4">
-                      Finding critical needs...
-                    </p>
-                    <div className="animate-spin w-8 h-8 border-4 border-white/20 border-t-white rounded-full mx-auto"></div>
-                  </div>
+                  <StandardLoader
+                    variant="section"
+                    size="md"
+                    tone="light"
+                    label="Finding critical needs..."
+                    className="py-8"
+                  />
                 )}
               </div>
             </div>
@@ -1873,23 +1963,7 @@ export default function Home() {
                 Subscribe to our newsletter for the latest updates on critical
                 needs and success stories.
               </p>
-              <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
-                <input
-                  id="newsletter-email"
-                  name="email"
-                  autoComplete="email"
-                  type="email"
-                  placeholder="Enter your email address"
-                  aria-label="Email address for newsletter"
-                  className="bg-slate-800/50 border border-slate-700 rounded-none px-4 py-3 text-sm w-full focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary text-white transition-all"
-                />
-                <button
-                  type="submit"
-                  className="bg-primary hover:bg-teal-700 text-white px-6 py-3 rounded-full text-sm font-bold transition-all shadow-lg shadow-primary/20"
-                >
-                  Subscribe
-                </button>
-              </form>
+              <NewsletterSubscribeForm />
               <p className="text-xs text-slate-500 font-medium">
                 We respect your privacy. No spam.
               </p>

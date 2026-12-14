@@ -2,6 +2,13 @@
 
 import { useState } from "react";
 import { createSection } from "@/lib/api";
+import StandardLoader from "@/components/StandardLoader";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 interface AddSectionModalProps {
   organizationId: number;
@@ -18,13 +25,15 @@ export default function AddSectionModal({
   const [headOfSection, setHeadOfSection] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Section name is required.");
+      setNameError("Section name is required.");
       return;
     }
+    setNameError(null);
     setSubmitting(true);
     setError(null);
     try {
@@ -85,11 +94,12 @@ export default function AddSectionModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {/* Section Name */}
           <div>
             <label htmlFor="add-section-name" className="block text-sm font-medium text-gray-700 mb-1.5">
-              Section Name <span className="text-red-500">*</span>
+              Section Name
+              <RequiredAsterisk />
             </label>
             <input
               id="add-section-name"
@@ -97,12 +107,25 @@ export default function AddSectionModal({
               autoComplete="off"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              {...getFieldAriaProps(nameError, "add-section-name-error", true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setName(val);
+                if (nameError) {
+                  setNameError(val.trim() ? null : "Section name is required.");
+                }
+              }}
+              onBlur={() =>
+                setNameError(name.trim() ? null : "Section name is required.")
+              }
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
-              required
               autoFocus
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 placeholder:text-gray-400"
+              className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
+                nameError,
+                "border-gray-200 focus:ring-2 focus:ring-primary"
+              )}`}
             />
+            <FieldError id="add-section-name-error" error={nameError} />
           </div>
 
           {/* Head of Section */}
@@ -139,25 +162,7 @@ export default function AddSectionModal({
             >
               {submitting ? (
                 <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
+                  <StandardLoader variant="inline" className="w-4 h-4" />
                   Creating…
                 </>
               ) : (

@@ -5,6 +5,7 @@ import { useNotifications } from "@/lib/NotificationContext";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bell, CheckCheck, Trash2, Inbox, ChevronRight, AlertCircle, Eye, EyeOff } from "lucide-react";
+import StandardLoader from "@/components/StandardLoader";
 
 function NotificationsContent() {
   const { authorized, isLoading } = useAuthGuard();
@@ -40,11 +41,7 @@ function NotificationsContent() {
   });
 
   if (isLoading || !authorized) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <StandardLoader />;
   }
 
   let filteredNotifications = activeTab === "all" 
@@ -214,10 +211,7 @@ function NotificationsContent() {
           {/* List Content */}
           <div className="divide-y divide-slate-100">
             {notificationsLoading ? (
-              <div className="p-12 text-center text-slate-400">
-                <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                <p className="text-sm">Loading notifications...</p>
-              </div>
+              <StandardLoader variant="section" label="Loading notifications..." />
             ) : filteredNotifications.length === 0 ? (
               <div className="p-12 sm:p-16 text-center text-slate-400">
                 <Inbox size={48} className="mx-auto mb-4 text-slate-300" />
@@ -413,11 +407,7 @@ function NotificationsContent() {
 
 export default function NotificationsPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    }>
+    <Suspense fallback={<StandardLoader />}>
       <NotificationsContent />
     </Suspense>
   );

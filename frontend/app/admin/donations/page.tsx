@@ -12,8 +12,14 @@ import {
   cancelDonation,
   receiveDonation,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { useInView, AnimatedCounter } from "@/components/animations";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 import {
   CheckCircle2,
   XCircle,
@@ -261,6 +267,10 @@ function DonationsContent() {
   const [viewDialog, setViewDialog] = useState<Donation | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelReasonOption, setCancelReasonOption] = useState("");
+  const [cancelErrors, setCancelErrors] = useState<{
+    reasonOption?: string;
+    customReason?: string;
+  }>({});
   const [isReasonStep, setIsReasonStep] = useState(false);
   const [confirmOption, setConfirmOption] = useState<"remaining" | "full">(
     "remaining",
@@ -403,6 +413,7 @@ function DonationsContent() {
     const donation = donations.find((d) => d.id === donationId);
     setCancelReason("");
     setCancelReasonOption("");
+    setCancelErrors({});
     setIsReasonStep(false);
     setConfirmDialog({
       isOpen: true,
@@ -415,6 +426,16 @@ function DonationsContent() {
   const handleCancelApprove = async () => {
     if (!confirmDialog.donationId) return;
 
+    const optionErr = cancelReasonOption
+      ? undefined
+      : "Please select a cancellation reason.";
+    const customErr =
+      cancelReasonOption === "Other" && !cancelReason.trim()
+        ? "Please specify your cancellation reason."
+        : undefined;
+    setCancelErrors({ reasonOption: optionErr, customReason: customErr });
+    if (optionErr || customErr) return;
+
     setCancelling(confirmDialog.donationId);
     try {
       await cancelDonation(confirmDialog.donationId, cancelReason);
@@ -426,6 +447,7 @@ function DonationsContent() {
       });
       setCancelReason("");
       setCancelReasonOption("");
+      setCancelErrors({});
       setIsReasonStep(false);
       await fetchDonations();
     } catch (err: unknown) {
@@ -614,11 +636,7 @@ function DonationsContent() {
     filter === "FULFILLED" ? groupDonationsByNeedItem(searchedDonations) : {};
 
   if (authLoading || isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
-      </div>
-    );
+    return <StandardLoader />;
   }
 
   if (user?.role !== "ORG_ADMIN") {
@@ -990,21 +1008,42 @@ function DonationsContent() {
                 className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2"
               >
                 Cancellation Reason
+                <RequiredAsterisk />
               </label>
               <select
                 id="admin-cancel-reason"
                 value={cancelReasonOption}
+                {...getFieldAriaProps(
+                  cancelErrors.reasonOption,
+                  "admin-cancel-reason-error",
+                  true,
+                )}
                 onChange={(e) => {
                   const val = e.target.value;
                   setCancelReasonOption(val);
                   if (val !== "Other") {
                     setCancelReason(val);
+                    setCancelErrors({});
                   } else {
                     setCancelReason("");
+                    setCancelErrors((prev) => ({
+                      ...prev,
+                      reasonOption: undefined,
+                    }));
                   }
                 }}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm bg-white text-gray-900 font-medium transition"
-                required
+                onBlur={() =>
+                  setCancelErrors((prev) => ({
+                    ...prev,
+                    reasonOption: cancelReasonOption
+                      ? undefined
+                      : "Please select a cancellation reason.",
+                  }))
+                }
+                className={`w-full px-3 py-2 border rounded-lg focus:outline-none text-sm bg-white text-gray-900 font-medium transition ${getFieldBorderClass(
+                  cancelErrors.reasonOption,
+                  "border-gray-300 focus:ring-2 focus:ring-red-500",
+                )}`}
               >
                 <option value="" disabled>
                   Select a reason...
@@ -1023,6 +1062,10 @@ function DonationsContent() {
                 </option>
                 <option value="Other">Other</option>
               </select>
+              <FieldError
+                id="admin-cancel-reason-error"
+                error={cancelErrors.reasonOption}
+              />
             </div>
 
             {cancelReasonOption === "Other" && (
@@ -1032,21 +1075,55 @@ function DonationsContent() {
                   className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2"
                 >
                   Please specify
+                  <RequiredAsterisk />
                 </label>
                 <textarea
                   id="admin-cancel-other"
                   value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
+                  {...getFieldAriaProps(
+                    cancelErrors.customReason,
+                    "admin-cancel-other-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCancelReason(val);
+                    if (cancelErrors.customReason) {
+                      setCancelErrors((prev) => ({
+                        ...prev,
+                        customReason: val.trim()
+                          ? undefined
+                          : "Please specify your cancellation reason.",
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setCancelErrors((prev) => ({
+                      ...prev,
+                      customReason: cancelReason.trim()
+                        ? undefined
+                        : "Please specify your cancellation reason.",
+                    }))
+                  }
                   placeholder="Please specify your cancellation reason..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm min-h-[100px] text-gray-900"
-                  required
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none text-sm min-h-[100px] text-gray-900 ${getFieldBorderClass(
+                    cancelErrors.customReason,
+                    "border-gray-300 focus:ring-2 focus:ring-red-500",
+                  )}`}
+                />
+                <FieldError
+                  id="admin-cancel-other-error"
+                  error={cancelErrors.customReason}
                 />
               </div>
             )}
 
             <div className="flex gap-3 mt-6">
               <button
-                onClick={() => setIsReasonStep(false)}
+                onClick={() => {
+                  setIsReasonStep(false);
+                  setCancelErrors({});
+                }}
                 className="flex-1 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-medium transition"
                 disabled={cancelling !== null}
               >
@@ -1055,11 +1132,7 @@ function DonationsContent() {
               <button
                 onClick={handleCancelApprove}
                 className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg font-medium transition"
-                disabled={
-                  cancelling !== null ||
-                  !cancelReasonOption ||
-                  (cancelReasonOption === "Other" && !cancelReason.trim())
-                }
+                disabled={cancelling !== null}
               >
                 {cancelling !== null ? "Cancelling..." : "Submit"}
               </button>
@@ -2340,13 +2413,7 @@ function DonationsContent() {
 
 export default function DonationsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center min-h-screen">
-          <LoadingSpinner />
-        </div>
-      }
-    >
+    <Suspense fallback={<StandardLoader />}>
       <DonationsContent />
     </Suspense>
   );

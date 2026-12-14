@@ -38,14 +38,24 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
         current_password = attrs.get('current_password', '')
 
         if new_password or new_password2 or current_password:
+            errors = {}
             if not current_password:
-                raise serializers.ValidationError({'current_password': 'Current password is required to set a new password.'})
-            if not self.instance or not self.instance.check_password(current_password):
-                raise serializers.ValidationError({'current_password': 'Current password is incorrect.'})
-            if new_password != new_password2:
-                raise serializers.ValidationError({'new_password2': 'New passwords do not match.'})
-            if len(new_password) < 8:
-                raise serializers.ValidationError({'new_password': 'Password must be at least 8 characters.'})
+                errors['current_password'] = 'Current password is required to set a new password.'
+            elif not self.instance or not self.instance.check_password(current_password):
+                errors['current_password'] = 'Current password is incorrect.'
+
+            if not new_password:
+                errors['new_password'] = 'New password is required.'
+            elif len(new_password) < 8:
+                errors['new_password'] = 'Password must be at least 8 characters.'
+
+            if not new_password2:
+                errors['new_password2'] = 'Please confirm your new password.'
+            elif new_password and new_password != new_password2:
+                errors['new_password2'] = 'New passwords does not match.'
+
+            if errors:
+                raise serializers.ValidationError(errors)
         return attrs
 
     def update(self, instance, validated_data):

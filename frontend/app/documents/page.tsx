@@ -1,48 +1,80 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DocumentUpload, getDocuments, statusColors } from "@/lib/api";
+import {
+  DocumentUpload,
+  getDocuments,
+  getOrganizations,
+  processDocumentWithAI,
+  statusColors,
+  uploadDocument,
+} from "@/lib/api";
 import DocumentUploadForm from "@/components/DocumentUploadForm";
 import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { useAdminGuard } from "@/lib/useAuthGuard";
+import { useAuth } from "@/lib/AuthContext";
 
 export default function DocumentsPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { authorized, isLoading: authLoading } = useAdminGuard();
   const [documents, setDocuments] = useState<DocumentUpload[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [showManualForm, setShowManualForm] = useState(false);
+
+  const loadDocuments = useCallback(async (showSpinner = true) => {
+    if (showSpinner) {
+      setLoading(true);
+      setFetchError(null);
+    }
+    try {
+      const docs = await getDocuments();
+      setDocuments(docs);
+      setFetchError(null);
+    } catch (error) {
+      setFetchError(
+        error instanceof Error
+          ? error.message
+          : "Failed to load documents. Please check your connection and try again.",
+      );
+      console.error("Failed to fetch documents:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!authorized) return;
-
-    async function fetchDocuments() {
-      try {
-        const docs = await getDocuments();
-        setDocuments(docs);
-      } catch (error) {
-        console.error("Failed to fetch documents:", error);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchDocuments();
-  }, [authorized]);
+    const t = setTimeout(() => {
+      void loadDocuments(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [authorized, loadDocuments]);
 
   if (authLoading || !authorized) {
-    return <PageLoading />;
+    return <StandardLoader />;
   }
 
   const handleUpload = async (file: File) => {
-    // In a real app, you'd call the API here
-    console.log("Uploading file:", file.name);
-    // Simulate upload delay
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    // Refresh documents list
-    const docs = await getDocuments();
-    setDocuments(docs);
+    if (!user) {
+      throw new Error("You must be signed in to upload documents.");
+    }
+    const orgs = await getOrganizations();
+    if (!orgs.length) {
+      throw new Error("No organization found for your account.");
+    }
+    const orgId = orgs[0].id;
+    const uploaded = await uploadDocument(file, orgId, user.id);
+
+    try {
+      await processDocumentWithAI(uploaded.id);
+    } finally {
+      const docs = await getDocuments().catch(() => null);
+      if (docs) setDocuments(docs);
+    }
   };
 
   const statusLabels = {
@@ -52,7 +84,7 @@ export default function DocumentsPage() {
     FAILED: "Failed",
   };
 
-  if (loading) return <PageLoading />;
+  if (loading) return <StandardLoader />;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -144,7 +176,19 @@ export default function DocumentsPage() {
               </h3>
             </div>
 
-            {documents.length > 0 ? (
+            {fetchError ? (
+              <div className="px-6 py-12 text-center">
+                <p className="font-semibold text-gray-900">Unable to load documents</p>
+                <p className="text-sm text-rose-600 mt-1">{fetchError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadDocuments(true)}
+                  className="mt-4 px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : documents.length > 0 ? (
               <div className="divide-y divide-gray-100">
                 {documents.map((doc) => (
                   <div key={doc.id} className="px-6 py-4 hover:bg-gray-50">

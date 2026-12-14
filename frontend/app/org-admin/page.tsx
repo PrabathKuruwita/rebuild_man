@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import {
   Organization,
@@ -10,7 +10,7 @@ import {
   Donation,
   getDonations,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import StatsCard from "@/components/StatsCard";
 import AnalyticsView from "@/components/AnalyticsView";
 import GraphsView from "@/components/GraphsView";
@@ -74,7 +74,7 @@ export default function OrgAdminDashboard() {
   const [orgNeeds, setOrgNeeds] = useState<NeedItem[]>([]);
   const [orgDonations, setOrgDonations] = useState<Donation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [, setError] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!authLoading && user?.role !== "ORG_ADMIN") {
@@ -82,25 +82,26 @@ export default function OrgAdminDashboard() {
     }
   }, [user, authLoading, router]);
 
-  useEffect(() => {
-    const fetchDashboardData = async () => {
-      if (!user || user.role !== "ORG_ADMIN") return;
+  const fetchDashboardData = useCallback(async (showSpinner = true) => {
+    if (!user || user.role !== "ORG_ADMIN") return;
 
-      try {
+    try {
+      if (showSpinner) {
         setIsLoading(true);
         setError("");
+      }
 
-        const orgs = await getOrganizations();
-        if (orgs.length === 0) {
-          setIsLoading(false);
-          return;
-        }
+      const orgs = await getOrganizations();
+      if (orgs.length === 0) {
+        setIsLoading(false);
+        return;
+      }
 
-        const userOrgId = (user as unknown as { organization?: number })?.organization;
-        const myOrg = userOrgId
-          ? (orgs.find((o) => o.id === userOrgId) || orgs[0])
-          : orgs[0];
-        setOrganization(myOrg);
+      const userOrgId = (user as unknown as { organization?: number })?.organization;
+      const myOrg = userOrgId
+        ? (orgs.find((o) => o.id === userOrgId) || orgs[0])
+        : orgs[0];
+      setOrganization(myOrg);
 
         const allNeeds = await getNeeds();
         const myNeeds = allNeeds.filter(
@@ -332,17 +333,41 @@ export default function OrgAdminDashboard() {
       } finally {
         setIsLoading(false);
       }
-    };
-
-    fetchDashboardData();
   }, [user]);
 
-  if (authLoading || isLoading)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void fetchDashboardData(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [fetchDashboardData]);
+
+  if (authLoading || isLoading) return <StandardLoader />;
+
+  if (error && !organization) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
+      <div className="min-h-screen bg-slate-50/50 flex flex-col items-center justify-center p-4">
+        <div className="bg-white p-10 rounded-3xl shadow-sm border border-rose-200 max-w-md w-full text-center">
+          <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner">
+            <AlertTriangle size={36} strokeWidth={2.5} />
+          </div>
+          <h2 className="text-2xl font-black text-slate-900 mb-3 tracking-tight">
+            Unable to Load Dashboard
+          </h2>
+          <p className="text-slate-600 text-sm mb-8 leading-relaxed">
+            {error}
+          </p>
+          <button
+            type="button"
+            onClick={() => void fetchDashboardData(true)}
+            className="inline-block w-full py-3.5 bg-primary text-white font-bold rounded-xl hover:bg-teal-700 transition shadow-lg shadow-primary/20 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
+  }
 
   if (!organization) {
     return (

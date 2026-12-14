@@ -3,9 +3,14 @@
 import { useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+import StandardLoader from "@/components/StandardLoader";
+import { resetPassword } from "@/lib/api";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 export default function ResetPasswordContent() {
   const searchParams = useSearchParams();
@@ -20,38 +25,44 @@ export default function ResetPasswordContent() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    newPassword?: string;
+    confirmPassword?: string;
+  }>({});
 
   const isInvalidLink = !uid || !token;
+
+  const validateNewPassword = (value: string): string | undefined => {
+    if (!value) return "New password is required.";
+    if (value.length < 8) return "Password must be at least 8 characters.";
+    return undefined;
+  };
+
+  const validateConfirmPassword = (
+    confirmVal: string,
+    passwordVal: string,
+  ): string | undefined => {
+    if (!confirmVal) return "Please confirm your password.";
+    if (confirmVal !== passwordVal) return "Passwords do not match.";
+    return undefined;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
-      return;
-    }
+    const newPwdErr = validateNewPassword(newPassword);
+    const confirmPwdErr = validateConfirmPassword(confirmPassword, newPassword);
+    setFieldErrors({ newPassword: newPwdErr, confirmPassword: confirmPwdErr });
 
-    if (newPassword.length < 8) {
-      setError("Password must be at least 8 characters.");
+    if (newPwdErr || confirmPwdErr) {
       return;
     }
 
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/reset-password/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid, token, new_password: newPassword }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Something went wrong.");
-      }
-
+      await resetPassword({ uid, token, new_password: newPassword });
       setSuccess(true);
       setTimeout(() => router.push("/login"), 3000);
     } catch (err: unknown) {
@@ -138,7 +149,7 @@ export default function ResetPasswordContent() {
               </div>
             </div>
           ) : (
-            <form className="space-y-6" onSubmit={handleSubmit}>
+            <form noValidate className="space-y-6" onSubmit={handleSubmit}>
               {/* New Password */}
               <div>
                 <label
@@ -146,6 +157,7 @@ export default function ResetPasswordContent() {
                   className="block text-sm font-medium text-gray-700"
                 >
                   New Password
+                  <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -165,11 +177,36 @@ export default function ResetPasswordContent() {
                     id="newPassword"
                     name="newPassword"
                     type={showPassword ? "text" : "password"}
-                    required
-                    className="block w-full pl-10 pr-10 sm:text-sm border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 p-2 border"
+                    {...getFieldAriaProps(
+                      fieldErrors.newPassword,
+                      "reset-new-password-error",
+                      true,
+                    )}
+                    className={`block w-full pl-10 pr-10 sm:text-sm rounded-md p-2 border focus:outline-none ${getFieldBorderClass(
+                      fieldErrors.newPassword,
+                      "border-gray-300 focus:ring-blue-500 focus:border-blue-500",
+                    )}`}
                     placeholder="••••••••"
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setNewPassword(val);
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        newPassword: prev.newPassword
+                          ? validateNewPassword(val)
+                          : undefined,
+                        confirmPassword: prev.confirmPassword
+                          ? validateConfirmPassword(confirmPassword, val)
+                          : undefined,
+                      }));
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        newPassword: validateNewPassword(newPassword),
+                      }))
+                    }
                   />
                   <button
                     type="button"
@@ -206,6 +243,10 @@ export default function ResetPasswordContent() {
                     )}
                   </button>
                 </div>
+                <FieldError
+                  id="reset-new-password-error"
+                  error={fieldErrors.newPassword}
+                />
               </div>
 
               {/* Confirm Password */}
@@ -215,6 +256,7 @@ export default function ResetPasswordContent() {
                   className="block text-sm font-medium text-gray-700"
                 >
                   Confirm Password
+                  <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -234,11 +276,39 @@ export default function ResetPasswordContent() {
                     id="confirmPassword"
                     name="confirmPassword"
                     type={showConfirm ? "text" : "password"}
-                    required
-                    className="block w-full pl-10 pr-10 sm:text-sm border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 p-2 border"
+                    {...getFieldAriaProps(
+                      fieldErrors.confirmPassword,
+                      "reset-confirm-password-error",
+                      true,
+                    )}
+                    className={`block w-full pl-10 pr-10 sm:text-sm rounded-md p-2 border focus:outline-none ${getFieldBorderClass(
+                      fieldErrors.confirmPassword,
+                      "border-gray-300 focus:ring-blue-500 focus:border-blue-500",
+                    )}`}
                     placeholder="••••••••"
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setConfirmPassword(val);
+                      if (fieldErrors.confirmPassword) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          confirmPassword: validateConfirmPassword(
+                            val,
+                            newPassword,
+                          ),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        confirmPassword: validateConfirmPassword(
+                          confirmPassword,
+                          newPassword,
+                        ),
+                      }))
+                    }
                   />
                   <button
                     type="button"
@@ -275,6 +345,10 @@ export default function ResetPasswordContent() {
                     )}
                   </button>
                 </div>
+                <FieldError
+                  id="reset-confirm-password-error"
+                  error={fieldErrors.confirmPassword}
+                />
               </div>
 
               {error && (
@@ -309,27 +383,8 @@ export default function ResetPasswordContent() {
                   className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-colors"
                 >
                   {loading ? (
-                    <div className="flex items-center">
-                      <svg
-                        className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        ></circle>
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        ></path>
-                      </svg>
+                    <div className="flex items-center gap-2">
+                      <StandardLoader variant="inline" className="w-5 h-5" />
                       <span>Resetting…</span>
                     </div>
                   ) : (

@@ -10,7 +10,13 @@ import {
   getApprovedOrgAdmins,
   getRejectedOrgAdmins,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 import {
   Check,
   X,
@@ -64,6 +70,7 @@ export default function ApprovalsPage() {
   const [error, setError] = useState("");
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [rejectionError, setRejectionError] = useState("");
   const [expandedCardId, setExpandedCardId] = useState<number | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmationDialog>({
     isOpen: false,
@@ -184,14 +191,16 @@ export default function ApprovalsPage() {
     const request = pendingRequests.find((r) => r.id === id);
     if (!request) return;
 
+    setRejectionError("");
     setRejectingId(id);
   };
 
   const handleRejectConfirm = async () => {
     if (!rejectionReason.trim()) {
-      setError("Please provide a rejection reason");
+      setRejectionError("Rejection reason is required.");
       return;
     }
+    setRejectionError("");
 
     const request = pendingRequests.find((r) => r.id === rejectingId);
     if (!request) return;
@@ -308,9 +317,7 @@ export default function ApprovalsPage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12">
-            <LoadingSpinner />
-          </div>
+          <StandardLoader variant="section" />
         ) : (
           <>
             {/* Search and Filters */}
@@ -399,14 +406,30 @@ export default function ApprovalsPage() {
                         }
                         rejectingId={rejectingId}
                         rejectionReason={rejectionReason}
+                        rejectionError={rejectionError}
                         onApprove={handleApprove}
                         onRejectStart={() => handleReject(req.id)}
                         onRejectCancel={() => {
                           setRejectingId(null);
                           setRejectionReason("");
+                          setRejectionError("");
                         }}
                         onRejectSubmit={handleRejectConfirm}
-                        onReasonChange={(reason) => setRejectionReason(reason)}
+                        onReasonChange={(reason) => {
+                          setRejectionReason(reason);
+                          if (rejectionError) {
+                            setRejectionError(
+                              reason.trim()
+                                ? ""
+                                : "Rejection reason is required.",
+                            );
+                          }
+                        }}
+                        onReasonBlur={() => {
+                          if (!rejectionReason.trim()) {
+                            setRejectionError("Rejection reason is required.");
+                          }
+                        }}
                       />
                     ))}
                   </div>
@@ -568,11 +591,13 @@ interface RequestCardProps {
   onToggleExpand?: () => void;
   rejectingId?: number | null;
   rejectionReason?: string;
+  rejectionError?: string;
   onApprove?: (id: number) => void;
   onRejectStart?: () => void;
   onRejectCancel?: () => void;
   onRejectSubmit?: () => void;
   onReasonChange?: (reason: string) => void;
+  onReasonBlur?: () => void;
   showReason?: boolean;
 }
 
@@ -583,11 +608,13 @@ function RequestCard({
   onToggleExpand,
   rejectingId,
   rejectionReason,
+  rejectionError,
   onApprove,
   onRejectStart,
   onRejectCancel,
   onRejectSubmit,
   onReasonChange,
+  onReasonBlur,
   showReason = false,
 }: RequestCardProps) {
   return (
@@ -719,15 +746,38 @@ function RequestCard({
             </div>
           ) : isPending && rejectingId === req.id ? (
             <div className="space-y-3">
-              <textarea
-                value={rejectionReason}
-                onChange={(e) =>
-                  onReasonChange && onReasonChange(e.target.value)
-                }
-                placeholder="Reason for rejection..."
-                rows={3}
-                className="form-input w-full resize-none"
-              />
+              <div>
+                <label
+                  htmlFor={`reject-reason-${req.id}`}
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  Rejection Reason
+                  <RequiredAsterisk />
+                </label>
+                <textarea
+                  id={`reject-reason-${req.id}`}
+                  value={rejectionReason}
+                  {...getFieldAriaProps(
+                    rejectionError,
+                    `reject-reason-error-${req.id}`,
+                    true,
+                  )}
+                  onChange={(e) =>
+                    onReasonChange && onReasonChange(e.target.value)
+                  }
+                  onBlur={() => onReasonBlur && onReasonBlur()}
+                  placeholder="Reason for rejection..."
+                  rows={3}
+                  className={`form-input w-full resize-none ${getFieldBorderClass(
+                    rejectionError,
+                    "",
+                  )}`}
+                />
+                <FieldError
+                  id={`reject-reason-error-${req.id}`}
+                  error={rejectionError}
+                />
+              </div>
               <div className="flex gap-3">
                 <button
                   onClick={() => onRejectSubmit && onRejectSubmit()}

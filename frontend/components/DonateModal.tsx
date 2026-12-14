@@ -3,13 +3,20 @@
 import { useState } from "react";
 import { Donation, NeedItem } from "@/lib/api";
 import {
-  Loader2,
   AlertCircle,
   CheckCircle2,
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
+import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
 
 export interface DonationFormData {
   quantity: number;
@@ -74,14 +81,99 @@ export default function DonateModal({
 
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     "donate" | "cancel" | null
   >(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   if (!isOpen) return null;
 
+  const validateField = (
+    field: string,
+    value: string,
+  ): string | undefined => {
+    switch (field) {
+      case "quantity": {
+        const maxVal =
+          needItem.quantity_required - needItem.quantity_confirmed;
+        const num = parseInt(value, 10);
+        if (!value.trim() || isNaN(num) || num < 1) {
+          return "Quantity must be at least 1.";
+        }
+        if (maxVal > 0 && num > maxVal) {
+          return `Quantity cannot exceed remaining need (${maxVal}).`;
+        }
+        return undefined;
+      }
+      case "estimatedDeliveryDate":
+        return value.trim()
+          ? undefined
+          : "Estimated delivery date is required.";
+      case "donorName":
+        return value.trim() ? undefined : "Full name is required.";
+      case "donorPhone":
+        return value.trim() ? undefined : "Contact number is required.";
+      case "donorEmail":
+        if (!value.trim()) return "Email address is required.";
+        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        return undefined;
+      case "donorAddress":
+        return value.trim() ? undefined : "Address is required.";
+      case "organizationName":
+        return value.trim() ? undefined : "Organization name is required.";
+      case "organizationOfficerContact":
+        return value.trim()
+          ? undefined
+          : "Organization contact number is required.";
+      case "organizationOfficerName":
+        return value.trim()
+          ? undefined
+          : "Contact person's full name is required.";
+      case "organizationOfficerDesignation":
+        return value.trim()
+          ? undefined
+          : "Contact person's designation is required.";
+      case "organizationEmail":
+        if (!value.trim()) return "Organization email address is required.";
+        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        return undefined;
+      default:
+        return undefined;
+    }
+  };
+
+  const clearOrRevalidateField = (field: string, value: string) => {
+    if (!fieldErrors[field]) return;
+    const err = validateField(field, value);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (err) next[field] = err;
+      else delete next[field];
+      return next;
+    });
+  };
+
+  const handleFieldBlur = (field: string, value: string) => {
+    const err = validateField(field, value);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (err) next[field] = err;
+      else delete next[field];
+      return next;
+    });
+  };
+
   const handleDonorTypeChange = (newType: "private" | "organization") => {
     setDonorType(newType);
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      if (prev.quantity) next.quantity = prev.quantity;
+      if (prev.estimatedDeliveryDate) {
+        next.estimatedDeliveryDate = prev.estimatedDeliveryDate;
+      }
+      return next;
+    });
     if (newType === "private") {
       setOrganizationName("");
       setOrganizationProgram("");
@@ -130,11 +222,14 @@ export default function DonateModal({
     setOrganizationOfficerContact("");
     setOrganizationEmail("");
     setSuccess(false);
+    setSubmitError(null);
     setConfirmAction(null);
+    setFieldErrors({});
     onClose();
   };
 
   const handleHeaderClose = () => {
+    setSubmitError(null);
     if (confirmAction !== null) {
       setConfirmAction(null);
     } else if (hasEnteredData) {
@@ -146,16 +241,41 @@ export default function DonateModal({
 
   const handlePromptDonate = (e: React.FormEvent) => {
     e.preventDefault();
+    const values: Record<string, string> = {
+      quantity: String(quantity),
+      estimatedDeliveryDate,
+      ...(donorType === "private"
+        ? { donorName, donorPhone, donorEmail, donorAddress }
+        : {
+            organizationName,
+            organizationOfficerContact,
+            organizationOfficerName,
+            organizationOfficerDesignation,
+            organizationEmail,
+          }),
+    };
+    const nextErrors: Record<string, string> = {};
+    for (const [k, v] of Object.entries(values)) {
+      const err = validateField(k, v);
+      if (err) nextErrors[k] = err;
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
     const maxVal = needItem.quantity_required - needItem.quantity_confirmed;
     const num =
       typeof quantity === "number" ? quantity : parseInt(String(quantity), 10);
     const validQty = isNaN(num) || num < 1 ? 1 : Math.min(maxVal, num);
     setQuantity(validQty);
+    setSubmitError(null);
     setConfirmAction("donate");
   };
 
   const handleActualSubmit = async () => {
     setIsLoading(true);
+    setSubmitError(null);
 
     // Check if user is authenticated
     const token = localStorage.getItem("accessToken");
@@ -212,11 +332,17 @@ export default function DonateModal({
       await createDonation(donationData);
 
       setSuccess(true);
+      setSubmitError(null);
       setConfirmAction(null);
       setIsLoading(false);
       onSuccess();
     } catch (err: unknown) {
       setIsLoading(false);
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : "Failed to submit donation. Please check your connection and try again.",
+      );
       console.error("Donation creation error:", err);
     }
   };
@@ -448,13 +574,26 @@ export default function DonateModal({
                   </div>
                 )}
               </div>
+
+              {submitError && (
+                <div
+                  role="alert"
+                  className="p-3.5 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs sm:text-sm text-red-700 font-medium"
+                >
+                  <AlertCircle size={18} className="text-red-500 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
             </div>
 
             {/* Sticky Footer */}
             <div className="px-6 py-4 border-t border-gray-100 shrink-0 bg-slate-50/80 sm:bg-white flex gap-3 z-10">
               <button
                 type="button"
-                onClick={() => setConfirmAction(null)}
+                onClick={() => {
+                  setSubmitError(null);
+                  setConfirmAction(null);
+                }}
                 disabled={isLoading}
                 className="flex-1 px-4 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50 transition active:scale-95 cursor-pointer text-sm"
               >
@@ -466,7 +605,7 @@ export default function DonateModal({
                 disabled={isLoading}
                 className="flex-1 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-sm active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm disabled:opacity-50"
               >
-                {isLoading && <Loader2 size={18} className="animate-spin" />}
+                {isLoading && <StandardLoader variant="inline" className="w-4 h-4" />}
                 {isLoading ? "Submitting..." : "Yes, Confirm Donation"}
               </button>
             </div>
@@ -494,6 +633,7 @@ export default function DonateModal({
 
             {/* Form wrapping scrollable middle content & sticky footer */}
             <form
+              noValidate
               onSubmit={handlePromptDonate}
               className="flex flex-col flex-1 overflow-hidden min-h-0"
             >
@@ -501,9 +641,12 @@ export default function DonateModal({
               <div className="overflow-y-auto p-5 sm:p-6 space-y-5 flex-1 overscroll-contain">
                 {/* Quantity Section */}
                 <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    Quantity to Donate ({needItem.unit}){" "}
-                    <span className="text-red-500">*</span>
+                  <label
+                    htmlFor="donate-quantity"
+                    className="block text-sm font-semibold text-gray-700 mb-2"
+                  >
+                    Quantity to Donate ({needItem.unit})
+                    <RequiredAsterisk />
                   </label>
                   <div className="flex items-center gap-3 sm:gap-4">
                     <div className="relative flex-1">
@@ -517,12 +660,17 @@ export default function DonateModal({
                           needItem.quantity_required -
                           needItem.quantity_confirmed
                         }
-                        required
+                        {...getFieldAriaProps(
+                          fieldErrors.quantity,
+                          "donate-quantity-error",
+                          true,
+                        )}
                         value={quantity}
                         onChange={(e) => {
                           const raw = e.target.value;
                           if (raw === "") {
                             setQuantity("");
+                            clearOrRevalidateField("quantity", "");
                             return;
                           }
                           const parsed = parseInt(raw, 10);
@@ -530,32 +678,21 @@ export default function DonateModal({
                             const maxVal =
                               needItem.quantity_required -
                               needItem.quantity_confirmed;
-                            if (parsed > maxVal) {
-                              setQuantity(maxVal);
-                            } else {
-                              setQuantity(parsed);
-                            }
+                            const clamped =
+                              maxVal > 0 && parsed > maxVal ? maxVal : parsed;
+                            setQuantity(clamped);
+                            clearOrRevalidateField("quantity", String(clamped));
                           }
                         }}
-                        onBlur={() => {
-                          const maxVal =
-                            needItem.quantity_required -
-                            needItem.quantity_confirmed;
-                          const num =
-                            typeof quantity === "number"
-                              ? quantity
-                              : parseInt(String(quantity), 10);
-                          if (isNaN(num) || num < 1) {
-                            setQuantity(1);
-                          } else if (num > maxVal) {
-                            setQuantity(maxVal);
-                          } else {
-                            setQuantity(num);
-                          }
-                        }}
+                        onBlur={() =>
+                          handleFieldBlur("quantity", String(quantity))
+                        }
                         onFocus={(e) => e.target.select()}
                         aria-label="Quantity to donate"
-                        className="w-full pl-3.5 pr-8 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className={`w-full pl-3.5 pr-8 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${getFieldBorderClass(
+                          fieldErrors.quantity,
+                          "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                        )}`}
                       />
                       {/* Embedded Stepper Arrows - always visible on all devices (Mobile, Foldables, Tablets, Smart Displays, Desktop) */}
                       <div className="absolute right-1.5 top-1 bottom-1 flex flex-col justify-center select-none pointer-events-auto">
@@ -569,9 +706,12 @@ export default function DonateModal({
                               typeof quantity === "number"
                                 ? quantity
                                 : parseInt(String(quantity), 10) || 0;
-                            setQuantity(
-                              Math.min(maxVal, Math.max(1, current + 1)),
+                            const nextVal = Math.min(
+                              maxVal,
+                              Math.max(1, current + 1),
                             );
+                            setQuantity(nextVal);
+                            clearOrRevalidateField("quantity", String(nextVal));
                           }}
                           className="h-4 w-5 flex items-center justify-center text-gray-500 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
                           aria-label="Increase quantity"
@@ -585,7 +725,9 @@ export default function DonateModal({
                               typeof quantity === "number"
                                 ? quantity
                                 : parseInt(String(quantity), 10) || 1;
-                            setQuantity(Math.max(1, current - 1));
+                            const nextVal = Math.max(1, current - 1);
+                            setQuantity(nextVal);
+                            clearOrRevalidateField("quantity", String(nextVal));
                           }}
                           className="h-4 w-5 flex items-center justify-center text-gray-500 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
                           aria-label="Decrease quantity"
@@ -600,6 +742,10 @@ export default function DonateModal({
                       {needItem.unit}
                     </span>
                   </div>
+                  <FieldError
+                    id="donate-quantity-error"
+                    error={fieldErrors.quantity}
+                  />
                 </div>
 
                 {/* Message */}
@@ -637,19 +783,40 @@ export default function DonateModal({
                     htmlFor="donate-delivery-date"
                     className="block text-sm font-semibold text-gray-700 mb-2"
                   >
-                    Estimated Delivery Date{" "}
-                    <span className="text-red-500">*</span>
+                    Estimated Delivery Date
+                    <RequiredAsterisk />
                   </label>
                   <input
                     id="donate-delivery-date"
                     name="delivery_date"
                     autoComplete="off"
                     type="date"
-                    required
+                    {...getFieldAriaProps(
+                      fieldErrors.estimatedDeliveryDate,
+                      "donate-delivery-date-error",
+                      true,
+                    )}
                     value={estimatedDeliveryDate}
-                    onChange={(e) => setEstimatedDeliveryDate(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEstimatedDeliveryDate(val);
+                      clearOrRevalidateField("estimatedDeliveryDate", val);
+                    }}
+                    onBlur={() =>
+                      handleFieldBlur(
+                        "estimatedDeliveryDate",
+                        estimatedDeliveryDate,
+                      )
+                    }
                     aria-label="Estimated delivery date"
-                    className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 font-medium"
+                    className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium ${getFieldBorderClass(
+                      fieldErrors.estimatedDeliveryDate,
+                      "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                    )}`}
+                  />
+                  <FieldError
+                    id="donate-delivery-date-error"
+                    error={fieldErrors.estimatedDeliveryDate}
                   />
                 </div>
 
@@ -708,18 +875,37 @@ export default function DonateModal({
                           htmlFor="donate-donor-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Full Name <span className="text-red-500">*</span>
+                          Full Name
+                          <RequiredAsterisk />
                         </label>
                         <input
                           id="donate-donor-name"
                           name="donor_name"
                           autoComplete="name"
                           type="text"
-                          required
+                          {...getFieldAriaProps(
+                            fieldErrors.donorName,
+                            "donate-donor-name-error",
+                            true,
+                          )}
                           placeholder="e.g., John Doe"
                           value={donorName}
-                          onChange={(e) => setDonorName(e.target.value)}
-                          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDonorName(val);
+                            clearOrRevalidateField("donorName", val);
+                          }}
+                          onBlur={() =>
+                            handleFieldBlur("donorName", donorName)
+                          }
+                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                            fieldErrors.donorName,
+                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                          )}`}
+                        />
+                        <FieldError
+                          id="donate-donor-name-error"
+                          error={fieldErrors.donorName}
                         />
                       </div>
                       <div>
@@ -727,18 +913,37 @@ export default function DonateModal({
                           htmlFor="donate-donor-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Contact Number <span className="text-red-500">*</span>
+                          Contact Number
+                          <RequiredAsterisk />
                         </label>
                         <input
                           id="donate-donor-phone"
                           name="donor_phone"
                           autoComplete="tel"
                           type="tel"
-                          required
+                          {...getFieldAriaProps(
+                            fieldErrors.donorPhone,
+                            "donate-donor-phone-error",
+                            true,
+                          )}
                           placeholder="+94 76 562 8940"
                           value={donorPhone}
-                          onChange={(e) => setDonorPhone(e.target.value)}
-                          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDonorPhone(val);
+                            clearOrRevalidateField("donorPhone", val);
+                          }}
+                          onBlur={() =>
+                            handleFieldBlur("donorPhone", donorPhone)
+                          }
+                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                            fieldErrors.donorPhone,
+                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                          )}`}
+                        />
+                        <FieldError
+                          id="donate-donor-phone-error"
+                          error={fieldErrors.donorPhone}
                         />
                       </div>
                     </div>
@@ -747,18 +952,37 @@ export default function DonateModal({
                         htmlFor="donate-donor-email"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Email Address <span className="text-red-500">*</span>
+                        Email Address
+                        <RequiredAsterisk />
                       </label>
                       <input
                         id="donate-donor-email"
                         name="donor_email"
                         autoComplete="email"
                         type="email"
-                        required
+                        {...getFieldAriaProps(
+                          fieldErrors.donorEmail,
+                          "donate-donor-email-error",
+                          true,
+                        )}
                         placeholder="e.g., john.doe@example.com"
                         value={donorEmail}
-                        onChange={(e) => setDonorEmail(e.target.value)}
-                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDonorEmail(val);
+                          clearOrRevalidateField("donorEmail", val);
+                        }}
+                        onBlur={() =>
+                          handleFieldBlur("donorEmail", donorEmail)
+                        }
+                        className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                          fieldErrors.donorEmail,
+                          "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                        )}`}
+                      />
+                      <FieldError
+                        id="donate-donor-email-error"
+                        error={fieldErrors.donorEmail}
                       />
                     </div>
                     <div>
@@ -766,18 +990,37 @@ export default function DonateModal({
                         htmlFor="donate-donor-address"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Address <span className="text-red-500">*</span>
+                        Address
+                        <RequiredAsterisk />
                       </label>
                       <textarea
                         id="donate-donor-address"
                         name="donor_address"
                         autoComplete="street-address"
-                        required
+                        {...getFieldAriaProps(
+                          fieldErrors.donorAddress,
+                          "donate-donor-address-error",
+                          true,
+                        )}
                         placeholder="e.g., No. 123, Galle Road, Colombo 03"
                         value={donorAddress}
-                        onChange={(e) => setDonorAddress(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDonorAddress(val);
+                          clearOrRevalidateField("donorAddress", val);
+                        }}
+                        onBlur={() =>
+                          handleFieldBlur("donorAddress", donorAddress)
+                        }
                         rows={2}
-                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal resize-y"
+                        className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal resize-y ${getFieldBorderClass(
+                          fieldErrors.donorAddress,
+                          "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                        )}`}
+                      />
+                      <FieldError
+                        id="donate-donor-address-error"
+                        error={fieldErrors.donorAddress}
                       />
                     </div>
                   </div>
@@ -792,19 +1035,40 @@ export default function DonateModal({
                           htmlFor="donate-org-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Organization Name{" "}
-                          <span className="text-red-500">*</span>
+                          Organization Name
+                          <RequiredAsterisk />
                         </label>
                         <input
                           id="donate-org-name"
                           name="organization_name"
                           autoComplete="organization"
                           type="text"
-                          required
+                          {...getFieldAriaProps(
+                            fieldErrors.organizationName,
+                            "donate-org-name-error",
+                            true,
+                          )}
                           placeholder="e.g., Rotary Club Colombo"
                           value={organizationName}
-                          onChange={(e) => setOrganizationName(e.target.value)}
-                          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOrganizationName(val);
+                            clearOrRevalidateField("organizationName", val);
+                          }}
+                          onBlur={() =>
+                            handleFieldBlur(
+                              "organizationName",
+                              organizationName,
+                            )
+                          }
+                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                            fieldErrors.organizationName,
+                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                          )}`}
+                        />
+                        <FieldError
+                          id="donate-org-name-error"
+                          error={fieldErrors.organizationName}
                         />
                       </div>
                       <div>
@@ -832,21 +1096,43 @@ export default function DonateModal({
                           htmlFor="donate-officer-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Organization&apos;s Contact Number{" "}
-                          <span className="text-red-500">*</span>
+                          Organization&apos;s Contact Number
+                          <RequiredAsterisk />
                         </label>
                         <input
                           id="donate-officer-phone"
                           name="officer_phone"
                           autoComplete="tel"
                           type="tel"
-                          required
+                          {...getFieldAriaProps(
+                            fieldErrors.organizationOfficerContact,
+                            "donate-officer-phone-error",
+                            true,
+                          )}
                           placeholder="+94 76 562 8940"
                           value={organizationOfficerContact}
-                          onChange={(e) =>
-                            setOrganizationOfficerContact(e.target.value)
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOrganizationOfficerContact(val);
+                            clearOrRevalidateField(
+                              "organizationOfficerContact",
+                              val,
+                            );
+                          }}
+                          onBlur={() =>
+                            handleFieldBlur(
+                              "organizationOfficerContact",
+                              organizationOfficerContact,
+                            )
                           }
-                          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                            fieldErrors.organizationOfficerContact,
+                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                          )}`}
+                        />
+                        <FieldError
+                          id="donate-officer-phone-error"
+                          error={fieldErrors.organizationOfficerContact}
                         />
                       </div>
                       <div>
@@ -854,21 +1140,43 @@ export default function DonateModal({
                           htmlFor="donate-officer-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Contact Person&apos;s Full Name{" "}
-                          <span className="text-red-500">*</span>
+                          Contact Person&apos;s Full Name
+                          <RequiredAsterisk />
                         </label>
                         <input
                           id="donate-officer-name"
                           name="officer_name"
                           autoComplete="name"
                           type="text"
-                          required
+                          {...getFieldAriaProps(
+                            fieldErrors.organizationOfficerName,
+                            "donate-officer-name-error",
+                            true,
+                          )}
                           placeholder="e.g., Dr. Kamal Perera"
                           value={organizationOfficerName}
-                          onChange={(e) =>
-                            setOrganizationOfficerName(e.target.value)
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setOrganizationOfficerName(val);
+                            clearOrRevalidateField(
+                              "organizationOfficerName",
+                              val,
+                            );
+                          }}
+                          onBlur={() =>
+                            handleFieldBlur(
+                              "organizationOfficerName",
+                              organizationOfficerName,
+                            )
                           }
-                          className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                            fieldErrors.organizationOfficerName,
+                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                          )}`}
+                        />
+                        <FieldError
+                          id="donate-officer-name-error"
+                          error={fieldErrors.organizationOfficerName}
                         />
                       </div>
                     </div>
@@ -877,21 +1185,43 @@ export default function DonateModal({
                         htmlFor="donate-officer-designation"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Contact Person&apos;s Designation{" "}
-                        <span className="text-red-500">*</span>
+                        Contact Person&apos;s Designation
+                        <RequiredAsterisk />
                       </label>
                       <input
                         id="donate-officer-designation"
                         name="officer_designation"
                         autoComplete="organization-title"
                         type="text"
-                        required
+                        {...getFieldAriaProps(
+                          fieldErrors.organizationOfficerDesignation,
+                          "donate-officer-designation-error",
+                          true,
+                        )}
                         placeholder="e.g., Project Director / Coordinator"
                         value={organizationOfficerDesignation}
-                        onChange={(e) =>
-                          setOrganizationOfficerDesignation(e.target.value)
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setOrganizationOfficerDesignation(val);
+                          clearOrRevalidateField(
+                            "organizationOfficerDesignation",
+                            val,
+                          );
+                        }}
+                        onBlur={() =>
+                          handleFieldBlur(
+                            "organizationOfficerDesignation",
+                            organizationOfficerDesignation,
+                          )
                         }
-                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                        className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                          fieldErrors.organizationOfficerDesignation,
+                          "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                        )}`}
+                      />
+                      <FieldError
+                        id="donate-officer-designation-error"
+                        error={fieldErrors.organizationOfficerDesignation}
                       />
                     </div>
                     <div>
@@ -899,19 +1229,40 @@ export default function DonateModal({
                         htmlFor="donate-org-email"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Organization&apos;s Email Address{" "}
-                        <span className="text-red-500">*</span>
+                        Organization&apos;s Email Address
+                        <RequiredAsterisk />
                       </label>
                       <input
                         id="donate-org-email"
                         name="organization_email"
                         autoComplete="email"
                         type="email"
-                        required
+                        {...getFieldAriaProps(
+                          fieldErrors.organizationEmail,
+                          "donate-org-email-error",
+                          true,
+                        )}
                         placeholder="e.g., contact@rotarycolombo.org"
                         value={organizationEmail}
-                        onChange={(e) => setOrganizationEmail(e.target.value)}
-                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setOrganizationEmail(val);
+                          clearOrRevalidateField("organizationEmail", val);
+                        }}
+                        onBlur={() =>
+                          handleFieldBlur(
+                            "organizationEmail",
+                            organizationEmail,
+                          )
+                        }
+                        className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
+                          fieldErrors.organizationEmail,
+                          "border-gray-300 focus:ring-2 focus:ring-blue-500",
+                        )}`}
+                      />
+                      <FieldError
+                        id="donate-org-email-error"
+                        error={fieldErrors.organizationEmail}
                       />
                     </div>
                   </div>

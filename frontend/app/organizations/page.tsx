@@ -11,7 +11,7 @@ import {
   deleteNeed,
   deleteSection,
 } from "@/lib/api";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { scrollToTopInstant } from "@/lib/scrollUtils";
 import { useAdminGuard } from "@/lib/useAuthGuard";
 import { useAuth } from "@/lib/AuthContext";
@@ -56,8 +56,10 @@ function OrganizationsContent() {
   const [orgToDelete, setOrgToDelete] = useState<Organization | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [orgTypeFilter, setOrgTypeFilter] = useState("");
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const fetchOrganizations = async () => {
+    setFetchError(null);
     try {
       const orgs = await getOrganizations();
       setOrganizations(orgs);
@@ -73,7 +75,12 @@ function OrganizationsContent() {
         }
       }
       return orgs;
-    } catch {
+    } catch (err) {
+      setFetchError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load organizations. Please check your connection and try again."
+      );
       setOrganizations([]);
       setOrganization(null);
       return [];
@@ -230,7 +237,7 @@ function OrganizationsContent() {
     return matchesSearch && matchesType;
   });
 
-  if (authLoading || !authorized || loading) return <PageLoading />;
+  if (authLoading || !authorized || loading) return <StandardLoader />;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
@@ -293,7 +300,25 @@ function OrganizationsContent() {
       </div>
 
       {/* Content */}
-      {user?.role === "ADMIN" && !organization ? (
+      {fetchError && !organization ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-rose-200 p-10 text-center max-w-lg mx-auto">
+          <h3 className="text-lg font-bold text-slate-900 mb-2">
+            Unable to Load Organizations
+          </h3>
+          <p className="text-sm text-slate-600 mb-6">{fetchError}</p>
+          <button
+            type="button"
+            onClick={async () => {
+              setLoading(true);
+              await fetchOrganizations();
+              setLoading(false);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : user?.role === "ADMIN" && !organization ? (
         <div className="space-y-8">
           {/* Search & Filter Controls */}
           <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200 flex flex-col sm:flex-row gap-4 items-center transition-all duration-300">
@@ -1121,7 +1146,7 @@ function OrganizationsContent() {
 
 export default function OrganizationsPage() {
   return (
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={<StandardLoader />}>
       <OrganizationsContent />
     </Suspense>
   );

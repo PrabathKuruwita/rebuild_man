@@ -3,6 +3,13 @@
 import { useState } from "react";
 import { NeedItem, updateNeed, unitLabels } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import StandardLoader from "@/components/StandardLoader";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 interface EditNeedModalProps {
   need: NeedItem;
@@ -39,40 +46,63 @@ export default function EditNeedModal({
   const [form, setForm] = useState({
     name: need.name,
     priority: need.priority,
-    quantity_required: need.quantity_required,
+    quantity_required: String(need.quantity_required),
     quantity_received: need.quantity_received,
     unit: need.unit,
     description: need.description ?? "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    quantity_required?: string;
+    description?: string;
+  }>({});
   const [success, setSuccess] = useState(false);
+
+  const validateNeedField = (
+    field: "name" | "quantity_required" | "description",
+    value: string,
+  ): string | undefined => {
+    if (field === "name") {
+      if (!value.trim()) return "Need item name is required.";
+      if (value.trim().length > 75) return "Need name cannot exceed 75 characters.";
+      return undefined;
+    }
+    if (field === "quantity_required") {
+      const num = parseInt(value, 10);
+      if (!value.trim() || isNaN(num) || num < 1) {
+        return "Quantity must be at least 1.";
+      }
+      return undefined;
+    }
+    if (value.trim().length > 300) {
+      return "Description cannot exceed 300 characters.";
+    }
+    return undefined;
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim()) {
-      setError("Need name is required.");
+    const nameErr = validateNeedField("name", form.name);
+    const qtyErr = validateNeedField("quantity_required", form.quantity_required);
+    const descErr = validateNeedField("description", form.description);
+    setFieldErrors({
+      name: nameErr,
+      quantity_required: qtyErr,
+      description: descErr,
+    });
+    if (nameErr || qtyErr || descErr) {
       return;
     }
-    if (form.name.trim().length > 75) {
-      setError("Need name cannot exceed 75 characters.");
-      return;
-    }
-    if (form.description.trim().length > 300) {
-      setError("Description cannot exceed 300 characters.");
-      return;
-    }
-    if (form.quantity_required < 1) {
-      setError("Quantity must be at least 1.");
-      return;
-    }
+    const parsedQty = parseInt(form.quantity_required, 10);
     setSubmitting(true);
     setError(null);
     try {
       await updateNeed(need.id, {
         name: form.name.trim(),
         priority: form.priority,
-        quantity_required: form.quantity_required,
+        quantity_required: parsedQty,
         unit: form.unit,
         description: form.description.trim(),
       });
@@ -144,7 +174,7 @@ export default function EditNeedModal({
               </div>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <form noValidate onSubmit={handleSubmit} className="space-y-5">
               {/* Need Name */}
               <div>
                 <div className="flex justify-between items-center mb-1.5">
@@ -152,7 +182,8 @@ export default function EditNeedModal({
                     htmlFor="need-name"
                     className="block text-sm font-medium text-gray-700"
                   >
-                    Need Item Name <span className="text-red-500">*</span>
+                    Need Item Name
+                    <RequiredAsterisk />
                   </label>
                   <span className="text-xs text-gray-400">
                     {form.name.length}/75
@@ -165,19 +196,37 @@ export default function EditNeedModal({
                   type="text"
                   maxLength={75}
                   value={form.name}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, name: e.target.value }))
+                  {...getFieldAriaProps(fieldErrors.name, "edit-need-name-error", true)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((f) => ({ ...f, name: val }));
+                    if (fieldErrors.name) {
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        name: validateNeedField("name", val),
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      name: validateNeedField("name", form.name),
+                    }))
                   }
-                  required
                   placeholder="Enter need item name"
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900"
+                  className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 ${getFieldBorderClass(
+                    fieldErrors.name,
+                    "border-gray-200 focus:ring-2 focus:ring-indigo-500"
+                  )}`}
                 />
+                <FieldError id="edit-need-name-error" error={fieldErrors.name} />
               </div>
 
               {/* Priority */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Priority Level <span className="text-red-500">*</span>
+                  Priority Level
+                  <RequiredAsterisk />
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["CRITICAL", "ESSENTIAL", "NICE"] as const).map((p) => {
@@ -212,7 +261,8 @@ export default function EditNeedModal({
                     htmlFor="quantity-required"
                     className="block text-sm font-medium text-gray-700 mb-1.5"
                   >
-                    Quantity Required <span className="text-red-500">*</span>
+                    Quantity Required
+                    <RequiredAsterisk />
                   </label>
                   <input
                     id="quantity-required"
@@ -221,15 +271,42 @@ export default function EditNeedModal({
                     type="number"
                     min={1}
                     value={form.quantity_required}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        quantity_required: parseInt(e.target.value) || 1,
+                    {...getFieldAriaProps(
+                      fieldErrors.quantity_required,
+                      "edit-need-qty-error",
+                      true
+                    )}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm((f) => ({ ...f, quantity_required: val }));
+                      if (fieldErrors.quantity_required) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          quantity_required: validateNeedField(
+                            "quantity_required",
+                            val
+                          ),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setFieldErrors((prev) => ({
+                        ...prev,
+                        quantity_required: validateNeedField(
+                          "quantity_required",
+                          form.quantity_required
+                        ),
                       }))
                     }
-                    required
                     placeholder="e.g. 10"
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-900"
+                    className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 ${getFieldBorderClass(
+                      fieldErrors.quantity_required,
+                      "border-gray-200 focus:ring-2 focus:ring-indigo-500"
+                    )}`}
+                  />
+                  <FieldError
+                    id="edit-need-qty-error"
+                    error={fieldErrors.quantity_required}
                   />
                 </div>
                 <div>
@@ -344,25 +421,7 @@ export default function EditNeedModal({
             >
               {submitting ? (
                 <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
+                  <StandardLoader variant="inline" className="w-4 h-4" />
                   Saving…
                 </>
               ) : (

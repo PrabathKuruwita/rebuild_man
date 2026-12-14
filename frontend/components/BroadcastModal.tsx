@@ -3,6 +3,12 @@
 import React, { useState } from 'react';
 import { Send, X, AlertCircle } from 'lucide-react';
 import { sendBroadcastNotification } from '@/lib/api';
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from '@/components/FormPrimitives';
 
 interface BroadcastModalProps {
   isOpen: boolean;
@@ -16,13 +22,19 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    title?: string;
+    message?: string;
+  }>({});
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !message.trim()) {
-      setError('Title and message are required.');
+    const titleErr = title.trim() ? undefined : 'Notification title is required.';
+    const messageErr = message.trim() ? undefined : 'Message is required.';
+    setFieldErrors({ title: titleErr, message: messageErr });
+    if (titleErr || messageErr) {
       return;
     }
     setError('');
@@ -36,6 +48,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
         onClose();
         setTitle('');
         setMessage('');
+        setFieldErrors({});
         setSuccess('');
       }, 2000);
     } catch (err: unknown) {
@@ -61,7 +74,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
           </button>
         </div>
         
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form noValidate onSubmit={handleSubmit} className="p-6 space-y-5">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-lg flex items-center gap-2">
               <AlertCircle size={16} />
@@ -77,11 +90,12 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
           )}
 
           <div>
-            <label className="block text-sm font-label font-bold text-slate-700 mb-2">Target Audience</label>
+            <label htmlFor="broadcast-audience" className="block text-sm font-label font-bold text-slate-700 mb-2">Target Audience</label>
             <select
+              id="broadcast-audience"
               value={audience}
               onChange={(e) => setAudience(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-lg border-slate-200 shadow-sm focus:border-primary focus:ring-primary text-sm font-body"
+              className="w-full px-4 py-2.5 rounded-lg border border-slate-200 shadow-sm focus:border-primary focus:ring-primary text-sm font-body"
             >
               <option value="ALL">All Registered Users</option>
               <option value="ORG_ADMIN">Only Organization Admins</option>
@@ -90,26 +104,74 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
           </div>
 
           <div>
-            <label className="block text-sm font-label font-bold text-slate-700 mb-2">Notification Title</label>
+            <label htmlFor="broadcast-title" className="block text-sm font-label font-bold text-slate-700 mb-2">
+              Notification Title
+              <RequiredAsterisk />
+            </label>
             <input
+              id="broadcast-title"
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              {...getFieldAriaProps(fieldErrors.title, 'broadcast-title-error', true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setTitle(val);
+                if (fieldErrors.title) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    title: val.trim() ? undefined : 'Notification title is required.',
+                  }));
+                }
+              }}
+              onBlur={() =>
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  title: title.trim() ? undefined : 'Notification title is required.',
+                }))
+              }
               placeholder="e.g. System Maintenance Notice"
-              className="w-full px-4 py-2.5 rounded-lg border-slate-200 shadow-sm focus:border-primary focus:ring-primary text-sm font-body"
+              className={`w-full px-4 py-2.5 rounded-lg border shadow-sm text-sm font-body focus:outline-none ${getFieldBorderClass(
+                fieldErrors.title,
+                'border-slate-200 focus:border-primary focus:ring-primary'
+              )}`}
               maxLength={100}
             />
+            <FieldError id="broadcast-title-error" error={fieldErrors.title} />
           </div>
 
           <div>
-            <label className="block text-sm font-label font-bold text-slate-700 mb-2">Message</label>
+            <label htmlFor="broadcast-message" className="block text-sm font-label font-bold text-slate-700 mb-2">
+              Message
+              <RequiredAsterisk />
+            </label>
             <textarea
+              id="broadcast-message"
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              {...getFieldAriaProps(fieldErrors.message, 'broadcast-message-error', true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setMessage(val);
+                if (fieldErrors.message) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    message: val.trim() ? undefined : 'Message is required.',
+                  }));
+                }
+              }}
+              onBlur={() =>
+                setFieldErrors((prev) => ({
+                  ...prev,
+                  message: message.trim() ? undefined : 'Message is required.',
+                }))
+              }
               rows={4}
               placeholder="Write your broadcast message here..."
-              className="w-full px-4 py-2.5 rounded-lg border-slate-200 shadow-sm focus:border-primary focus:ring-primary text-sm font-body resize-none"
+              className={`w-full px-4 py-2.5 rounded-lg border shadow-sm text-sm font-body resize-none focus:outline-none ${getFieldBorderClass(
+                fieldErrors.message,
+                'border-slate-200 focus:border-primary focus:ring-primary'
+              )}`}
             />
+            <FieldError id="broadcast-message-error" error={fieldErrors.message} />
           </div>
 
           <div className="pt-2 flex justify-end gap-3">
@@ -123,7 +185,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
             </button>
             <button
               type="submit"
-              disabled={loading || !title.trim() || !message.trim()}
+              disabled={loading}
               className="px-6 py-2 text-sm font-bold text-white bg-primary hover:bg-blue-800 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {loading ? (

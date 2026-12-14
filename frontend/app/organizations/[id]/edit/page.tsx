@@ -5,7 +5,15 @@ import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Organization, getOrganization, updateOrganization } from '@/lib/api';
 import { useAdminGuard } from '@/lib/useAuthGuard';
-import { PageLoading } from '@/components/LoadingSpinner';
+import StandardLoader from '@/components/StandardLoader';
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+  isValidUrl,
+} from '@/components/FormPrimitives';
 
 export default function EditOrganizationPage() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -28,6 +36,7 @@ export default function EditOrganizationPage() {
     latitude: '',
     longitude: '',
   });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const districts = [
     'Colombo', 'Gampaha', 'Kalutara', 'Kandy', 'Matale', 'Nuwara Eliya',
@@ -61,12 +70,68 @@ export default function EditOrganizationPage() {
       .finally(() => setLoading(false));
   }, [authorized, params.id]);
 
-  if (authLoading || !authorized || loading) return <PageLoading />;
+  if (authLoading || !authorized || loading) return <StandardLoader />;
+
+  const validateField = (
+    name: string,
+    value: string,
+  ): string | undefined => {
+    switch (name) {
+      case 'name':
+        return value.trim() ? undefined : 'Organization name is required.';
+      case 'registration_number':
+        return value.trim() ? undefined : 'Registration number is required.';
+      case 'district':
+        return value.trim() ? undefined : 'Please select a district.';
+      case 'org_type':
+        return value.trim() ? undefined : 'Please select an organization type.';
+      case 'email_contact':
+        if (value.trim() && !isValidEmail(value)) {
+          return 'Please enter a valid email address.';
+        }
+        return undefined;
+      case 'website':
+        if (value.trim() && !isValidUrl(value)) {
+          return 'Please enter a valid URL starting with http:// or https://.';
+        }
+        return undefined;
+      case 'established_year':
+        if (value.trim()) {
+          const year = Number(value);
+          const maxYear = new Date().getFullYear();
+          if (isNaN(year) || year < 1800 || year > maxYear) {
+            return `Enter a year between 1800 and ${maxYear}.`;
+          }
+        }
+        return undefined;
+      default:
+        return undefined;
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setError(null);
+
+    const nextErrors: Record<string, string> = {};
+    for (const key of [
+      'name',
+      'registration_number',
+      'district',
+      'org_type',
+      'email_contact',
+      'website',
+      'established_year',
+    ]) {
+      const err = validateField(key, formData[key as keyof typeof formData]);
+      if (err) nextErrors[key] = err;
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       await updateOrganization(Number(params.id), {
         ...formData,
@@ -83,7 +148,27 @@ export default function EditOrganizationPage() {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      const err = validateField(name, value);
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        if (err) next[name] = err;
+        else delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const handleBlur = (name: string) => {
+    const err = validateField(name, formData[name as keyof typeof formData]);
+    setFieldErrors(prev => {
+      const next = { ...prev };
+      if (err) next[name] = err;
+      else delete next[name];
+      return next;
+    });
   };
 
   return (
@@ -106,59 +191,81 @@ export default function EditOrganizationPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           {/* Organization Name */}
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
-              Organization Name *
+              Organization Name
+              <RequiredAsterisk />
             </label>
             <input
               type="text"
               id="name"
               name="name"
-              required
+              {...getFieldAriaProps(fieldErrors.name, 'edit-org-name-error', true)}
               value={formData.name}
               onChange={handleChange}
+              onBlur={() => handleBlur('name')}
               placeholder="e.g., National Hospital Colombo"
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.name,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             />
+            <FieldError id="edit-org-name-error" error={fieldErrors.name} />
           </div>
 
           {/* Registration Number */}
           <div>
             <label htmlFor="registration_number" className="block text-sm font-medium text-gray-700 mb-2">
-              Registration Number *
+              Registration Number
+              <RequiredAsterisk />
             </label>
             <input
               type="text"
               id="registration_number"
               name="registration_number"
-              required
+              {...getFieldAriaProps(
+                fieldErrors.registration_number,
+                'edit-org-reg-error',
+                true
+              )}
               value={formData.registration_number}
               onChange={handleChange}
+              onBlur={() => handleBlur('registration_number')}
               placeholder="e.g., REG-2024-001"
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.registration_number,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             />
+            <FieldError id="edit-org-reg-error" error={fieldErrors.registration_number} />
           </div>
 
           {/* District */}
           <div>
             <label htmlFor="district" className="block text-sm font-medium text-gray-700 mb-2">
-              District *
+              District
+              <RequiredAsterisk />
             </label>
             <select
               id="district"
               name="district"
-              required
+              {...getFieldAriaProps(fieldErrors.district, 'edit-org-district-error', true)}
               value={formData.district}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white text-gray-900"
+              onBlur={() => handleBlur('district')}
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none bg-white text-gray-900 ${getFieldBorderClass(
+                fieldErrors.district,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             >
               <option value="">Select a district</option>
               {districts.map(district => (
                 <option key={district} value={district}>{district}</option>
               ))}
             </select>
+            <FieldError id="edit-org-district-error" error={fieldErrors.district} />
           </div>
 
           {/* Address */}
@@ -180,15 +287,20 @@ export default function EditOrganizationPage() {
           {/* Org Type */}
           <div>
             <label htmlFor="org_type" className="block text-sm font-medium text-gray-700 mb-2">
-              Organization Type *
+              Organization Type
+              <RequiredAsterisk />
             </label>
             <select
               id="org_type"
               name="org_type"
-              required
+              {...getFieldAriaProps(fieldErrors.org_type, 'edit-org-type-error', true)}
               value={formData.org_type}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white text-gray-900"
+              onBlur={() => handleBlur('org_type')}
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none bg-white text-gray-900 ${getFieldBorderClass(
+                fieldErrors.org_type,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             >
               <option value="HOSPITAL">Hospital</option>
               <option value="CLINIC">Clinic</option>
@@ -198,6 +310,7 @@ export default function EditOrganizationPage() {
               <option value="GOVERNMENT">Government</option>
               <option value="OTHER">Other</option>
             </select>
+            <FieldError id="edit-org-type-error" error={fieldErrors.org_type} />
           </div>
 
           {/* Description */}
@@ -242,11 +355,21 @@ export default function EditOrganizationPage() {
                 name="established_year"
                 min="1800"
                 max={new Date().getFullYear()}
+                {...getFieldAriaProps(
+                  fieldErrors.established_year,
+                  'edit-org-year-error',
+                  false
+                )}
                 value={formData.established_year}
                 onChange={handleChange}
+                onBlur={() => handleBlur('established_year')}
                 placeholder="e.g. 1952"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.established_year,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="edit-org-year-error" error={fieldErrors.established_year} />
             </div>
           </div>
 
@@ -259,11 +382,21 @@ export default function EditOrganizationPage() {
                 type="email"
                 id="email_contact"
                 name="email_contact"
+                {...getFieldAriaProps(
+                  fieldErrors.email_contact,
+                  'edit-org-email-error',
+                  false
+                )}
                 value={formData.email_contact}
                 onChange={handleChange}
+                onBlur={() => handleBlur('email_contact')}
                 placeholder="e.g. info@hospital.lk"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.email_contact,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="edit-org-email-error" error={fieldErrors.email_contact} />
             </div>
             <div>
               <label htmlFor="website" className="block text-sm font-medium text-gray-700 mb-2">
@@ -273,11 +406,21 @@ export default function EditOrganizationPage() {
                 type="url"
                 id="website"
                 name="website"
+                {...getFieldAriaProps(
+                  fieldErrors.website,
+                  'edit-org-website-error',
+                  false
+                )}
                 value={formData.website}
                 onChange={handleChange}
+                onBlur={() => handleBlur('website')}
                 placeholder="e.g. https://hospital.lk"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.website,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="edit-org-website-error" error={fieldErrors.website} />
             </div>
           </div>
 
@@ -350,10 +493,7 @@ export default function EditOrganizationPage() {
             >
               {isSubmitting ? (
                 <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
+                  <StandardLoader variant="inline" size="md" className="w-5 h-5" />
                   Saving...
                 </span>
               ) : (

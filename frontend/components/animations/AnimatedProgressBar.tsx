@@ -12,6 +12,7 @@ export interface AnimatedProgressBarProps {
   showShimmer?: boolean;
   threshold?: number;
   scrollTrigger?: boolean;
+  inView?: boolean; // external inView trigger
   style?: React.CSSProperties;
 }
 
@@ -24,6 +25,7 @@ export default function AnimatedProgressBar({
   showShimmer = false,
   threshold = 0.2,
   scrollTrigger = true,
+  inView: externalInView,
   style,
 }: AnimatedProgressBarProps) {
   const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
@@ -31,8 +33,15 @@ export default function AnimatedProgressBar({
     once: true,
   });
 
+  const isTargetInView =
+    externalInView !== undefined
+      ? externalInView
+      : scrollTrigger
+        ? isInView
+        : true;
+
   const clampedPercentage = Math.min(100, Math.max(0, isNaN(percentage) ? 0 : percentage));
-  const activeWidth = prefersReducedMotion || (!scrollTrigger || isInView) ? `${clampedPercentage}%` : "0%";
+  const activeWidth = prefersReducedMotion || isTargetInView ? `${clampedPercentage}%` : "0%";
 
   const transitionStyle: React.CSSProperties = prefersReducedMotion
     ? {}
