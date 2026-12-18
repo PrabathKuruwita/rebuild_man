@@ -5,23 +5,25 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell } from "lucide-react";
+import { UserCircle, Bell, Sun, Moon, Camera } from "lucide-react";
 import MobileNav from "./MobileNav";
+import ReportIssueModal from "./ReportIssueModal";
 import { useNotifications } from "@/lib/NotificationContext";
-import { useNetworkStatus } from "@/lib/useNetworkStatus";
+import { useTheme } from "@/lib/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showReportIssueModal, setShowReportIssueModal] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const { notifications, unreadCount, markAsRead, markAllAsRead } =
     useNotifications();
-  const { isOnline } = useNetworkStatus();
 
   const isOrgAdminPath =
     pathname.startsWith("/org-admin") ||
@@ -156,8 +158,8 @@ export default function Navbar() {
           >
             <Link href="/" className="flex items-center gap-2 sm:gap-3">
               <Image
-                src="/images/Parithyaga_Logo.png"
-                alt="Parithyaga Logo"
+                src="/images/NeedMap_Logo.png"
+                alt="NeedMap Logo"
                 width={50}
                 height={50}
                 priority
@@ -168,7 +170,7 @@ export default function Navbar() {
                 <span
                   className={`font-black text-lg sm:text-2xl leading-tight tracking-wide transition-colors duration-300 ${logoTextColor}`}
                 >
-                  PARITHYAGA
+                  NEEDMAP
                 </span>
               </div>
             </Link>
@@ -209,12 +211,38 @@ export default function Navbar() {
                 >
                   Contact Us
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowReportIssueModal(true)}
+                  className={`inline-flex items-center gap-1.5 font-label text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
+                    isSolid
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                      : "bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30"
+                  }`}
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  Report Issue
+                </button>
               </>
             )}
           </div>
 
           {/* Search + Auth Section */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
+            {/* Theme Toggle Button (Always visible on desktop & mobile) */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              className={`p-2 transition-colors cursor-pointer touch-manipulation ${
+                isSolid
+                  ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
+                  : "text-slate-200 hover:text-white hover:bg-white/10 border border-white/20"
+              }`}
+            >
+              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            </button>
             {/* Desktop Auth Buttons (Unauthenticated) */}
             {!user ? (
               <>
@@ -260,27 +288,13 @@ export default function Navbar() {
               >
                 {/* Pulsing System Status */}
                 {isSidebarLayout && (
-                  <div
-                    className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full animate-fade-in mr-2 shrink-0 select-none border ${
-                      isOnline
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-100"
-                        : "bg-rose-50 text-rose-700 border-rose-200"
-                    }`}
-                  >
+                  <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full animate-fade-in mr-2 shrink-0 select-none">
                     <span className="relative flex h-2 w-2">
-                      <span
-                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                          isOnline ? "bg-emerald-400" : "bg-rose-400"
-                        }`}
-                      ></span>
-                      <span
-                        className={`relative inline-flex rounded-full h-2 w-2 ${
-                          isOnline ? "bg-emerald-500" : "bg-rose-500"
-                        }`}
-                      ></span>
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                     </span>
                     <span className="text-[10px] font-bold uppercase tracking-wider">
-                      {isOnline ? "System Online" : "Offline"}
+                      System Online
                     </span>
                   </div>
                 )}
@@ -297,36 +311,25 @@ export default function Navbar() {
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 top-12 w-[380px] sm:w-[420px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-slate-200/80 z-50 overflow-hidden animate-scale-up">
-                      {/* Header Row */}
-                      <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50/90">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900">
-                            Notifications
-                          </span>
-                          {unreadCount > 0 && (
-                            <span className="inline-flex items-center justify-center px-2 py-0.5 text-[10px] font-bold text-teal-700 bg-teal-100/70 rounded-full border border-teal-200/60">
-                              {unreadCount} new
-                            </span>
-                          )}
-                        </div>
+                    <div className="absolute right-0 top-12 w-80 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden animate-scale-up">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-slate-50">
+                        <span className="font-bold text-sm text-slate-900">
+                          Notifications
+                        </span>
                         {unreadCount > 0 && (
                           <button
                             onClick={markAllAsRead}
-                            className="text-xs font-semibold text-primary hover:text-teal-700 transition-colors touch-manipulation hover:underline underline-offset-2"
+                            className="text-xs font-semibold text-primary hover:text-teal-700 transition-colors"
                           >
                             Mark all as read
                           </button>
                         )}
                       </div>
 
-                      {/* Notification Items List */}
-                      <div className="max-h-80 sm:max-h-96 overflow-y-auto divide-y divide-slate-100">
+                      <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
                         {notifications.length === 0 ? (
-                          <div className="px-6 py-10 text-center text-slate-400">
-                            <Bell className="w-8 h-8 mx-auto text-slate-300 mb-2 stroke-[1.5]" />
-                            <p className="text-sm font-medium text-slate-500">No notifications yet</p>
-                            <p className="text-xs text-slate-400 mt-0.5">We&apos;ll alert you when updates arrive.</p>
+                          <div className="p-6 text-center text-slate-400">
+                            <p className="text-sm">No notifications yet</p>
                           </div>
                         ) : (
                           notifications.slice(0, 5).map((n) => (
@@ -339,36 +342,34 @@ export default function Navbar() {
                                 setShowNotifications(false);
                                 router.push(`/notifications?id=${n.id}`);
                               }}
-                              className={`px-4 sm:px-5 py-3 sm:py-3.5 flex items-start gap-3 cursor-pointer transition-colors relative ${
-                                !n.is_read
-                                  ? "bg-teal-50/40 hover:bg-teal-50/70"
-                                  : "hover:bg-slate-50/90"
+                              className={`p-3.5 flex items-start gap-2.5 cursor-pointer transition-colors hover:bg-slate-50 relative ${
+                                !n.is_read ? "bg-teal-50/30" : ""
                               }`}
                             >
-                              <div className="pt-1.5 shrink-0">
+                              <div className="pt-1 shrink-0">
                                 {!n.is_read ? (
-                                  <span className="block w-2 h-2 rounded-full bg-primary ring-4 ring-primary/20" />
+                                  <span className="block w-2 h-2 rounded-full bg-primary ring-2 ring-primary/20" />
                                 ) : (
                                   <span className="block w-2 h-2 rounded-full bg-transparent" />
                                 )}
                               </div>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-baseline justify-between gap-3">
+                                <div className="flex justify-between items-baseline gap-2">
                                   <p
-                                    className={`text-sm text-slate-900 truncate ${
+                                    className={`text-xs text-slate-900 truncate ${
                                       !n.is_read
-                                        ? "font-semibold text-slate-900"
-                                        : "font-medium text-slate-800"
+                                        ? "font-semibold"
+                                        : "font-medium"
                                     }`}
                                     title={n.title}
                                   >
                                     {n.title}
                                   </p>
-                                  <span className="text-xs text-slate-400 font-medium shrink-0 whitespace-nowrap">
+                                  <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
                                     {formatTimeAgo(n.created_at)}
                                   </span>
                                 </div>
-                                <p className="text-xs sm:text-[13px] text-slate-600 line-clamp-2 mt-1 leading-relaxed">
+                                <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
                                   {n.message}
                                 </p>
                               </div>
@@ -377,15 +378,13 @@ export default function Navbar() {
                         )}
                       </div>
 
-                      {/* Footer */}
-                      <div className="p-2.5 sm:p-3 border-t border-slate-100 bg-slate-50/90 text-center">
+                      <div className="p-2 border-t border-gray-100 bg-slate-50">
                         <Link
                           href="/notifications"
                           onClick={() => setShowNotifications(false)}
-                          className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-primary hover:text-teal-700 py-1.5 px-3 rounded-lg hover:bg-teal-50/80 transition-colors w-full"
+                          className="block text-center text-xs font-bold text-primary hover:text-teal-700 py-1.5 transition-colors"
                         >
-                          <span>View all notifications</span>
-                          <span aria-hidden="true" className="text-sm font-semibold leading-none">&rarr;</span>
+                          View all notifications
                         </Link>
                       </div>
                     </div>
@@ -506,6 +505,11 @@ export default function Navbar() {
           </div>
         </div>
       </div>
+
+      <ReportIssueModal
+        isOpen={showReportIssueModal}
+        onClose={() => setShowReportIssueModal(false)}
+      />
     </nav>
   );
 }

@@ -1,5 +1,10 @@
 # Move imports to the top
+import uuid
+from datetime import timedelta
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 
 
@@ -368,6 +373,10 @@ class Notification(models.Model):
         ('REGISTRATION_DECISION', 'Registration Request Actioned'),
         ('PLEDGE_REMINDER', 'Pledge Delivery Reminder'),
         ('SYSTEM_BROADCAST', 'System Broadcast'),
+        ('ISSUE_REPORTED', 'New Community Issue Reported'),
+        ('ISSUE_VERIFIED', 'Community Issue Verified'),
+        ('ISSUE_RESOLVED', 'Community Issue Resolved'),
+        ('ISSUE_CONTRIBUTION', 'Donor Offered Support for Issue'),
     )
 
     recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
@@ -385,4 +394,195 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notification for {self.recipient.username} - {self.title}"
+
+
+# 8. NEWS, SPECIAL OCCASION & FUNDRAISING BROADCASTS
+class NewsBroadcast(models.Model):
+    CATEGORY_CHOICES = (
+        ('SPECIAL_OCCASION', 'Special Occasion'),
+        ('FUNDRAISING', 'Fundraising'),
+        ('URGENT_NEED', 'Urgent Need'),
+        ('ANNOUNCEMENT', 'Announcement'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    title = models.CharField(max_length=255)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='ANNOUNCEMENT')
+    content = models.TextField()
+    image = models.FileField(upload_to='broadcast_images/', null=True, blank=True)
+    image_url = models.CharField(max_length=1000, blank=True, default='')
+    cta_text = models.CharField(max_length=100, blank=True, default='Support This Campaign')
+    cta_link = models.CharField(max_length=500, blank=True, default='/needs')
+    audience = models.CharField(max_length=20, default='ALL')
+    send_email = models.BooleanField(default=True)
+    show_popup = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
+    emails_queued = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_broadcasts'
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.category}] {self.title}"
+
+
+def issue_report_upload_path(instance, filename):
+    ext = 'webp'
+    if '.' in filename:
+        candidate = filename.rsplit('.', 1)[-1].lower()
+        if candidate in ('jpg', 'jpeg', 'png', 'webp'):
+            ext = candidate
+    return f"issue_reports/{uuid.uuid4().hex}.{ext}"
+
+
+# 9. COMMUNITY ISSUE & IMPROVEMENT REPORTS (Public Guests + Donors -> Orgs & Admin)
+class CommunityIssueReport(models.Model):
+    CATEGORY_CHOICES = (
+        ('BROKEN_EQUIPMENT', 'Broken Equipment'),
+        ('FACILITY_REPAIR', 'Facility / Infrastructure Repair'),
+        ('SUPPLY_SHORTAGE', 'Medical / Essential Supply Shortage'),
+        ('SANITATION_SAFETY', 'Sanitation & Safety Hazard'),
+        ('IMPROVEMENT', 'General Improvement Suggestion'),
+        ('OTHER', 'Other'),
+    )
+
+    STATUS_CHOICES = (
+        ('PENDING_REVIEW', 'Pending Verification'),
+        ('VERIFIED_OPEN', 'Verified & Open for Donors'),
+        ('IN_PROGRESS', 'Donor Pledged / In Progress'),
+        ('RESOLVED', 'Resolved (Scheduled Auto-Delete)'),
+        ('REJECTED', 'Rejected / Spam (Auto-Delete 24h)'),
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reference_code = models.CharField(max_length=16, unique=True, blank=True)
+
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name='issue_reports'
+    )
+    title = models.CharField(max_length=200)
+    category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='FACILITY_REPAIR')
+    location_detail = models.CharField(max_length=200, blank=True, help_text="Ward, room, or area where issue was spotted")
+    message = models.TextField()
+    photo = models.ImageField(upload_to=issue_report_upload_path, null=True, blank=True)
+
+    # Reporter details (supports BOTH unregistered guests and logged-in donors/users)
+    reported_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reported_issues'
+    )
+    reporter_name = models.CharField(max_length=150)
+    reporter_contact = models.CharField(max_length=120, blank=True, help_text="Phone number or email of reporter")
+    reporter_email = models.EmailField(blank=True)
+    reporter_ip_hash = models.CharField(max_length=64, blank=True, db_index=True)
+
+    # Lifecycle & Verification
+    status = models.CharField(max_length=25, choices=STATUS_CHOICES, default='PENDING_REVIEW', db_index=True)
+    review_notes = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_issues'
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    # Donor Contribution Tracking
+    pledged_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='pledged_issues'
+    )
+    pledge_note = models.TextField(blank=True)
+    pledged_at = models.DateTimeField(null=True, blank=True)
+
+    # Optional 1-click conversion into an official NeedItem
+    converted_need_item = models.ForeignKey(
+        NeedItem,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='source_issue_reports'
+    )
+
+    # Automated TTL Cleanup timestamps
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Timestamp after which this record and its image are automatically deleted"
+    )
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.reference_code:
+            self.reference_code = f"ISS-{uuid.uuid4().hex[:6].upper()}"
+
+        now = timezone.now()
+        if self.status == 'RESOLVED':
+            if not self.resolved_at:
+                self.resolved_at = now
+            if not self.expires_at:
+                # Automatically purge solved issue + image after 7 days
+                self.expires_at = self.resolved_at + timedelta(days=7)
+        elif self.status == 'REJECTED':
+            if not self.resolved_at:
+                self.resolved_at = now
+            # Purge rejected/spam reports + image within 24 hours
+            self.expires_at = self.resolved_at + timedelta(hours=24)
+        elif self.status == 'PENDING_REVIEW':
+            # Unreviewed reports expire after 30 days to prevent stale disk bloat
+            if not self.expires_at:
+                self.expires_at = now + timedelta(days=30)
+        else:
+            # Active VERIFIED_OPEN or IN_PROGRESS issues do not auto-expire until resolved
+            self.expires_at = None
+
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def purge_expired(cls):
+        """Delete all expired issues (and trigger post_delete image file removal)."""
+        expired_qs = cls.objects.filter(expires_at__isnull=False, expires_at__lte=timezone.now())
+        count = 0
+        for report in expired_qs:
+            report.delete()
+            count += 1
+        return count
+
+    def __str__(self):
+        return f"[{self.reference_code}] {self.title} ({self.organization.name})"
+
+
+@receiver(post_delete, sender=CommunityIssueReport)
+def delete_issue_report_photo_on_delete(sender, instance, **kwargs):
+    """Guarantee uploaded image file is deleted from disk whenever a CommunityIssueReport is deleted."""
+    if instance.photo:
+        try:
+            instance.photo.delete(save=False)
+        except Exception:
+            pass
+
+
 

@@ -8,13 +8,6 @@ import {
   unitLabels,
 } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
-import StandardLoader from "@/components/StandardLoader";
-import {
-  FieldError,
-  RequiredAsterisk,
-  getFieldAriaProps,
-  getFieldBorderClass,
-} from "@/components/FormPrimitives";
 
 interface ManualNeedEntryFormProps {
   onClose: () => void;
@@ -26,7 +19,7 @@ interface ManualNeedEntryFormProps {
 const defaultForm = {
   name: "",
   priority: "CRITICAL" as "CRITICAL" | "ESSENTIAL" | "NICE",
-  quantity_required: "1",
+  quantity_required: "1" as number | string,
   unit: "UNIT" as "UNIT" | "BOX" | "KG" | "LITER",
   description: "",
   organization_id: "",
@@ -48,12 +41,6 @@ export default function ManualNeedEntryForm({
   const [loadingOrgs, setLoadingOrgs] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{
-    section_id?: string;
-    name?: string;
-    quantity_required?: string;
-    description?: string;
-  }>({});
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
@@ -89,56 +76,41 @@ export default function ManualNeedEntryForm({
     : undefined;
   const sections = selectedOrg?.sections ?? [];
 
-  const validateNeedField = (
-    field: "section_id" | "name" | "quantity_required" | "description",
-    value: string,
-  ): string | undefined => {
-    switch (field) {
-      case "section_id":
-        return value ? undefined : "Please select a section / department.";
-      case "name":
-        if (!value.trim()) return "Need item name is required.";
-        if (value.trim().length > 75) return "Need name cannot exceed 75 characters.";
-        return undefined;
-      case "quantity_required": {
-        const num = parseInt(value, 10);
-        if (!value.trim() || isNaN(num) || num < 1) {
-          return "Quantity must be at least 1.";
-        }
-        return undefined;
-      }
-      case "description":
-        if (value.trim().length > 300) {
-          return "Description cannot exceed 300 characters.";
-        }
-        return undefined;
-    }
-  };
-
   async function submitForm() {
     setError(null);
 
-    const sectionErr = validateNeedField("section_id", form.section_id);
-    const nameErr = validateNeedField("name", form.name);
-    const qtyErr = validateNeedField("quantity_required", form.quantity_required);
-    const descErr = validateNeedField("description", form.description);
-    setFieldErrors({
-      section_id: sectionErr,
-      name: nameErr,
-      quantity_required: qtyErr,
-      description: descErr,
-    });
-    if (sectionErr || nameErr || qtyErr || descErr) {
+    const parsedQuantity =
+      typeof form.quantity_required === "number"
+        ? form.quantity_required
+        : parseInt(String(form.quantity_required), 10);
+
+    if (!form.section_id) {
+      setError("Please select a section / department.");
+      return;
+    }
+    if (!form.name.trim()) {
+      setError("Need name is required.");
+      return;
+    }
+    if (form.name.trim().length > 75) {
+      setError("Need name cannot exceed 75 characters.");
+      return;
+    }
+    if (form.description.trim().length > 300) {
+      setError("Description cannot exceed 300 characters.");
+      return;
+    }
+    if (isNaN(parsedQuantity) || parsedQuantity < 1) {
+      setError("Quantity must be at least 1.");
       return;
     }
 
-    const parsedQty = parseInt(form.quantity_required, 10);
     setSubmitting(true);
     try {
       await createNeed({
         name: form.name.trim(),
         priority: form.priority,
-        quantity_required: parsedQty,
+        quantity_required: parsedQuantity,
         unit: form.unit,
         description: form.description.trim(),
         section: parseInt(form.section_id),
@@ -240,7 +212,6 @@ export default function ManualNeedEntryForm({
             </div>
           ) : (
             <form
-              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
                 submitForm();
@@ -250,8 +221,7 @@ export default function ManualNeedEntryForm({
               {/* Organization */}
               <div>
                 <label className="form-label">
-                  Organization
-                  <RequiredAsterisk />
+                  Organization <span className="text-red-500">*</span>
                 </label>
                 {loadingOrgs ? (
                   <div className="h-10 bg-gray-100 rounded-lg animate-pulse" />
@@ -263,7 +233,6 @@ export default function ManualNeedEntryForm({
                   <input
                     type="text"
                     readOnly
-                    aria-required="true"
                     value={
                       selectedOrg
                         ? `${selectedOrg.name}${selectedOrg.district ? ` — ${selectedOrg.district}` : ""}`
@@ -278,41 +247,19 @@ export default function ManualNeedEntryForm({
 
               {/* Section */}
               <div>
-                <label htmlFor="manual-need-section" className="form-label">
-                  Section
-                  <RequiredAsterisk />
+                <label className="form-label">
+                  Section <span className="text-red-500">*</span>
                 </label>
                 <select
-                  id="manual-need-section"
                   value={form.section_id}
-                  {...getFieldAriaProps(
-                    fieldErrors.section_id,
-                    "manual-need-section-error",
-                    true,
-                  )}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setForm((f) => ({ ...f, section_id: val }));
-                    if (fieldErrors.section_id) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        section_id: validateNeedField("section_id", val),
-                      }));
-                    }
-                  }}
-                  onBlur={() =>
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      section_id: validateNeedField("section_id", form.section_id),
-                    }))
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, section_id: e.target.value }))
                   }
+                  required
                   disabled={!form.organization_id || sections.length === 0}
                   aria-label="Section"
                   title="Section"
-                  className={`form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed ${getFieldBorderClass(
-                    fieldErrors.section_id,
-                    "",
-                  )}`}
+                  className="form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <option value="">
                     {!form.organization_id
@@ -328,10 +275,6 @@ export default function ManualNeedEntryForm({
                     </option>
                   ))}
                 </select>
-                <FieldError
-                  id="manual-need-section-error"
-                  error={fieldErrors.section_id}
-                />
               </div>
 
               <hr className="border-gray-100" />
@@ -339,57 +282,30 @@ export default function ManualNeedEntryForm({
               {/* Need Name */}
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label htmlFor="manual-need-name" className="form-label mb-0">
-                    Need Item Name
-                    <RequiredAsterisk />
+                  <label className="form-label mb-0">
+                    Need Item Name <span className="text-red-500">*</span>
                   </label>
                   <span className="text-xs text-gray-400">
                     {form.name.length}/75
                   </span>
                 </div>
                 <input
-                  id="manual-need-name"
                   type="text"
                   maxLength={75}
                   value={form.name}
-                  {...getFieldAriaProps(
-                    fieldErrors.name,
-                    "manual-need-name-error",
-                    true,
-                  )}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setForm((f) => ({ ...f, name: val }));
-                    if (fieldErrors.name) {
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        name: validateNeedField("name", val),
-                      }));
-                    }
-                  }}
-                  onBlur={() =>
-                    setFieldErrors((prev) => ({
-                      ...prev,
-                      name: validateNeedField("name", form.name),
-                    }))
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, name: e.target.value }))
                   }
                   placeholder="e.g., Saline Bottles, Surgical Gloves, Rice Bags…"
-                  className={`form-input w-full text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
-                    fieldErrors.name,
-                    "",
-                  )}`}
-                />
-                <FieldError
-                  id="manual-need-name-error"
-                  error={fieldErrors.name}
+                  required
+                  className="form-input w-full text-gray-900 placeholder:text-gray-400"
                 />
               </div>
 
               {/* Priority */}
               <div>
                 <label className="form-label mb-2">
-                  Priority Level
-                  <RequiredAsterisk />
+                  Priority Level <span className="text-red-500">*</span>
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(["CRITICAL", "ESSENTIAL", "NICE"] as const).map((p) => {
@@ -424,52 +340,68 @@ export default function ManualNeedEntryForm({
               {/* Quantity + Unit */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="manual-need-qty" className="form-label">
-                    Quantity Required
-                    <RequiredAsterisk />
+                  <label className="form-label">
+                    Quantity Required <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    id="manual-need-qty"
-                    type="number"
-                    min={1}
-                    value={form.quantity_required}
-                    {...getFieldAriaProps(
-                      fieldErrors.quantity_required,
-                      "manual-need-qty-error",
-                      true,
-                    )}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setForm((f) => ({ ...f, quantity_required: val }));
-                      if (fieldErrors.quantity_required) {
-                        setFieldErrors((prev) => ({
-                          ...prev,
-                          quantity_required: validateNeedField(
-                            "quantity_required",
-                            val,
-                          ),
-                        }));
+                  <div className="flex items-stretch border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/20">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => {
+                          const cur = parseInt(String(f.quantity_required), 10) || 1;
+                          return { ...f, quantity_required: Math.max(1, cur - 1) };
+                        })
                       }
-                    }}
-                    onBlur={() =>
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        quantity_required: validateNeedField(
-                          "quantity_required",
-                          form.quantity_required,
-                        ),
-                      }))
-                    }
-                    title="Quantity Required"
-                    className={`form-input w-full text-gray-900 ${getFieldBorderClass(
-                      fieldErrors.quantity_required,
-                      "",
-                    )}`}
-                  />
-                  <FieldError
-                    id="manual-need-qty-error"
-                    error={fieldErrors.quantity_required}
-                  />
+                      aria-label="Decrease quantity"
+                      className="px-3 text-slate-600 hover:bg-slate-200/70 font-bold text-base transition-colors select-none cursor-pointer border-r border-slate-200"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      value={form.quantity_required}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === "") {
+                          setForm((f) => ({ ...f, quantity_required: "" }));
+                        } else {
+                          const num = parseInt(val, 10);
+                          if (!isNaN(num) && num >= 0) {
+                            setForm((f) => ({ ...f, quantity_required: num }));
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        setForm((f) => {
+                          const num = parseInt(String(f.quantity_required), 10);
+                          return {
+                            ...f,
+                            quantity_required: isNaN(num) || num < 1 ? 1 : num,
+                          };
+                        });
+                      }}
+                      required
+                      title="Quantity Required"
+                      placeholder="Enter quantity"
+                      className="w-full py-2 px-2 text-center bg-transparent text-sm font-semibold text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => {
+                          const cur = parseInt(String(f.quantity_required), 10) || 0;
+                          return { ...f, quantity_required: cur + 1 };
+                        })
+                      }
+                      aria-label="Increase quantity"
+                      className="px-3 text-slate-600 hover:bg-slate-200/70 font-bold text-base transition-colors select-none cursor-pointer border-l border-slate-200"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="form-label">
@@ -557,7 +489,25 @@ export default function ManualNeedEntryForm({
             >
               {submitting ? (
                 <>
-                  <StandardLoader variant="inline" className="w-4 h-4" />
+                  <svg
+                    className="w-4 h-4 animate-spin"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8v8H4z"
+                    />
+                  </svg>
                   Saving…
                 </>
               ) : (

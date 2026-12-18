@@ -10,10 +10,10 @@ import {
   getDonations,
   getDonors,
   Donation,
+  unitLabels,
 } from "@/lib/api";
-import StandardLoader from "@/components/StandardLoader";
+import LoadingSpinner from "@/components/LoadingSpinner";
 import StatsCard from "@/components/StatsCard";
-import ElevatedCard from "@/components/ElevatedCard";
 import {
   Building2,
   Layers,
@@ -23,28 +23,30 @@ import {
   ArrowRight,
   Activity,
   Map as MapIcon,
-  MapPin,
   Send,
   CheckCircle2,
   BarChart3,
   Inbox,
+  HeartHandshake,
+  PackageCheck,
+  TrendingUp,
+  Eye,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
-import {
-  RevealSection,
-  RevealItem,
-  AnimatedCounter,
-  AnimatedProgressBar,
-  useInView,
-} from "@/components/animations";
+import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 
 export default function AdminDashboard() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
+  const [activeAnalyticsTab, setActiveAnalyticsTab] = useState<"trend" | "regional">("trend");
+  const [activeImpactTab, setActiveImpactTab] = useState<"donors" | "stories">("donors");
+  const [quickViewNeed, setQuickViewNeed] = useState<NeedItem | null>(null);
+
   const [stats, setStats] = useState({
     organizations: 0,
     sections: 0,
@@ -58,27 +60,7 @@ export default function AdminDashboard() {
   });
   const [criticalNeeds, setCriticalNeeds] = useState<NeedItem[]>([]);
   const [monthlyImpact, setMonthlyImpact] = useState<{ label: string; value: number }[]>([]);
-  const [districtImpact, setDistrictImpact] = useState<
-    {
-      district: string;
-      baseReceived: number;
-      requested: number;
-      overAllocated: number;
-      totalReceived: number;
-    }[]
-  >([]);
-  const [districtCoverage, setDistrictCoverage] = useState<
-    {
-      district: string;
-      organizationCount: number;
-      needsCount: number;
-      baseReceived: number;
-      remaining: number;
-      requested: number;
-      overAllocated: number;
-      totalReceived: number;
-    }[]
-  >([]);
+  const [districtImpact, setDistrictImpact] = useState<{ district: string; received: number; requested: number }[]>([]);
   const [stories, setStories] = useState<{ title: string; body: string; progress: number }[]>([]);
   const [latestSuccessfulDonations, setLatestSuccessfulDonations] = useState<Donation[]>([]);
   const [impactStats, setImpactStats] = useState({
@@ -195,80 +177,30 @@ export default function AdminDashboard() {
         });
         setMonthlyImpact(monthly);
 
-        // 2. Regional Distribution & District-Wise Coverage (all registered districts)
-        const orgIdToDistrictKey = new Map<number, string>();
-        const districtMap = new Map<
-          string,
-          {
-            district: string;
-            organizationCount: number;
-            needsCount: number;
-            baseReceived: number;
-            remaining: number;
-            requested: number;
-            overAllocated: number;
-            totalReceived: number;
-          }
-        >();
-
-        const ensureDistrictEntry = (rawDistrict?: string) => {
-          const displayName = rawDistrict?.trim() || "Unknown";
-          const key = displayName.toLowerCase();
-          const existing = districtMap.get(key);
-          if (existing) return { key, entry: existing };
-          const created = {
-            district: displayName,
-            organizationCount: 0,
-            needsCount: 0,
-            baseReceived: 0,
-            remaining: 0,
-            requested: 0,
-            overAllocated: 0,
-            totalReceived: 0,
-          };
-          districtMap.set(key, created);
-          return { key, entry: created };
-        };
-
+        // 2. Regional Distribution
+        const orgIdToDistrict = new Map<number, string>();
         for (const org of orgs) {
-          const { key, entry } = ensureDistrictEntry(org.district);
-          entry.organizationCount += 1;
-          orgIdToDistrictKey.set(org.id, key);
+          orgIdToDistrict.set(org.id, org.district || "Unknown");
         }
 
+        const districtMap = new Map<string, { received: number; requested: number }>();
         for (const need of allNeeds) {
           const orgId = need.section_detail?.organization;
-          const mappedKey = orgId ? orgIdToDistrictKey.get(orgId) : undefined;
-          const entry = mappedKey
-            ? districtMap.get(mappedKey)!
-            : ensureDistrictEntry("Unknown").entry;
-
-          const itemBase = Math.min(need.quantity_received, need.quantity_required);
-          const itemRemaining = Math.max(0, need.quantity_required - need.quantity_received);
-          const itemOver = Math.max(0, need.quantity_received - need.quantity_required);
-
-          entry.needsCount += 1;
-          entry.baseReceived += itemBase;
-          entry.remaining += itemRemaining;
-          entry.requested += need.quantity_required;
-          entry.overAllocated += itemOver;
-          entry.totalReceived += need.quantity_received;
+          const district = orgId ? orgIdToDistrict.get(orgId) || "Unknown" : "Unknown";
+          const current = districtMap.get(district) || { received: 0, requested: 0 };
+          districtMap.set(district, {
+            received: current.received + need.quantity_received,
+            requested: current.requested + need.quantity_required,
+          });
         }
 
-        const allDistrictStats = Array.from(districtMap.values());
-
-        setDistrictCoverage(
-          [...allDistrictStats].sort(
-            (a, b) =>
-              b.requested - a.requested ||
-              b.totalReceived - a.totalReceived ||
-              a.district.localeCompare(b.district),
-          ),
-        );
-
-        const district = allDistrictStats
-          .filter((d) => d.requested > 0 || d.totalReceived > 0)
-          .sort((a, b) => b.totalReceived - a.totalReceived)
+        const district = Array.from(districtMap.entries())
+          .map(([dName, data]) => ({
+            district: dName,
+            received: data.received,
+            requested: data.requested,
+          }))
+          .sort((a, b) => b.received - a.received)
           .slice(0, 6);
         setDistrictImpact(district);
 
@@ -400,457 +332,596 @@ export default function AdminDashboard() {
   }, [user, authLoading]);
 
   if (authLoading || isLoading) {
-    return <StandardLoader />;
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-slate-50">
+        <LoadingSpinner />
+      </div>
+    );
   }
 
+  const coverageDenominator =
+    impactStats.baseReceived + impactStats.totalRemaining + impactStats.totalOverAllocated;
+  const coveragePercentage =
+    impactStats.totalRequired > 0
+      ? Math.round((impactStats.totalReceived / impactStats.totalRequired) * 100)
+      : 0;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {/* Header Area */}
-      <RevealSection y={15} duration={500}>
-        <div className="page-header-container flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div>
-            <div className="page-badge">
-              <span className="page-badge-dot"></span>
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider">
-                System Admin
+    <div className="min-h-screen bg-slate-50 pb-10">
+      {/* Argon Top Header Wrapper */}
+      <div className="bg-gradient-to-r from-emerald-600 to-teal-700 pb-16 pt-5 px-4 sm:px-6 lg:px-8 text-white font-sans">
+        <div className="w-full">
+          <div className="min-h-12 flex flex-wrap items-center justify-between gap-3">
+            {/* Title, Role Pill & System Online Badge */}
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-heading">
+                Admin Dashboard
+              </h1>
+              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-none bg-white/15 border border-white/25 text-white">
+                SYSTEM ADMIN
               </span>
-              <span className="text-xs sm:text-sm font-medium text-primary/70">
-                : Parithyaga Donation Platform
-              </span>
-            </div>
-            <h1 className="page-title">
-              Admin Dashboard
-            </h1>
-            <p className="page-subtitle">
-              Operational overview and system management
-            </p>
-          </div>
-          
-          {/* Action Buttons */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setIsBroadcastModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-white text-sm font-bold rounded-lg shadow-sm hover:bg-teal-800 transition-colors"
-            >
-              <Send size={16} />
-              Broadcast Notification
-            </button>
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* Critical Needs Alert Strip */}
-      {stats.criticalNeeds > 0 && (
-        <RevealSection y={15} duration={500} delay={0.05}>
-          <div className="mb-8 bg-rose-50 border border-rose-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-              <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center shadow-sm shrink-0">
-                <span className="flex h-3 w-3 relative">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3 w-3 bg-status-critical"></span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-none bg-emerald-950/35 border border-emerald-300/30 text-emerald-100">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
                 </span>
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-status-critical font-bold text-base sm:text-lg leading-snug">
-                  Critical Needs Requiring Attention
-                </h2>
-                <p className="text-rose-700/80 text-xs sm:text-sm font-medium leading-relaxed mt-0.5">
-                  Urgent attention required. {stats.unfulfilledCriticalNeeds} unfulfilled items remain.
-                </p>
-              </div>
+                SYSTEM ONLINE
+              </span>
             </div>
-            <Link
-              href="/needs?priority=CRITICAL"
-              className="flex items-center justify-center gap-2 px-4 py-2.5 sm:py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-sm font-bold rounded-lg transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 w-full sm:w-auto shrink-0 touch-manipulation"
-            >
-              Review Critical Needs <ArrowRight size={16} />
-            </Link>
-          </div>
-        </RevealSection>
-      )}
 
-      {/* Quick Overview Stats */}
-      <div className="mb-12">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          <RevealItem index={0} staggerDelay={0.08} y={15}>
-            <StatsCard
-              label="Organizations"
-              value={stats.organizations}
-              subtext="Active organizations"
-              icon={<Building2 size={20} />}
-              color="blue"
-            />
-          </RevealItem>
-          <RevealItem index={1} staggerDelay={0.08} y={15}>
-            <StatsCard
-              label="Sections"
-              value={stats.sections}
-              subtext="Sections tracked"
-              icon={<Layers size={20} />}
-              color="amber"
-            />
-          </RevealItem>
-          <RevealItem index={2} staggerDelay={0.08} y={15}>
-            <StatsCard
-              label="Total Needs"
-              value={stats.totalNeeds}
-              subtext="Items registered"
-              icon={<ClipboardList size={20} />}
-              color="emerald"
-            />
-          </RevealItem>
+            {/* Inline Critical Needs Alert Pill + Primary CTA */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {stats.criticalNeeds > 0 && (
+                <Link
+                  href="/needs?priority=CRITICAL"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-none bg-rose-500/90 hover:bg-rose-500 border border-rose-300/40 text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 animate-pulse" />
+                  <span>
+                    {stats.unfulfilledCriticalNeeds} Critical Needs Attention
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </Link>
+              )}
+              <button
+                onClick={() => setIsBroadcastModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white text-teal-700 hover:bg-emerald-50 text-xs sm:text-sm font-semibold rounded-none shadow-sm transition-colors cursor-pointer"
+              >
+                <Send className="w-4 h-4" />
+                Broadcast Notification
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-12 gap-8 mb-12">
-        {/* Critical Needs Column */}
-        <div className="lg:col-span-8">
-          <RevealSection y={20} duration={600} className="h-full">
-            <ElevatedCard className="overflow-hidden h-full flex flex-col" isDominant={true}>
-              <div className="p-6 sm:p-8 border-b border-slate-100 bg-white">
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 bg-rose-50 rounded-xl flex items-center justify-center relative shrink-0">
-                    {stats.unfulfilledCriticalNeeds > 0 && (
-                      <AlertTriangle
-                        className="text-rose-400 absolute animate-ping opacity-75"
-                        size={20}
-                      />
-                    )}
-                    <AlertTriangle
-                      className="text-rose-600 relative z-10"
-                      size={20}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-bold text-slate-900 leading-snug break-words">
-                        Critical Needs Requiring Attention
-                      </h3>
-                      <Link
-                        href="/needs?priority=CRITICAL"
-                        className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded p-0.5 shrink-0 whitespace-nowrap pt-0.5"
-                      >
-                        View All ({stats.unfulfilledCriticalNeeds}){" "}
-                        <ArrowRight
-                          size={14}
-                          className="group-hover:translate-x-0.5 transition-transform"
-                        />
-                      </Link>
-                    </div>
-                    <p className="text-xs text-slate-500 font-medium mt-1">
-                      {stats.unfulfilledCriticalNeeds} urgent items • Immediate
-                      assistance needed
-                    </p>
-                  </div>
+      {/* Main Dashboard Container overlapping Header */}
+      <div className="w-full px-4 sm:px-6 lg:px-8 -mt-12 space-y-5 font-sans">
+        {/* Unified KPI Stat Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3.5 items-stretch">
+          <StatsCard
+            label="Organizations"
+            value={stats.organizations}
+            subtext="Registered facilities"
+            icon={<Building2 />}
+            color="blue"
+          />
+          <StatsCard
+            label="Sections"
+            value={stats.sections}
+            subtext="Departments tracked"
+            icon={<Layers />}
+            color="amber"
+          />
+          <StatsCard
+            label="Total Needs"
+            value={stats.totalNeeds}
+            subtext={`${stats.activeNeeds} active`}
+            icon={<ClipboardList />}
+            color="emerald"
+          />
+          <StatsCard
+            label="Total Pledges"
+            value={impactStats.totalDonations.toLocaleString()}
+            subtext={`${impactStats.totalSuccessfulDonations} fulfilled`}
+            icon={<HeartHandshake />}
+            color="indigo"
+          />
+          <StatsCard
+            label="Supplies Delivered"
+            value={impactStats.totalReceived.toLocaleString()}
+            subtext={`of ${impactStats.totalRequired.toLocaleString()} units`}
+            icon={<PackageCheck />}
+            color="teal"
+          />
+          <StatsCard
+            label="Fulfillment Rate"
+            value={`${impactStats.fulfillmentRate}%`}
+            subtext={`${impactStats.fulfilledNeedsCount}/${impactStats.totalNeedsCount} needs`}
+            icon={<TrendingUp />}
+            color="purple"
+          />
+          <StatsCard
+            label="Active Donors"
+            value={impactStats.uniqueDonors.toLocaleString()}
+            subtext={`Across ${impactStats.totalOrganizations} orgs`}
+            icon={<Users />}
+            color="rose"
+          />
+        </div>
+
+        {/* First Content Row: Critical Needs List (8 Cols) + Network Activity Overview (4 Cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Critical Needs List */}
+          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    Critical Needs Requiring Attention
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500">
+                    {stats.unfulfilledCriticalNeeds} urgent items remaining
+                  </p>
                 </div>
               </div>
-              <div className="p-6">
-                {criticalNeeds.length === 0 ? (
-                  <div className="py-12 px-6 flex flex-col items-center justify-center text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
-                    <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3 shadow-xs">
-                      <Inbox size={24} />
-                    </div>
-                    <h4 className="font-heading font-bold text-slate-900 text-base mb-1">
-                      No Critical Needs Reported
-                    </h4>
-                    <p className="text-sm text-slate-500 max-w-md">
-                      All emergency and critical needs across organizations are currently satisfied.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {criticalNeeds.map((need, index) => (
-                      <CriticalNeedRow key={need.id} need={need} index={index} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </ElevatedCard>
-          </RevealSection>
-        </div>
-
-        {/* Side Info Column */}
-        <div className="lg:col-span-4 h-full">
-          <RevealSection y={20} duration={600} delay={0.1} className="h-full">
-            <div className="bg-white rounded-2xl p-8 border border-slate-200 relative overflow-hidden h-full shadow-sm hover:shadow-md transition-shadow">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-blue-50 blur-3xl rounded-full -mr-16 -mt-16"></div>
-              <div className="relative z-10">
-                <span className="inline-block px-3 py-1 bg-blue-50 text-blue-700 border border-blue-100 rounded-full text-[10px] font-bold tracking-widest uppercase mb-6">
-                  System Status
-                </span>
-                <h3 className="text-2xl font-bold mb-4 text-slate-900">
-                  Network Activity Overview
-                </h3>
-                <p className="text-slate-500 text-sm leading-relaxed mb-8">
-                  Monitoring platform transactions, donor engagement, and
-                  organization fulfillment rates across 9 provinces.
-                </p>
-
-                <div className="space-y-6">
-                  <RevealItem index={0} staggerDelay={0.07} y={10}>
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-sky-50 rounded-xl flex items-center justify-center">
-                        <Users className="text-sky-600" size={18} />
-                      </div>
-                      <div>
-                        <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                          Active Donors
-                        </p>
-                        <p className="text-lg font-bold text-slate-900">
-                          <AnimatedCounter value={stats.activeDonors} />
-                        </p>
-                      </div>
-                    </div>
-                  </RevealItem>
-
-                  <RevealItem index={1} staggerDelay={0.07} y={10}>
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center">
-                        <Activity className="text-amber-600" size={18} />
-                      </div>
-                      <div>
-                        <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                          Platform Transactions
-                        </p>
-                        <p className="text-lg font-bold text-slate-900">
-                          <AnimatedCounter value={impactStats.totalDonations} />
-                        </p>
-                      </div>
-                    </div>
-                  </RevealItem>
-
-                  <RevealItem index={2} staggerDelay={0.07} y={10}>
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
-                        <ClipboardList className="text-emerald-600" size={18} />
-                      </div>
-                      <div>
-                        <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                          Successful Deliveries
-                        </p>
-                        <p className="text-lg font-bold text-slate-900">
-                          <AnimatedCounter value={stats.successfulDeliveriesRate} suffix="%" />
-                        </p>
-                      </div>
-                    </div>
-                  </RevealItem>
-
-                  <RevealItem index={3} staggerDelay={0.07} y={10}>
-                    <div className="flex items-center gap-4">
-                      <div className="w-10 h-10 bg-indigo-50 rounded-xl flex items-center justify-center">
-                        <MapIcon className="text-indigo-600" size={18} />
-                      </div>
-                      <div>
-                        <p className="text-slate-500 text-[10px] font-bold uppercase tracking-wider">
-                          Provinces Monitored
-                        </p>
-                        <p className="text-lg font-bold text-slate-900">
-                          <AnimatedCounter
-                            value={stats.provincesCount}
-                            suffix={stats.provincesCount === 1 ? " Province" : " Provinces"}
-                          />
-                        </p>
-                      </div>
-                    </div>
-                  </RevealItem>
-                </div>
-              </div>
+              <Link
+                href="/needs?priority=CRITICAL"
+                className="text-xs sm:text-sm font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+              >
+                View All ({stats.unfulfilledCriticalNeeds})
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
-          </RevealSection>
-        </div>
-      </div>
 
-      {/* Donation Impact Analytics Title & Header */}
-      <RevealSection y={15} duration={500} className="mb-8">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Donation Impact Analytics
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            Track contribution momentum, regional support levels, and delivery outcomes across all organizations
-          </p>
-        </div>
-      </RevealSection>
-
-      {/* Analytical Metric Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {/* Total Pledges */}
-        <RevealItem index={0} staggerDelay={0.08} y={15}>
-          <div className="card-container h-full">
-            <p className="text-xs font-bold text-slate-450 uppercase tracking-wider">Total Pledges</p>
-            <p className="mt-2 text-3xl font-black text-slate-900">
-              <AnimatedCounter value={impactStats.totalDonations} />
-            </p>
-            <p className="mt-2 text-xs font-semibold text-emerald-705">
-              <AnimatedCounter value={impactStats.totalSuccessfulDonations} /> confirmed or fulfilled
-            </p>
-          </div>
-        </RevealItem>
-
-        {/* Supplies Delivered */}
-        <RevealItem index={1} staggerDelay={0.08} y={15}>
-          <div className="card-container h-full">
-            <p className="text-xs font-bold text-slate-450 uppercase tracking-wider">Supplies Delivered</p>
-            <p className="mt-2 text-3xl font-black text-slate-900">
-              <AnimatedCounter value={impactStats.totalReceived} />
-            </p>
-            <p className="mt-2 text-xs font-medium text-slate-500">
-              of {impactStats.totalRequired.toLocaleString()} requested units
-            </p>
-            {impactStats.totalOverAllocated > 0 && (
-              <p className="mt-1 text-[11px] font-medium text-slate-500">
-                <span className="text-emerald-700 font-semibold">
-                  {impactStats.baseReceived.toLocaleString()}
-                </span>{" "}
-                toward needs +{" "}
-                <span className="text-rose-600 font-semibold">
-                  {impactStats.totalOverAllocated.toLocaleString()}
-                </span>{" "}
-                over-allocated
-              </p>
-            )}
-          </div>
-        </RevealItem>
-
-        {/* Needs Fulfillment Rate */}
-        <RevealItem index={2} staggerDelay={0.08} y={15}>
-          <div className="card-container h-full">
-            <p className="text-xs font-bold text-slate-450 uppercase tracking-wider">Needs Fulfillment Rate</p>
-            <p className="mt-2 text-3xl font-black text-slate-900">
-              <AnimatedCounter value={impactStats.fulfillmentRate} suffix="%" />
-            </p>
-            <p className="mt-2 text-xs font-medium text-slate-500">
-              {impactStats.fulfilledNeedsCount} of {impactStats.totalNeedsCount} needs covered
-            </p>
-          </div>
-        </RevealItem>
-
-        {/* Active Donors */}
-        <RevealItem index={3} staggerDelay={0.08} y={15}>
-          <div className="card-container h-full">
-            <p className="text-xs font-bold text-slate-450 uppercase tracking-wider">Active Donors</p>
-            <p className="mt-2 text-3xl font-black text-slate-900">
-              <AnimatedCounter value={impactStats.uniqueDonors} />
-            </p>
-            <p className="mt-2 text-xs font-medium text-slate-500">
-              supporting {impactStats.totalOrganizations.toLocaleString()} organizations
-            </p>
-          </div>
-        </RevealItem>
-      </div>
-
-      {/* Donation Trend & Regional Distribution */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-12">
-        <MonthlyDonationTrendCard monthlyImpact={monthlyImpact} />
-        <RegionalDistributionCard districtImpact={districtImpact} />
-      </div>
-
-      {/* Stories & Recent Donations */}
-      <div className="grid lg:grid-cols-12 gap-8 mb-12">
-        {/* Impact Stories */}
-        <div className="lg:col-span-8">
-          <RevealSection y={20} duration={600} delay={0.05} className="h-full">
-            <div className="card-container h-full">
-              <h3 className="font-bold text-slate-900 text-base">Impact Stories</h3>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                A snapshot of needs that received strong donor support
-              </p>
-              {stories.length === 0 ? (
-                <div className="mt-5 p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center">
-                  <CheckCircle2 className="w-10 h-10 text-slate-300 mb-2" />
-                  <h4 className="font-bold text-slate-800 text-sm">No Impact Stories Yet</h4>
-                  <p className="text-xs text-slate-500 mt-1 max-w-sm">
-                    Success stories will automatically populate once donations begin fulfilling hospital needs.
+            <div className="p-3 max-h-72 overflow-y-auto divide-y divide-slate-100 flex-1">
+              {criticalNeeds.length === 0 ? (
+                <div className="py-8 px-4 flex flex-col items-center justify-center text-center bg-slate-50/60 rounded-lg border border-dashed border-slate-200 m-2">
+                  <Inbox className="w-8 h-8 text-slate-300 mb-2" />
+                  <h4 className="font-semibold text-slate-800 text-sm">
+                    No Critical Needs Reported
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    All emergency and critical needs across organizations are satisfied.
                   </p>
                 </div>
               ) : (
-                <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-                  {stories.map((story, idx) => (
-                    <RevealItem key={story.title} index={idx} staggerDelay={0.1} y={12}>
-                      <div className="rounded-xl border border-amber-100 bg-gradient-to-b from-amber-50/70 to-white p-4 h-full flex flex-col justify-between">
-                        <div>
-                          <h4 className="font-semibold text-slate-900 text-sm">{story.title}</h4>
-                          <p className="mt-2 min-h-16 text-xs leading-relaxed text-slate-600">
-                            {story.body}
-                          </p>
-                        </div>
-                        <div>
-                          <AnimatedProgressBar
-                            percentage={story.progress}
-                            duration={1000}
-                            delay={idx * 150}
-                            containerClassName="mt-3 h-2 overflow-hidden rounded-full bg-amber-100"
-                            barClassName="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500"
+                criticalNeeds.map((need) => (
+                  <CriticalNeedRow
+                    key={need.id}
+                    need={need}
+                    onInspect={() => setQuickViewNeed(need)}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Network Activity Overview */}
+          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Activity className="w-4 h-4 text-teal-600" />
+                Network Activity Overview
+              </h2>
+              <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-none bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                Live Sync
+              </span>
+            </div>
+
+            <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-none bg-slate-50/80 border border-slate-100">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                    Total Donors
+                  </span>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-2xl font-bold text-slate-900">{stats.activeDonors}</span>
+                    <Users className="w-5 h-5 text-sky-600" />
+                  </div>
+                </div>
+                <div className="p-3 rounded-none bg-slate-50/80 border border-slate-100">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                    Transactions
+                  </span>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-2xl font-bold text-slate-900">{impactStats.totalDonations}</span>
+                    <Activity className="w-5 h-5 text-amber-600" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="divide-y divide-slate-100 border-t border-slate-100">
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+                  <span className="text-slate-600 font-medium">Delivery Success Rate</span>
+                  <div className="flex items-center gap-2">
+                    <div className="w-24 h-1.5 bg-slate-100 rounded-none overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-none"
+                        style={{ width: `${stats.successfulDeliveriesRate}%` }}
+                      />
+                    </div>
+                    <span className="font-bold text-slate-900 tabular-nums">
+                      {stats.successfulDeliveriesRate}%
+                    </span>
+                  </div>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+                  <span className="text-slate-600 font-medium flex items-center gap-1.5">
+                    <MapIcon className="w-4 h-4 text-indigo-500" />
+                    Provinces Monitored
+                  </span>
+                  <span className="font-semibold text-slate-800">
+                    {stats.provincesCount} {stats.provincesCount === 1 ? "Province" : "Provinces"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Second Content Row: Tabbed Analytics (Left 7 Cols) + Tabbed Community Impact (Right 5 Cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Left 7 Columns: Tabbed Trend / Regional Distribution + Coverage Footer */}
+          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-teal-600" />
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Donation Impact Analytics
+                </h2>
+              </div>
+
+              <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => setActiveAnalyticsTab("trend")}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                    activeAnalyticsTab === "trend"
+                      ? "bg-white text-teal-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Donation Trend
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveAnalyticsTab("regional")}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                    activeAnalyticsTab === "regional"
+                      ? "bg-white text-teal-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Regional Distribution
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 flex-1">
+              {activeAnalyticsTab === "trend" ? (
+                monthlyImpact.length === 0 || monthlyImpact.every((m) => m.value === 0) ? (
+                  <div className="h-48 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                    <BarChart3 className="w-8 h-8 text-slate-300 mb-2" />
+                    <p className="font-semibold text-slate-800 text-sm">No Donation Trends Yet</p>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                      Monthly trend bars appear once units are fulfilled.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-6 items-end gap-3 h-48 pt-4">
+                    {monthlyImpact.map((month) => {
+                      const maxVal = Math.max(...monthlyImpact.map((m) => m.value), 1);
+                      const height = Math.max(8, Math.round((month.value / maxVal) * 120));
+                      return (
+                        <div key={month.label} className="flex flex-col items-center group">
+                          <div className="mb-1.5 text-xs font-semibold text-slate-600 group-hover:text-teal-700 transition-colors">
+                            {month.value.toLocaleString()}
+                          </div>
+                          <div
+                            className="w-full max-w-[48px] rounded-t-md bg-gradient-to-t from-teal-600 to-emerald-400 group-hover:from-teal-700 group-hover:to-emerald-500 transition-all duration-300"
+                            style={{ height: `${height}px` }}
                           />
-                          <p className="mt-2 text-[10px] font-bold text-amber-700">
-                            <AnimatedCounter
-                              value={story.progress}
-                              suffix="% coverage"
-                              delay={idx * 150}
-                            />
-                          </p>
+                          <div className="mt-2 text-xs sm:text-sm font-medium text-slate-600">
+                            {month.label}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : districtImpact.length === 0 ||
+                districtImpact.every((d) => d.received === 0 && d.requested === 0) ? (
+                <div className="h-48 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                  <MapIcon className="w-8 h-8 text-slate-300 mb-2" />
+                  <p className="font-semibold text-slate-800 text-sm">No Regional Distribution Data</p>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    District-level impact appears as donations increase.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
+                  {districtImpact.map((item) => {
+                    const width =
+                      item.requested > 0
+                        ? Math.min(100, Math.round((item.received / item.requested) * 100))
+                        : 0;
+                    return (
+                      <div key={item.district}>
+                        <div className="mb-1 flex items-center justify-between text-xs sm:text-sm">
+                          <span className="font-semibold text-slate-700">{item.district}</span>
+                          <span className="text-slate-500 text-xs font-medium">
+                            {item.received.toLocaleString()} / {item.requested.toLocaleString()} units ({width}%)
+                          </span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                            style={{ width: `${width}%` }}
+                          />
                         </div>
                       </div>
-                    </RevealItem>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
-          </RevealSection>
-        </div>
 
-        {/* Recent Successful Donations */}
-        <div className="lg:col-span-4">
-          <RevealSection y={20} duration={600} delay={0.1} className="h-full">
-            <div className="card-container h-full">
-              <h3 className="font-bold text-slate-900 text-base">
-                Recent Successful Donations
-              </h3>
-              <p className="text-xs text-slate-500 font-medium mt-1">
-                Latest fulfilled contributions
-              </p>
+            {/* Overall Platform Needs Coverage Compact Footer Bar */}
+            <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-100 rounded-b-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">
+                    Overall Platform Needs Coverage
+                  </span>
+                  <span
+                    className={`text-sm font-bold ${
+                      impactStats.totalReceived > impactStats.totalRequired
+                        ? "text-rose-600"
+                        : "text-emerald-600"
+                    }`}
+                  >
+                    {coveragePercentage}%
+                  </span>
+                </div>
 
-              <div className="mt-5 space-y-3">
-                {latestSuccessfulDonations.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-5 text-xs text-slate-500 text-center">
-                    No successful donations yet. Check back once organizations confirm deliveries.
-                  </p>
+                {impactStats.totalRequired > 0 && coverageDenominator > 0 ? (
+                  <div className="flex items-center gap-3 flex-1 min-w-[180px] max-w-md">
+                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden flex">
+                      {impactStats.baseReceived > 0 && (
+                        <div
+                          className="h-full bg-emerald-500 transition-all duration-700"
+                          style={{
+                            width: `${(impactStats.baseReceived / coverageDenominator) * 100}%`,
+                          }}
+                        />
+                      )}
+                      {impactStats.totalRemaining > 0 && (
+                        <div
+                          className="h-full bg-slate-300 transition-all duration-700"
+                          style={{
+                            width: `${(impactStats.totalRemaining / coverageDenominator) * 100}%`,
+                          }}
+                        />
+                      )}
+                      {impactStats.totalOverAllocated > 0 && (
+                        <div
+                          className="h-full bg-rose-500 transition-all duration-700"
+                          style={{
+                            width: `${(impactStats.totalOverAllocated / coverageDenominator) * 100}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+                    <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">
+                      {impactStats.totalReceived.toLocaleString()}/{impactStats.totalRequired.toLocaleString()}
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-xs sm:text-sm text-slate-400">No requirements registered</span>
                 )}
+              </div>
+            </div>
+          </div>
 
-                {latestSuccessfulDonations.map((entry, idx) => (
-                  <RevealItem key={entry.id} index={idx} staggerDelay={0.06} y={10}>
-                    <div className="rounded-lg border border-slate-100 p-3 bg-slate-50/50 hover:bg-slate-50 transition-colors">
-                      <div className="flex items-center justify-between gap-3">
+          {/* Right 5 Columns: Tabbed Recent Top Donors / Success Stories */}
+          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                  Impact & Donors
+                </h2>
+              </div>
+
+              <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => setActiveImpactTab("donors")}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                    activeImpactTab === "donors"
+                      ? "bg-white text-teal-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Recent Top Donors
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveImpactTab("stories")}
+                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                    activeImpactTab === "stories"
+                      ? "bg-white text-teal-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Success Stories
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 max-h-72 overflow-y-auto flex-1">
+              {activeImpactTab === "donors" ? (
+                latestSuccessfulDonations.length === 0 ? (
+                  <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
+                    <p className="text-xs sm:text-sm font-medium text-slate-500">
+                      No fulfilled donations yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {latestSuccessfulDonations.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="py-2.5 px-2 flex items-center justify-between gap-2 hover:bg-slate-50 rounded-lg transition-colors"
+                      >
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-slate-900 truncate">
+                          <p className="text-sm font-semibold text-slate-900 truncate">
                             {entry.donor_type === "private"
                               ? entry.donor_name || "Private Donor"
                               : entry.organization_name || entry.government_department || "Organization Donor"}
                           </p>
-                          <p className="text-[10px] text-slate-400 mt-0.5">
+                          <p className="text-xs text-slate-500 truncate mt-0.5">
+                            {entry.need_item_detail?.name || `Need #${entry.need_item}`} •{" "}
                             {new Date(entry.created_at).toLocaleDateString()}
                           </p>
                         </div>
-                        <span className="px-2 py-1 bg-green-50 text-green-700 border border-green-200 rounded text-[10px] font-bold shrink-0">
-                          <AnimatedCounter value={entry.quantity} suffix=" units" />
+                        <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-none text-xs font-semibold shrink-0">
+                          {entry.quantity} units
                         </span>
                       </div>
+                    ))}
+                  </div>
+                )
+              ) : stories.length === 0 ? (
+                <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
+                  <CheckCircle2 className="w-8 h-8 text-slate-300 mb-2" />
+                  <p className="text-sm font-semibold text-slate-800">No Success Stories Yet</p>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    Success stories populate once needs receive donations.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {stories.map((story) => (
+                    <div
+                      key={story.title}
+                      className="rounded-lg border border-amber-100 bg-gradient-to-r from-amber-50/60 to-white p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <h4 className="font-semibold text-slate-900 text-sm">{story.title}</h4>
+                        <span className="text-xs font-bold text-amber-700">
+                          {story.progress}%
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-snug mb-2">
+                        {story.body}
+                      </p>
+                      <div className="h-2 overflow-hidden rounded-full bg-amber-100">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-500"
+                          style={{ width: `${story.progress}%` }}
+                        />
+                      </div>
                     </div>
-                  </RevealItem>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
-          </RevealSection>
+          </div>
+        </div>
+
+        {/* Platform-Wide Community Issue Reports Table (All Organizations) */}
+        <div id="community-issues" className="mt-6">
+          <CommunityIssuesTable roleView="ADMIN" />
         </div>
       </div>
 
-      {/* Platform Needs Coverage & Allocation Section */}
-      <OverallCoverageSection impactStats={impactStats} />
+      {/* Quick-View Need Modal */}
+      {quickViewNeed && (
+        <div
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1200] flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setQuickViewNeed(null)}
+        >
+          <div
+            className="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden animate-scale-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  {quickViewNeed.name}
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-500">
+                  {quickViewNeed.section_detail?.organization_name}
+                  {quickViewNeed.section_detail?.name ? ` • ${quickViewNeed.section_detail.name}` : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickViewNeed(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg transition cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3.5 text-sm">
+              {quickViewNeed.description && (
+                <p className="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                  {quickViewNeed.description}
+                </p>
+              )}
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
+                    Required
+                  </span>
+                  <span className="text-base font-bold text-slate-900">
+                    {quickViewNeed.quantity_required} {unitLabels[quickViewNeed.unit]}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
+                  <span className="text-xs uppercase tracking-wider text-emerald-600 font-semibold block">
+                    Confirmed
+                  </span>
+                  <span className="text-base font-bold text-emerald-700">
+                    {quickViewNeed.quantity_confirmed}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-100">
+                  <span className="text-xs uppercase tracking-wider text-rose-600 font-semibold block">
+                    Remaining
+                  </span>
+                  <span className="text-base font-bold text-rose-700">
+                    {Math.max(0, quickViewNeed.quantity_required - quickViewNeed.quantity_confirmed)}
+                  </span>
+                </div>
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQuickViewNeed(null)}
+                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                >
+                  Close
+                </button>
+                <Link
+                  href="/needs?priority=CRITICAL"
+                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg inline-flex items-center gap-1"
+                >
+                  Manage in Needs <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
-      {/* District-Wise Needs Coverage Section */}
-      <DistrictCoverageSection districts={districtCoverage} />
-
-      <BroadcastModal 
+      <BroadcastModal
         isOpen={isBroadcastModalOpen}
         onClose={() => setIsBroadcastModalOpen(false)}
       />
@@ -858,687 +929,65 @@ export default function AdminDashboard() {
   );
 }
 
-function CriticalNeedRow({ need, index = 0 }: { need: NeedItem; index?: number }) {
-  const percent = Math.round(
-    (((need.quantity_received || 0) / need.quantity_required) * 100),
-  );
+function CriticalNeedRow({
+  need,
+  onInspect,
+}: {
+  need: NeedItem;
+  onInspect: () => void;
+}) {
+  const percent =
+    need.quantity_required > 0
+      ? Math.min(100, Math.round((need.quantity_confirmed / need.quantity_required) * 100))
+      : 0;
+  const remaining = Math.max(0, need.quantity_required - need.quantity_confirmed);
 
   return (
-    <RevealItem index={index} staggerDelay={0.08} y={15}>
-      <div className="p-4 bg-slate-50/50 rounded-xl border border-slate-100 hover:border-slate-200 transition-colors">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h4 className="font-bold text-slate-900 text-sm">{need.name}</h4>
-            <p className="text-xs text-slate-500 font-medium">
-              {need.section_detail?.organization_name}
-              {need.section_detail?.name ? ` • ${need.section_detail.name}` : ""}
-            </p>
-          </div>
-          <span className="flex items-center gap-1.5 px-2 py-1 bg-rose-50 text-status-critical rounded text-[10px] font-bold uppercase tracking-wider border border-rose-200">
-            <AlertTriangle size={12} />
+    <div className="py-3 px-3.5 hover:bg-slate-50/90 transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-lg">
+      {/* Title & Hospital/Dept Badge */}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-slate-900 text-sm truncate">
+            {need.name}
+          </span>
+          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 rounded text-xs font-bold uppercase border border-rose-200/70 shrink-0">
             Critical
           </span>
         </div>
+        <p className="text-xs sm:text-sm text-slate-500 truncate mt-0.5">
+          {need.section_detail?.organization_name}
+          {need.section_detail?.name ? ` • ${need.section_detail.name}` : ""}
+        </p>
+      </div>
 
-        <div className="space-y-2">
-          <div className="flex justify-between items-center">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              Fulfillment Progress
-            </span>
-            <span className="text-[10px] font-bold text-slate-700">
-              <AnimatedCounter value={percent} suffix="%" />
-            </span>
-          </div>
-          <AnimatedProgressBar
-            percentage={percent}
-            duration={1000}
-            containerClassName="h-2 bg-slate-200 rounded-full overflow-hidden"
-            barClassName="h-full bg-rose-500 rounded-full"
+      {/* Slim Progress Bar */}
+      <div className="flex items-center gap-2 shrink-0 w-36">
+        <div className="h-1.5 w-full bg-slate-100 rounded-none overflow-hidden">
+          <div
+            className="h-full bg-rose-500 rounded-none transition-all duration-700"
+            style={{ width: `${percent}%` }}
           />
-          <div className="flex justify-between items-center pt-1">
-            <span className="text-xs font-medium text-slate-600">
-              Confirmed:{" "}
-              <span className="text-green-600 font-bold">
-                <AnimatedCounter value={need.quantity_confirmed} suffix=" Units" />
-              </span>
-              <span className="text-[10px] text-slate-400 ml-1">
-                (<AnimatedCounter value={need.quantity_received} /> received)
-              </span>
-            </span>
-            <span className="text-xs font-medium text-slate-600">
-              Needed:{" "}
-              <span className="text-rose-600 font-bold">
-                <AnimatedCounter
-                  value={Math.max(0, need.quantity_required - need.quantity_confirmed)}
-                  suffix=" Units"
-                />
-              </span>
-            </span>
-          </div>
         </div>
-      </div>
-    </RevealItem>
-  );
-}
-
-function MonthlyDonationTrendCard({
-  monthlyImpact,
-}: {
-  monthlyImpact: { label: string; value: number }[];
-}) {
-  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
-    threshold: 0.2,
-    once: true,
-  });
-
-  const isEmpty =
-    monthlyImpact.length === 0 || monthlyImpact.every((m) => m.value === 0);
-  const maxVal = Math.max(...monthlyImpact.map((m) => m.value), 1);
-
-  return (
-    <RevealSection y={20} duration={600} delay={0.05}>
-      <div ref={ref} className="card-container">
-        <div className="mb-5 flex items-end justify-between">
-          <div className="flex flex-col items-start gap-1.5">
-            <h3 className="font-bold text-slate-900 text-base whitespace-nowrap">
-              Donation Trend
-            </h3>
-            <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200/60 uppercase tracking-wide">
-              Metric: Units
-            </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold uppercase rounded tracking-wider">
-              Last 6 Months
-            </span>
-          </div>
-        </div>
-        {isEmpty ? (
-          <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
-            <BarChart3 className="w-10 h-10 text-slate-300 mb-2" />
-            <p className="font-heading font-bold text-slate-800 text-sm">
-              No Donation Trends Yet
-            </p>
-            <p className="font-body text-xs text-slate-500 mt-1 max-w-xs">
-              Monthly trend bars will display once units are pledged or received.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-6 items-end gap-3 h-[200px] pt-4">
-            {monthlyImpact.map((month, index) => {
-              const targetHeight = Math.max(
-                10,
-                Math.round((month.value / maxVal) * 140),
-              );
-              const barHeight =
-                prefersReducedMotion || isInView ? targetHeight : 0;
-
-              return (
-                <div key={month.label} className="flex flex-col items-center">
-                  <div className="mb-2 text-[10px] font-bold text-slate-500">
-                    <AnimatedCounter
-                      value={month.value}
-                      suffix=" units"
-                      inView={isInView}
-                      duration={800}
-                      delay={index * 70}
-                    />
-                  </div>
-                  <div className="w-full flex items-end justify-center h-[140px]">
-                    <div
-                      className="w-full rounded-t-md bg-gradient-to-t from-blue-500 to-cyan-400"
-                      style={{
-                        height: `${barHeight}px`,
-                        transformOrigin: "bottom",
-                        transition: prefersReducedMotion
-                          ? "none"
-                          : `height 800ms cubic-bezier(0.16, 1, 0.3, 1) ${index * 70}ms`,
-                      }}
-                    />
-                  </div>
-                  <div className="mt-2 text-xs font-medium text-slate-600">
-                    {month.label}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </RevealSection>
-  );
-}
-
-function RegionalDistributionCard({
-  districtImpact,
-}: {
-  districtImpact: {
-    district: string;
-    baseReceived: number;
-    requested: number;
-    overAllocated: number;
-    totalReceived: number;
-  }[];
-}) {
-  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
-    threshold: 0.2,
-    once: true,
-  });
-
-  const isEmpty =
-    districtImpact.length === 0 ||
-    districtImpact.every((d) => d.totalReceived === 0 && d.requested === 0);
-
-  return (
-    <RevealSection y={20} duration={600} delay={0.1}>
-      <div ref={ref} className="card-container">
-        <div className="mb-5 flex items-end justify-between">
-          <div className="flex flex-col items-start gap-1.5">
-            <h3 className="font-bold text-slate-900 text-base whitespace-nowrap">
-              Regional Distribution
-            </h3>
-            <p className="text-xs text-slate-500 font-medium">
-              Item-level coverage per district; surplus beyond an item&apos;s target is shown separately
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200/60 uppercase tracking-wide">
-                Metric: Units / District
-              </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold uppercase rounded tracking-wider">
-                Top Districts
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {isEmpty ? (
-          <div className="h-[200px] flex flex-col items-center justify-center text-center p-6 bg-slate-50/70 rounded-xl border border-dashed border-slate-200 mt-4">
-            <MapIcon className="w-10 h-10 text-slate-300 mb-2" />
-            <p className="font-heading font-bold text-slate-800 text-sm">
-              No Regional Distribution Data
-            </p>
-            <p className="font-body text-xs text-slate-500 mt-1 max-w-xs">
-              District-level impact will appear as confirmed donations increase across regions.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-4 pt-4">
-            {districtImpact.map((item, index) => {
-              const remaining = Math.max(0, item.requested - item.baseReceived);
-              const totalAllocation =
-                item.baseReceived + remaining + item.overAllocated;
-              const recPct =
-                totalAllocation > 0
-                  ? (item.baseReceived / totalAllocation) * 100
-                  : 0;
-              const remPct =
-                totalAllocation > 0 ? (remaining / totalAllocation) * 100 : 0;
-              const overPct =
-                totalAllocation > 0
-                  ? (item.overAllocated / totalAllocation) * 100
-                  : 0;
-
-              return (
-                <div key={item.district}>
-                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-slate-700">
-                      {item.district}
-                    </span>
-                    <div
-                      className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-slate-500 text-xs font-medium"
-                      title={`Total physically received: ${item.totalReceived.toLocaleString()} units`}
-                    >
-                      <span className="whitespace-nowrap">
-                        <AnimatedCounter
-                          value={item.baseReceived}
-                          inView={isInView}
-                          duration={800}
-                          delay={index * 60}
-                        />
-                        {" / "}
-                        {item.requested.toLocaleString()} units
-                      </span>
-                      {item.overAllocated > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold whitespace-nowrap">
-                          +{item.overAllocated.toLocaleString()} over-allocated
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <CoverageBreakdownBar
-                    baseReceived={item.baseReceived}
-                    remaining={remaining}
-                    overAllocated={item.overAllocated}
-                    recPct={recPct}
-                    remPct={remPct}
-                    overPct={overPct}
-                    isVisible={prefersReducedMotion || isInView}
-                    prefersReducedMotion={prefersReducedMotion}
-                    heightClass="h-2.5"
-                    receivedClass="bg-gradient-to-r from-emerald-500 to-cyan-500"
-                    durationMs={900}
-                    delayMs={index * 80}
-                    minSegmentPx={5}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </RevealSection>
-  );
-}
-
-interface DistrictCoverageItem {
-  district: string;
-  organizationCount: number;
-  needsCount: number;
-  baseReceived: number;
-  remaining: number;
-  requested: number;
-  overAllocated: number;
-  totalReceived: number;
-}
-
-/**
- * Computes normalized bar segment percentages and capped item-level coverage %.
- */
-function calculateCoverageMetrics({
-  baseReceived,
-  remaining,
-  overAllocated,
-  requested,
-}: {
-  baseReceived: number;
-  remaining: number;
-  overAllocated: number;
-  requested: number;
-}) {
-  const totalAllocation = baseReceived + remaining + overAllocated;
-  const recPct = totalAllocation > 0 ? (baseReceived / totalAllocation) * 100 : 0;
-  const remPct = totalAllocation > 0 ? (remaining / totalAllocation) * 100 : 0;
-  const overPct = totalAllocation > 0 ? (overAllocated / totalAllocation) * 100 : 0;
-
-  const rawCoveragePct =
-    requested > 0 ? Math.round((baseReceived / requested) * 100) : 0;
-  // Never display 100% if any requested units are still unfulfilled.
-  const coveragePct =
-    remaining > 0 && rawCoveragePct >= 100 ? 99 : Math.min(100, rawCoveragePct);
-
-  return { recPct, remPct, overPct, coveragePct };
-}
-
-/**
- * Shared legend, coverage progress bar, and calculation audit strip
- * used by both platform-wide and district-wise coverage cards.
- */
-function CoverageMetricsBody({
-  baseReceived,
-  remaining,
-  overAllocated,
-  requested,
-  totalReceived,
-  isInView,
-  prefersReducedMotion,
-  emptyTitle,
-  emptyDescription,
-  barHeightClass = "h-4",
-  minSegmentPx = 6,
-  durationMs = 1000,
-  delayMs = 0,
-}: {
-  baseReceived: number;
-  remaining: number;
-  overAllocated: number;
-  requested: number;
-  totalReceived: number;
-  isInView: boolean;
-  prefersReducedMotion: boolean;
-  emptyTitle: string;
-  emptyDescription: string;
-  barHeightClass?: string;
-  minSegmentPx?: number;
-  durationMs?: number;
-  delayMs?: number;
-}) {
-  const { recPct, remPct, overPct, coveragePct } = calculateCoverageMetrics({
-    baseReceived,
-    remaining,
-    overAllocated,
-    requested,
-  });
-
-  if (requested === 0) {
-    return (
-      <div className="p-6 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center mt-2">
-        <ClipboardList className="w-8 h-8 text-slate-300 mb-2" />
-        <h4 className="font-bold text-slate-800 text-sm">{emptyTitle}</h4>
-        <p className="text-xs text-slate-500 mt-1 max-w-sm">{emptyDescription}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-x-6 sm:gap-x-8 gap-y-2 text-xs font-semibold">
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-emerald-500 shrink-0 aspect-square"></span>
-          <span className="text-slate-600 whitespace-nowrap">
-            Received (
-            <AnimatedCounter
-              value={baseReceived}
-              inView={isInView}
-              duration={900}
-            />
-            )
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-slate-300 shrink-0 aspect-square"></span>
-          <span className="text-slate-600 whitespace-nowrap">
-            Remaining (
-            <AnimatedCounter
-              value={remaining}
-              inView={isInView}
-              duration={900}
-            />
-            )
-          </span>
-        </div>
-        {overAllocated > 0 && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-rose-500 shrink-0 aspect-square"></span>
-            <span className="text-slate-600 whitespace-nowrap">
-              Over Allocated (
-              <AnimatedCounter
-                value={overAllocated}
-                inView={isInView}
-                duration={900}
-              />
-              )
-            </span>
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap justify-between items-center text-sm gap-1">
-        <span className="font-semibold text-slate-700">
-          Current needs coverage is at{" "}
-          <span className="text-emerald-600 font-bold">
-            <AnimatedCounter
-              value={coveragePct}
-              suffix="%"
-              inView={isInView}
-              duration={900}
-            />
-          </span>
-        </span>
-        <span className="text-xs text-slate-500 font-medium whitespace-nowrap">
-          Requested:{" "}
-          <AnimatedCounter
-            value={requested}
-            inView={isInView}
-            duration={900}
-          />{" "}
-          units
+        <span className="text-xs font-semibold text-slate-700 tabular-nums w-9 text-right">
+          {percent}%
         </span>
       </div>
 
-      <CoverageBreakdownBar
-        baseReceived={baseReceived}
-        remaining={remaining}
-        overAllocated={overAllocated}
-        recPct={recPct}
-        remPct={remPct}
-        overPct={overPct}
-        isVisible={prefersReducedMotion || isInView}
-        prefersReducedMotion={prefersReducedMotion}
-        heightClass={barHeightClass}
-        receivedClass="bg-emerald-500"
-        durationMs={durationMs}
-        delayMs={delayMs}
-        minSegmentPx={minSegmentPx}
-      />
-
-      <div className="rounded-xl bg-slate-50/80 border border-slate-100 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs text-slate-600">
-        <span>
-          <span className="font-semibold text-slate-700">Calculation:</span>{" "}
-          <span className="font-semibold text-emerald-700">
-            {baseReceived.toLocaleString()}
-          </span>{" "}
-          received toward needs ÷{" "}
-          <span className="font-semibold text-slate-800">
-            {requested.toLocaleString()}
-          </span>{" "}
-          requested ={" "}
-          <span className="font-bold text-emerald-600">{coveragePct}%</span>
+      {/* Confirmed vs Needed Pill + Action */}
+      <div className="flex items-center gap-2 shrink-0">
+        <span className="px-2.5 py-1 rounded-none bg-rose-50 text-rose-700 border border-rose-200/70 text-xs font-semibold whitespace-nowrap">
+          {need.quantity_confirmed} / {remaining} left
         </span>
-        {overAllocated > 0 && (
-          <span className="text-slate-500">
-            Total physically received:{" "}
-            <span className="font-semibold text-slate-800">
-              {totalReceived.toLocaleString()} units
-            </span>{" "}
-            (
-            <span className="text-emerald-700 font-medium">
-              {baseReceived.toLocaleString()}
-            </span>
-            {" + "}
-            <span className="text-rose-600 font-medium">
-              {overAllocated.toLocaleString()} over-allocated
-            </span>
-            )
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function OverallCoverageSection({
-  impactStats,
-}: {
-  impactStats: {
-    totalRequired: number;
-    totalReceived: number;
-    baseReceived: number;
-    totalRemaining: number;
-    totalOverAllocated: number;
-  };
-}) {
-  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
-    threshold: 0.2,
-    once: true,
-  });
-
-  return (
-    <RevealSection y={20} duration={600} delay={0.05}>
-      <div ref={ref} className="card-container mb-12">
-        <div className="mb-5">
-          <h3 className="font-bold text-slate-900 text-base">
-            Overall Platform Needs Coverage
-          </h3>
-          <p className="text-xs text-slate-500 font-medium mt-1">
-            Item-level coverage of requested units; surplus beyond an item&apos;s target is tracked as Over Allocated
-          </p>
-        </div>
-
-        <CoverageMetricsBody
-          baseReceived={impactStats.baseReceived}
-          remaining={impactStats.totalRemaining}
-          overAllocated={impactStats.totalOverAllocated}
-          requested={impactStats.totalRequired}
-          totalReceived={impactStats.totalReceived}
-          isInView={isInView}
-          prefersReducedMotion={prefersReducedMotion}
-          emptyTitle="No Requirements Registered"
-          emptyDescription="Overall platform needs coverage will calculate automatically once organizations post item requirements."
-          barHeightClass="h-4"
-          minSegmentPx={6}
-          durationMs={1000}
-          delayMs={0}
-        />
-      </div>
-    </RevealSection>
-  );
-}
-
-function DistrictCoverageSection({
-  districts,
-}: {
-  districts: DistrictCoverageItem[];
-}) {
-  return (
-    <RevealSection y={20} duration={600} delay={0.05} className="mb-12">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-            District-Wise Needs Coverage
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Item-level needs fulfillment across all registered districts ({districts.length}{" "}
-            {districts.length === 1 ? "district" : "districts"})
-          </p>
-        </div>
-      </div>
-
-      {districts.length === 0 ? (
-        <div className="card-container p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 flex flex-col items-center justify-center">
-          <MapPin className="w-10 h-10 text-slate-300 mb-2" />
-          <h4 className="font-bold text-slate-800 text-sm">
-            No Registered Districts Yet
-          </h4>
-          <p className="text-xs text-slate-500 mt-1 max-w-sm">
-            District-wise needs coverage cards will appear once organizations are registered in the system.
-          </p>
-        </div>
-      ) : (
-        <div
-          className={`grid grid-cols-1 ${
-            districts.length > 1 ? "lg:grid-cols-2" : ""
-          } gap-6`}
+        <button
+          type="button"
+          onClick={onInspect}
+          className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-teal-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 rounded-lg transition-colors cursor-pointer"
+          title="Quick Inspect"
         >
-          {districts.map((item, idx) => (
-            <DistrictCoverageCard key={item.district} item={item} index={idx} />
-          ))}
-        </div>
-      )}
-    </RevealSection>
-  );
-}
-
-function DistrictCoverageCard({
-  item,
-  index,
-}: {
-  item: DistrictCoverageItem;
-  index: number;
-}) {
-  const { ref, isInView, prefersReducedMotion } = useInView<HTMLDivElement>({
-    threshold: 0.2,
-    once: true,
-  });
-
-  return (
-    <RevealItem index={index} staggerDelay={0.08} y={15}>
-      <div ref={ref} className="card-container h-full flex flex-col justify-between">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
-              <MapPin className="text-emerald-600" size={17} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-slate-900 text-base truncate">
-                {item.district}
-              </h3>
-              <p className="text-xs text-slate-500 font-medium">
-                {item.organizationCount}{" "}
-                {item.organizationCount === 1 ? "Organization" : "Organizations"} •{" "}
-                {item.needsCount} {item.needsCount === 1 ? "Need" : "Needs"}
-              </p>
-            </div>
-          </div>
-          <span className="px-2.5 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold uppercase rounded tracking-wider shrink-0">
-            District Coverage
-          </span>
-        </div>
-
-        <CoverageMetricsBody
-          baseReceived={item.baseReceived}
-          remaining={item.remaining}
-          overAllocated={item.overAllocated}
-          requested={item.requested}
-          totalReceived={item.totalReceived}
-          isInView={isInView}
-          prefersReducedMotion={prefersReducedMotion}
-          emptyTitle="No Requirements Registered"
-          emptyDescription={`Organizations in ${item.district} have not posted any item requirements yet.`}
-          barHeightClass="h-3"
-          minSegmentPx={5}
-          durationMs={900}
-          delayMs={index * 60}
-        />
+          <Eye className="w-3.5 h-3.5" />
+          View
+        </button>
       </div>
-    </RevealItem>
-  );
-}
-
-/**
- * Renders a 3-segment allocation bar (received, remaining, over-allocated)
- * while preserving a minimum visible pixel width for small non-zero segments.
- */
-function CoverageBreakdownBar({
-  baseReceived,
-  remaining,
-  overAllocated,
-  recPct,
-  remPct,
-  overPct,
-  isVisible,
-  prefersReducedMotion,
-  heightClass,
-  receivedClass,
-  durationMs,
-  delayMs,
-  minSegmentPx,
-}: {
-  baseReceived: number;
-  remaining: number;
-  overAllocated: number;
-  recPct: number;
-  remPct: number;
-  overPct: number;
-  isVisible: boolean;
-  prefersReducedMotion: boolean;
-  heightClass: string;
-  receivedClass: string;
-  durationMs: number;
-  delayMs: number;
-  minSegmentPx: number;
-}) {
-  const segments = [
-    { key: "received", value: baseReceived, pct: recPct, className: receivedClass },
-    { key: "remaining", value: remaining, pct: remPct, className: "bg-slate-200" },
-    { key: "over", value: overAllocated, pct: overPct, className: "bg-rose-500" },
-  ].filter((segment) => segment.value > 0);
-
-  const transition = prefersReducedMotion
-    ? "none"
-    : `width ${durationMs}ms cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms, min-width ${durationMs}ms cubic-bezier(0.16, 1, 0.3, 1) ${delayMs}ms`;
-
-  return (
-    <div className={`${heightClass} w-full rounded-full bg-slate-100 overflow-hidden flex`}>
-      {segments.map((segment) => (
-        <div
-          key={segment.key}
-          className={`h-full ${segment.className}`}
-          style={{
-            width: isVisible ? `${segment.pct}%` : "0%",
-            minWidth: isVisible ? `${minSegmentPx}px` : "0px",
-            transition,
-          }}
-        />
-      ))}
     </div>
   );
 }
-

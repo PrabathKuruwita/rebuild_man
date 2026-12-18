@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 from decouple import config, Csv
 from datetime import timedelta
@@ -30,6 +31,7 @@ if not SECRET_KEY:
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config('DEBUG', default=False, cast=bool)  # False by default - prevents sensitive info leaks
+TESTING = 'test' in sys.argv or 'pytest' in os.path.basename(sys.argv[0])
 
 ALLOWED_HOSTS = config(
     'ALLOWED_HOSTS',

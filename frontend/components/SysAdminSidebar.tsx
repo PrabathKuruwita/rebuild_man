@@ -10,9 +10,13 @@ import {
   List,
   Users,
   FileText,
+  Camera,
   ChevronLeft,
   ChevronRight,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { useTheme } from "@/lib/ThemeContext";
 
 interface SysAdminSidebarProps {
   isCollapsed: boolean;
@@ -24,6 +28,7 @@ export default function SysAdminSidebar({
   onToggle,
 }: SysAdminSidebarProps) {
   const pathname = usePathname();
+  const { theme, toggleTheme } = useTheme();
 
   const navItems = [
     {
@@ -62,6 +67,12 @@ export default function SysAdminSidebar({
       icon: <FileText size={20} />,
       active: pathname === "/documents",
     },
+    {
+      label: "Community Issues",
+      href: "/admin#community-issues",
+      icon: <Camera size={20} />,
+      active: false,
+    },
   ];
 
   return (
@@ -71,8 +82,8 @@ export default function SysAdminSidebar({
         <div className={`h-16 sm:h-20 flex items-center px-6 border-b border-slate-200 mb-6 transition-all duration-300 ${isCollapsed ? "justify-center px-0" : ""}`}>
           <Link href="/" className="flex items-center gap-2 sm:gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg p-1">
             <Image 
-              src="/images/Parithyaga_Logo.png" 
-              alt="Parithyaga Logo" 
+              src="/images/NeedMap_Logo.png" 
+              alt="NeedMap Logo" 
               width={40} 
               height={40}
               priority
@@ -82,7 +93,7 @@ export default function SysAdminSidebar({
             {!isCollapsed && (
               <div className="flex flex-col">
                 <span className="font-bold text-base text-slate-900 leading-tight tracking-tight whitespace-nowrap">
-                  Parithyaga
+                  NeedMap
                 </span>
                 <span className="text-[8px] text-slate-500 font-medium uppercase tracking-wider whitespace-nowrap">
                   Donation Platform
@@ -121,10 +132,26 @@ export default function SysAdminSidebar({
           ))}
         </nav>
 
-        <div className="px-4 border-t border-slate-100 pt-4 mt-auto">
+        <div className="px-4 border-t border-slate-100 pt-3 mt-auto space-y-1.5 pb-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={`flex items-center gap-3 w-full text-slate-500 hover:text-primary hover:bg-slate-50 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
+            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          >
+            <div className="text-slate-400 shrink-0">
+              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
+            </div>
+            {!isCollapsed && (
+              <span className="text-sm font-semibold whitespace-nowrap">
+                {theme === "dark" ? "Light Mode" : "Dark Mode"}
+              </span>
+            )}
+          </button>
+
           <button
             onClick={onToggle}
-            className={`flex items-center gap-3 w-full text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-3"}`}
+            className={`flex items-center gap-3 w-full text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
             title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
           >
             <div className="text-slate-400 shrink-0">

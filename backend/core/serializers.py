@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification
+from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport
 
 User = get_user_model()
 
@@ -590,5 +590,118 @@ class NotificationSerializer(serializers.ModelSerializer):
             'title', 'message', 'action_url', 'is_read', 'created_at', 'read_at'
         ]
         read_only_fields = ['id', 'recipient', 'sender', 'sender_username', 'created_at', 'read_at']
+
+
+# 8. NewsBroadcast Serializer
+class NewsBroadcastSerializer(serializers.ModelSerializer):
+    created_by_username = serializers.CharField(source='created_by.username', read_only=True, allow_null=True)
+    imageUrl = serializers.SerializerMethodField()
+    ctaText = serializers.CharField(source='cta_text', required=False, allow_blank=True)
+    ctaLink = serializers.CharField(source='cta_link', required=False, allow_blank=True)
+    sendEmail = serializers.BooleanField(source='send_email', required=False, default=True)
+    showPopup = serializers.BooleanField(source='show_popup', required=False, default=True)
+    isActive = serializers.BooleanField(source='is_active', required=False, default=True)
+    createdAt = serializers.DateTimeField(source='created_at', read_only=True)
+    createdBy = serializers.IntegerField(source='created_by.id', read_only=True, allow_null=True)
+    emailsQueued = serializers.IntegerField(source='emails_queued', read_only=True)
+
+    class Meta:
+        model = NewsBroadcast
+        fields = [
+            'id', 'title', 'category', 'content', 'image', 'image_url', 'imageUrl',
+            'cta_text', 'ctaText', 'cta_link', 'ctaLink', 'audience',
+            'send_email', 'sendEmail', 'show_popup', 'showPopup',
+            'is_active', 'isActive', 'emails_queued', 'emailsQueued',
+            'created_at', 'createdAt', 'created_by', 'createdBy', 'created_by_username'
+        ]
+        read_only_fields = [
+            'id', 'emails_queued', 'emailsQueued', 'created_at', 'createdAt',
+            'created_by', 'createdBy', 'created_by_username'
+        ]
+
+    def get_imageUrl(self, obj):
+        request = self.context.get('request')
+        if obj.image:
+            try:
+                url = obj.image.url
+                if request is not None:
+                    return request.build_absolute_uri(url)
+                return url
+            except Exception:
+                pass
+        return obj.image_url or ''
+
+    def to_internal_value(self, data):
+        mutable = data.copy() if hasattr(data, 'copy') else dict(data)
+        if 'imageUrl' in mutable and not mutable.get('image_url'):
+            mutable['image_url'] = mutable.get('imageUrl', '')
+        return super().to_internal_value(mutable)
+
+
+# 9. CommunityIssueReport Serializer
+class CommunityIssueReportSerializer(serializers.ModelSerializer):
+    organization_name = serializers.CharField(source='organization.name', read_only=True)
+    organization_district = serializers.CharField(source='organization.district', read_only=True)
+    organization_type = serializers.CharField(source='organization.org_type', read_only=True)
+    photo_url = serializers.SerializerMethodField()
+    reported_by_username = serializers.CharField(source='reported_by.username', read_only=True, allow_null=True)
+    reported_by_role = serializers.CharField(source='reported_by.role', read_only=True, allow_null=True)
+    is_verified_donor_report = serializers.SerializerMethodField()
+    reviewed_by_username = serializers.CharField(source='reviewed_by.username', read_only=True, allow_null=True)
+    pledged_by_username = serializers.CharField(source='pledged_by.username', read_only=True, allow_null=True)
+    pledged_by_name = serializers.SerializerMethodField()
+    converted_need_name = serializers.CharField(source='converted_need_item.name', read_only=True, allow_null=True)
+    expires_in_hours = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CommunityIssueReport
+        fields = [
+            'id', 'reference_code', 'organization', 'organization_name',
+            'organization_district', 'organization_type',
+            'title', 'category', 'location_detail', 'message',
+            'photo', 'photo_url',
+            'reported_by', 'reported_by_username', 'reported_by_role', 'is_verified_donor_report',
+            'reporter_name', 'reporter_contact', 'reporter_email',
+            'status', 'review_notes', 'reviewed_by', 'reviewed_by_username', 'reviewed_at',
+            'pledged_by', 'pledged_by_username', 'pledged_by_name', 'pledge_note', 'pledged_at',
+            'converted_need_item', 'converted_need_name',
+            'created_at', 'updated_at', 'resolved_at', 'expires_at', 'expires_in_hours',
+        ]
+        read_only_fields = [
+            'id', 'reference_code', 'reported_by', 'status', 'review_notes',
+            'reviewed_by', 'reviewed_at', 'pledged_by', 'pledge_note', 'pledged_at',
+            'converted_need_item', 'created_at', 'updated_at', 'resolved_at', 'expires_at',
+        ]
+
+    def get_photo_url(self, obj):
+        request = self.context.get('request')
+        if obj.photo:
+            try:
+                url = obj.photo.url
+                if request is not None:
+                    return request.build_absolute_uri(url)
+                return url
+            except Exception:
+                return ''
+        return ''
+
+    def get_is_verified_donor_report(self, obj):
+        return bool(obj.reported_by_id and getattr(obj.reported_by, 'role', None) in ('DONOR', 'ORG_ADMIN', 'ADMIN'))
+
+    def get_pledged_by_name(self, obj):
+        if not obj.pledged_by:
+            return None
+        full = f"{obj.pledged_by.first_name} {obj.pledged_by.last_name}".strip()
+        return full or obj.pledged_by.username
+
+    def get_expires_in_hours(self, obj):
+        if not obj.expires_at:
+            return None
+        from django.utils import timezone
+        delta = obj.expires_at - timezone.now()
+        hours = delta.total_seconds() / 3600.0
+        return max(0, round(hours, 1))
+
+
 
 

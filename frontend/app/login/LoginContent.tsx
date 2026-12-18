@@ -19,13 +19,6 @@ import {
   CheckCircle2,
   ArrowRight,
 } from "lucide-react";
-import {
-  FieldError,
-  RequiredAsterisk,
-  getFieldAriaProps,
-  getFieldBorderClass,
-  isValidEmail,
-} from "@/components/FormPrimitives";
 
 type Mode = "login" | "register" | "org-admin";
 
@@ -64,37 +57,25 @@ const PasswordInput = ({
   id,
   value,
   onChange,
-  onBlur,
   placeholder = "••••••••",
-  error,
-  errorId,
-  isRequired = true,
 }: {
   id: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onBlur?: () => void;
   placeholder?: string;
-  error?: string | null;
-  errorId?: string;
-  isRequired?: boolean;
 }) => {
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
       <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
       <input
-        id={id}
+        {...{ id }}
         type={show ? "text" : "password"}
-        {...getFieldAriaProps(error, errorId || `${id}-error`, isRequired)}
+        required
         placeholder={placeholder}
-        className={`form-input block w-full pl-9 pr-10 bg-white ${getFieldBorderClass(
-          error,
-          "",
-        )}`}
+        className="form-input block w-full pl-9 pr-10 bg-white"
         value={value}
         onChange={onChange}
-        onBlur={onBlur}
       />
       <button
         type="button"
@@ -116,10 +97,6 @@ const IconInput = ({
   icon: Icon,
   value,
   onChange,
-  onBlur,
-  error,
-  errorId,
-  isRequired = true,
 }: {
   id: string;
   type?: string;
@@ -127,25 +104,17 @@ const IconInput = ({
   icon: React.ElementType;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  onBlur?: () => void;
-  error?: string | null;
-  errorId?: string;
-  isRequired?: boolean;
 }) => (
   <div className="relative">
     <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
     <input
       id={id}
       type={type}
-      {...getFieldAriaProps(error, errorId || `${id}-error`, isRequired)}
+      required
       placeholder={placeholder}
-      className={`form-input block w-full pl-9 pr-3 bg-white ${getFieldBorderClass(
-        error,
-        "",
-      )}`}
+      className="form-input block w-full pl-9 pr-3 bg-white"
       value={value}
       onChange={onChange}
-      onBlur={onBlur}
     />
   </div>
 );
@@ -186,124 +155,18 @@ export default function LoginContent() {
   const [lastName, setLastName] = useState("");
   const [selectedOrgName, setSelectedOrgName] = useState("");
   const [selectedOrgType, setSelectedOrgType] = useState("");
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const tab = (searchParams.get("tab") as Mode) || "login";
     queueMicrotask(() => {
       setActiveTab(tab);
       setError(null);
-      setFieldErrors({});
-      setTermsAccepted(false);
     });
   }, [searchParams]);
-
-  const validateSingleField = (
-    field: string,
-    overrides?: Partial<{
-      username: string;
-      password: string;
-      confirmPassword: string;
-      email: string;
-      phoneNumber: string;
-      firstName: string;
-      lastName: string;
-      selectedOrgName: string;
-      selectedOrgType: string;
-      termsAccepted: boolean;
-    }>,
-  ): string | undefined => {
-    const vals = {
-      username,
-      password,
-      confirmPassword,
-      email,
-      phoneNumber,
-      firstName,
-      lastName,
-      selectedOrgName,
-      selectedOrgType,
-      termsAccepted,
-      ...overrides,
-    };
-    switch (field) {
-      case "username":
-        return vals.username.trim() ? undefined : "Username is required.";
-      case "password":
-        if (!vals.password) return "Password is required.";
-        if (activeTab !== "login" && vals.password.length < 8) {
-          return "Password must be at least 8 characters.";
-        }
-        return undefined;
-      case "confirmPassword":
-        if (!vals.confirmPassword) return "Please confirm your password.";
-        if (vals.confirmPassword !== vals.password) {
-          return "Passwords do not match.";
-        }
-        return undefined;
-      case "email":
-        if (!vals.email.trim()) return "Email address is required.";
-        if (!isValidEmail(vals.email)) {
-          return "Please enter a valid email address.";
-        }
-        return undefined;
-      case "phoneNumber":
-        return vals.phoneNumber.trim() ? undefined : "Phone number is required.";
-      case "firstName":
-        return vals.firstName.trim() ? undefined : "First name is required.";
-      case "lastName":
-        return vals.lastName.trim() ? undefined : "Last name is required.";
-      case "selectedOrgName":
-        return vals.selectedOrgName.trim()
-          ? undefined
-          : "Organization name is required.";
-      case "selectedOrgType":
-        return vals.selectedOrgType.trim()
-          ? undefined
-          : "Please select an organization type.";
-      case "termsAccepted":
-        return vals.termsAccepted
-          ? undefined
-          : "You must accept the Terms of Service and Privacy Policy.";
-      default:
-        return undefined;
-    }
-  };
-
-  const setValidatedFieldError = (
-    field: string,
-    override?: Partial<{
-      username: string;
-      password: string;
-      confirmPassword: string;
-      email: string;
-      phoneNumber: string;
-      firstName: string;
-      lastName: string;
-      selectedOrgName: string;
-      selectedOrgType: string;
-      termsAccepted: boolean;
-    }>,
-    force = false,
-  ) => {
-    setFieldErrors((prev) => {
-      if (!force && !prev[field]) return prev;
-      const err = validateSingleField(field, override);
-      const next = { ...prev };
-      if (err) {
-        next[field] = err;
-      } else {
-        delete next[field];
-      }
-      return next;
-    });
-  };
 
   const handleTabChange = (tab: Mode) => {
     setActiveTab(tab);
     setError(null);
-    setFieldErrors({});
     // Reset form fields when switching tabs
     setUsername("");
     setEmail("");
@@ -314,50 +177,11 @@ export default function LoginContent() {
     setLastName("");
     setSelectedOrgName("");
     setSelectedOrgType("");
-    setTermsAccepted(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-
-    const fieldsToValidate =
-      activeTab === "login"
-        ? ["username", "password"]
-        : activeTab === "register"
-          ? [
-              "firstName",
-              "lastName",
-              "username",
-              "email",
-              "phoneNumber",
-              "password",
-              "confirmPassword",
-              "termsAccepted",
-            ]
-          : [
-              "selectedOrgName",
-              "selectedOrgType",
-              "firstName",
-              "lastName",
-              "username",
-              "email",
-              "phoneNumber",
-              "password",
-              "confirmPassword",
-              "termsAccepted",
-            ];
-
-    const nextErrors: Record<string, string> = {};
-    for (const f of fieldsToValidate) {
-      const err = validateSingleField(f);
-      if (err) nextErrors[f] = err;
-    }
-    setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
-      return;
-    }
-
     setLoading(true);
 
     try {
@@ -424,7 +248,7 @@ export default function LoginContent() {
           <div className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/60 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
               <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
-              Secure access to Parithyaga
+              Secure access to NeedMap
             </span>
             <h1 className="mt-4 text-3xl font-bold tracking-tight md:text-4xl text-gray-900">
               Sign in or join the donation network
@@ -501,7 +325,7 @@ export default function LoginContent() {
             {/* Active Card Container */}
             <div className="w-full max-w-xl mx-auto lg:mx-0">
               <div className="bg-white rounded-none border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up">
-                <form noValidate onSubmit={handleSubmit} className="p-6 sm:p-8">
+                <form onSubmit={handleSubmit} className="p-6 sm:p-8">
                   {/* Common Error Display */}
                   {error && (
                     <div className="rounded-md bg-red-50 p-4 mb-6">
@@ -553,27 +377,13 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Username
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="username"
                             placeholder="jane_doe"
                             icon={User}
                             value={username}
-                            error={fieldErrors.username}
-                            errorId="login-username-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setUsername(val);
-                              setValidatedFieldError("username", { username: val });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("username", undefined, true)
-                            }
-                          />
-                          <FieldError
-                            id="login-username-error"
-                            error={fieldErrors.username}
+                            onChange={(e) => setUsername(e.target.value)}
                           />
                         </div>
                         <div>
@@ -583,7 +393,6 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700"
                             >
                               Password
-                              <RequiredAsterisk />
                             </label>
                             <Link
                               href="/forgot-password"
@@ -595,20 +404,7 @@ export default function LoginContent() {
                           <PasswordInput
                             id="password"
                             value={password}
-                            error={fieldErrors.password}
-                            errorId="login-password-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setPassword(val);
-                              setValidatedFieldError("password", { password: val });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("password", undefined, true)
-                            }
-                          />
-                          <FieldError
-                            id="login-password-error"
-                            error={fieldErrors.password}
+                            onChange={(e) => setPassword(e.target.value)}
                           />
                         </div>
 
@@ -673,34 +469,15 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Donor first name
-                              <RequiredAsterisk />
                             </label>
                             <input
                               id="donorFirstName"
                               type="text"
-                              {...getFieldAriaProps(
-                                fieldErrors.firstName,
-                                "reg-firstName-error",
-                                true,
-                              )}
+                              required
                               placeholder="John"
-                              className={`form-input block w-full bg-white ${getFieldBorderClass(
-                                fieldErrors.firstName,
-                                "",
-                              )}`}
+                              className="form-input block w-full bg-white"
                               value={firstName}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setFirstName(val);
-                                setValidatedFieldError("firstName", { firstName: val });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("firstName", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="reg-firstName-error"
-                              error={fieldErrors.firstName}
+                              onChange={(e) => setFirstName(e.target.value)}
                             />
                           </div>
                           <div>
@@ -709,34 +486,15 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Donor last name
-                              <RequiredAsterisk />
                             </label>
                             <input
                               id="donorLastName"
                               type="text"
-                              {...getFieldAriaProps(
-                                fieldErrors.lastName,
-                                "reg-lastName-error",
-                                true,
-                              )}
+                              required
                               placeholder="Doe"
-                              className={`form-input block w-full bg-white ${getFieldBorderClass(
-                                fieldErrors.lastName,
-                                "",
-                              )}`}
+                              className="form-input block w-full bg-white"
                               value={lastName}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setLastName(val);
-                                setValidatedFieldError("lastName", { lastName: val });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("lastName", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="reg-lastName-error"
-                              error={fieldErrors.lastName}
+                              onChange={(e) => setLastName(e.target.value)}
                             />
                           </div>
                         </div>
@@ -746,27 +504,13 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Donor username
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="reg-username"
                             placeholder="john_doe"
                             icon={User}
                             value={username}
-                            error={fieldErrors.username}
-                            errorId="reg-username-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setUsername(val);
-                              setValidatedFieldError("username", { username: val });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("username", undefined, true)
-                            }
-                          />
-                          <FieldError
-                            id="reg-username-error"
-                            error={fieldErrors.username}
+                            onChange={(e) => setUsername(e.target.value)}
                           />
                         </div>
                         <div>
@@ -775,7 +519,6 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Email address
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="email"
@@ -783,18 +526,8 @@ export default function LoginContent() {
                             placeholder="you@example.com"
                             icon={Mail}
                             value={email}
-                            error={fieldErrors.email}
-                            errorId="reg-email-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setEmail(val);
-                              setValidatedFieldError("email", { email: val });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("email", undefined, true)
-                            }
+                            onChange={(e) => setEmail(e.target.value)}
                           />
-                          <FieldError id="reg-email-error" error={fieldErrors.email} />
                         </div>
                         <div>
                           <label
@@ -802,7 +535,6 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Phone number
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="phone"
@@ -810,22 +542,7 @@ export default function LoginContent() {
                             placeholder="+94 77 123 4567"
                             icon={Phone}
                             value={phoneNumber}
-                            error={fieldErrors.phoneNumber}
-                            errorId="reg-phone-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setPhoneNumber(val);
-                              setValidatedFieldError("phoneNumber", {
-                                phoneNumber: val,
-                              });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("phoneNumber", undefined, true)
-                            }
-                          />
-                          <FieldError
-                            id="reg-phone-error"
-                            error={fieldErrors.phoneNumber}
+                            onChange={(e) => setPhoneNumber(e.target.value)}
                           />
                         </div>
 
@@ -836,28 +553,11 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Password
-                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="reg-password"
                               value={password}
-                              error={fieldErrors.password}
-                              errorId="reg-password-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPassword(val);
-                                setValidatedFieldError("password", { password: val });
-                                setValidatedFieldError("confirmPassword", {
-                                  password: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("password", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="reg-password-error"
-                              error={fieldErrors.password}
+                              onChange={(e) => setPassword(e.target.value)}
                             />
                           </div>
                           <div>
@@ -866,80 +566,38 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Confirm
-                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="confirmPassword"
                               value={confirmPassword}
-                              error={fieldErrors.confirmPassword}
-                              errorId="reg-confirm-password-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setConfirmPassword(val);
-                                setValidatedFieldError("confirmPassword", {
-                                  confirmPassword: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError(
-                                  "confirmPassword",
-                                  undefined,
-                                  true,
-                                )
+                              onChange={(e) =>
+                                setConfirmPassword(e.target.value)
                               }
-                            />
-                            <FieldError
-                              id="reg-confirm-password-error"
-                              error={fieldErrors.confirmPassword}
                             />
                           </div>
                         </div>
 
-                        <div>
-                          <div
-                            className={`flex items-start gap-2 rounded-none bg-gray-50 p-3 border ${
-                              fieldErrors.termsAccepted
-                                ? "border-red-500 ring-2 ring-red-500/20"
-                                : "border-gray-100"
-                            }`}
-                          >
-                            <input
-                              id="terms"
-                              type="checkbox"
-                              checked={termsAccepted}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setTermsAccepted(checked);
-                                setValidatedFieldError("termsAccepted", {
-                                  termsAccepted: checked,
-                                });
-                              }}
-                              {...getFieldAriaProps(
-                                fieldErrors.termsAccepted,
-                                "reg-terms-error",
-                                true,
-                              )}
-                              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-sky-500 focus:ring-sky-500"
-                            />
-                            <label
-                              htmlFor="terms"
-                              className="text-xs text-gray-500 leading-relaxed"
-                            >
-                              I agree to NeedTracker&apos;s{" "}
-                              <Link href="/terms" className="text-sky-600 hover:underline">
-                                Terms of Service
-                              </Link>{" "}
-                              and{" "}
-                              <Link href="/privacy" className="text-sky-600 hover:underline">
-                                Privacy Policy
-                              </Link>
-                              .<RequiredAsterisk />
-                            </label>
-                          </div>
-                          <FieldError
-                            id="reg-terms-error"
-                            error={fieldErrors.termsAccepted}
+                        <div className="flex items-start gap-2 rounded-none bg-gray-50 p-3 border border-gray-100">
+                          <input
+                            id="terms"
+                            type="checkbox"
+                            required
+                            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-sky-500 focus:ring-sky-500"
                           />
+                          <label
+                            htmlFor="terms"
+                            className="text-xs text-gray-500 leading-relaxed"
+                          >
+                            I agree to NeedTracker&apos;s{" "}
+                            <Link href="/terms" className="text-sky-600 hover:underline">
+                              Terms of Service
+                            </Link>{" "}
+                            and{" "}
+                            <Link href="/privacy" className="text-sky-600 hover:underline">
+                              Privacy Policy
+                            </Link>
+                            .
+                          </label>
                         </div>
 
                         <button
@@ -977,33 +635,13 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Organization name
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="orgName"
                             placeholder="National Hospital Colombo"
                             icon={Building2}
                             value={selectedOrgName}
-                            error={fieldErrors.selectedOrgName}
-                            errorId="org-name-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedOrgName(val);
-                              setValidatedFieldError("selectedOrgName", {
-                                selectedOrgName: val,
-                              });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError(
-                                "selectedOrgName",
-                                undefined,
-                                true,
-                              )
-                            }
-                          />
-                          <FieldError
-                            id="org-name-error"
-                            error={fieldErrors.selectedOrgName}
+                            onChange={(e) => setSelectedOrgName(e.target.value)}
                           />
                         </div>
 
@@ -1013,34 +651,13 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Organization type
-                            <RequiredAsterisk />
                           </label>
                           <select
                             id="orgType"
-                            {...getFieldAriaProps(
-                              fieldErrors.selectedOrgType,
-                              "org-type-error",
-                              true,
-                            )}
-                            className={`form-select block w-full bg-white text-gray-900 ${getFieldBorderClass(
-                              fieldErrors.selectedOrgType,
-                              "",
-                            )}`}
+                            required
+                            className="form-select block w-full bg-white text-gray-900"
                             value={selectedOrgType}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setSelectedOrgType(val);
-                              setValidatedFieldError("selectedOrgType", {
-                                selectedOrgType: val,
-                              });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError(
-                                "selectedOrgType",
-                                undefined,
-                                true,
-                              )
-                            }
+                            onChange={(e) => setSelectedOrgType(e.target.value)}
                           >
                             <option value="" disabled>
                               Select organization type
@@ -1051,10 +668,6 @@ export default function LoginContent() {
                               </option>
                             ))}
                           </select>
-                          <FieldError
-                            id="org-type-error"
-                            error={fieldErrors.selectedOrgType}
-                          />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1064,36 +677,15 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Admin first name
-                              <RequiredAsterisk />
                             </label>
                             <input
                               id="firstName"
                               type="text"
-                              {...getFieldAriaProps(
-                                fieldErrors.firstName,
-                                "org-firstName-error",
-                                true,
-                              )}
+                              required
                               placeholder="Jane"
-                              className={`form-input block w-full bg-white ${getFieldBorderClass(
-                                fieldErrors.firstName,
-                                "",
-                              )}`}
+                              className="form-input block w-full bg-white"
                               value={firstName}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setFirstName(val);
-                                setValidatedFieldError("firstName", {
-                                  firstName: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("firstName", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="org-firstName-error"
-                              error={fieldErrors.firstName}
+                              onChange={(e) => setFirstName(e.target.value)}
                             />
                           </div>
                           <div>
@@ -1102,36 +694,15 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Admin last name
-                              <RequiredAsterisk />
                             </label>
                             <input
                               id="lastName"
                               type="text"
-                              {...getFieldAriaProps(
-                                fieldErrors.lastName,
-                                "org-lastName-error",
-                                true,
-                              )}
+                              required
                               placeholder="Smith"
-                              className={`form-input block w-full bg-white ${getFieldBorderClass(
-                                fieldErrors.lastName,
-                                "",
-                              )}`}
+                              className="form-input block w-full bg-white"
                               value={lastName}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setLastName(val);
-                                setValidatedFieldError("lastName", {
-                                  lastName: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("lastName", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="org-lastName-error"
-                              error={fieldErrors.lastName}
+                              onChange={(e) => setLastName(e.target.value)}
                             />
                           </div>
                         </div>
@@ -1142,27 +713,13 @@ export default function LoginContent() {
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
                             Admin username
-                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="orgUsername"
                             placeholder="jane_smith"
                             icon={User}
                             value={username}
-                            error={fieldErrors.username}
-                            errorId="org-username-error"
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setUsername(val);
-                              setValidatedFieldError("username", { username: val });
-                            }}
-                            onBlur={() =>
-                              setValidatedFieldError("username", undefined, true)
-                            }
-                          />
-                          <FieldError
-                            id="org-username-error"
-                            error={fieldErrors.username}
+                            onChange={(e) => setUsername(e.target.value)}
                           />
                         </div>
 
@@ -1173,7 +730,6 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Official email
-                              <RequiredAsterisk />
                             </label>
                             <IconInput
                               id="orgEmail"
@@ -1181,20 +737,7 @@ export default function LoginContent() {
                               placeholder="admin@hospital.lk"
                               icon={Mail}
                               value={email}
-                              error={fieldErrors.email}
-                              errorId="org-email-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setEmail(val);
-                                setValidatedFieldError("email", { email: val });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("email", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="org-email-error"
-                              error={fieldErrors.email}
+                              onChange={(e) => setEmail(e.target.value)}
                             />
                           </div>
                           <div>
@@ -1203,7 +746,6 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Phone
-                              <RequiredAsterisk />
                             </label>
                             <IconInput
                               id="orgPhone"
@@ -1211,26 +753,7 @@ export default function LoginContent() {
                               placeholder="+94 11 269 1111"
                               icon={Phone}
                               value={phoneNumber}
-                              error={fieldErrors.phoneNumber}
-                              errorId="org-phone-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPhoneNumber(val);
-                                setValidatedFieldError("phoneNumber", {
-                                  phoneNumber: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError(
-                                  "phoneNumber",
-                                  undefined,
-                                  true,
-                                )
-                              }
-                            />
-                            <FieldError
-                              id="org-phone-error"
-                              error={fieldErrors.phoneNumber}
+                              onChange={(e) => setPhoneNumber(e.target.value)}
                             />
                           </div>
                         </div>
@@ -1242,28 +765,11 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Password
-                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="orgPassword"
                               value={password}
-                              error={fieldErrors.password}
-                              errorId="org-password-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setPassword(val);
-                                setValidatedFieldError("password", { password: val });
-                                setValidatedFieldError("confirmPassword", {
-                                  password: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError("password", undefined, true)
-                              }
-                            />
-                            <FieldError
-                              id="org-password-error"
-                              error={fieldErrors.password}
+                              onChange={(e) => setPassword(e.target.value)}
                             />
                           </div>
                           <div>
@@ -1272,80 +778,38 @@ export default function LoginContent() {
                               className="block text-sm font-medium text-gray-700 mb-1"
                             >
                               Confirm
-                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="orgConfirm"
                               value={confirmPassword}
-                              error={fieldErrors.confirmPassword}
-                              errorId="org-confirm-password-error"
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                setConfirmPassword(val);
-                                setValidatedFieldError("confirmPassword", {
-                                  confirmPassword: val,
-                                });
-                              }}
-                              onBlur={() =>
-                                setValidatedFieldError(
-                                  "confirmPassword",
-                                  undefined,
-                                  true,
-                                )
+                              onChange={(e) =>
+                                setConfirmPassword(e.target.value)
                               }
-                            />
-                            <FieldError
-                              id="org-confirm-password-error"
-                              error={fieldErrors.confirmPassword}
                             />
                           </div>
                         </div>
 
-                        <div>
-                          <div
-                            className={`flex items-start gap-2 rounded-none bg-gray-50 p-3 border ${
-                              fieldErrors.termsAccepted
-                                ? "border-red-500 ring-2 ring-red-500/20"
-                                : "border-gray-100"
-                            }`}
-                          >
-                            <input
-                              id="org-terms"
-                              type="checkbox"
-                              checked={termsAccepted}
-                              onChange={(e) => {
-                                const checked = e.target.checked;
-                                setTermsAccepted(checked);
-                                setValidatedFieldError("termsAccepted", {
-                                  termsAccepted: checked,
-                                });
-                              }}
-                              {...getFieldAriaProps(
-                                fieldErrors.termsAccepted,
-                                "org-terms-error",
-                                true,
-                              )}
-                              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-rose-500 focus:ring-rose-500"
-                            />
-                            <label
-                              htmlFor="org-terms"
-                              className="text-xs text-gray-500 leading-relaxed"
-                            >
-                              I agree to Parithyaga&apos;s{" "}
-                              <Link href="/terms" className="text-rose-600 hover:underline">
-                                Terms of Service
-                              </Link>{" "}
-                              and{" "}
-                              <Link href="/privacy" className="text-rose-600 hover:underline">
-                                Privacy Policy
-                              </Link>
-                              .<RequiredAsterisk />
-                            </label>
-                          </div>
-                          <FieldError
-                            id="org-terms-error"
-                            error={fieldErrors.termsAccepted}
+                        <div className="flex items-start gap-2 rounded-none bg-gray-50 p-3 border border-gray-100">
+                          <input
+                            id="org-terms"
+                            type="checkbox"
+                            required
+                            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-rose-500 focus:ring-rose-500"
                           />
+                          <label
+                            htmlFor="org-terms"
+                            className="text-xs text-gray-500 leading-relaxed"
+                          >
+                            I agree to NeedMap&apos;s{" "}
+                            <Link href="/terms" className="text-rose-600 hover:underline">
+                              Terms of Service
+                            </Link>{" "}
+                            and{" "}
+                            <Link href="/privacy" className="text-rose-600 hover:underline">
+                              Privacy Policy
+                            </Link>
+                            .
+                          </label>
                         </div>
 
                         <button
@@ -1369,7 +833,7 @@ export default function LoginContent() {
             <aside className="rounded-none border border-gray-200 bg-white shadow-sm overflow-hidden sticky top-24 hidden lg:block">
               <div className="p-6">
                 <h3 className="text-base font-semibold text-gray-900">
-                  Why Parithyaga?
+                  Why NeedMap?
                 </h3>
                 <ul className="mt-4 space-y-4 text-sm">
                   <li className="flex gap-3">

@@ -1,10 +1,9 @@
 "use client";
 
-import { CheckCircle2, Clock, AlertCircle, TrendingUp, HandHeart, Layers } from "lucide-react";
-import StatsCard from "./StatsCard";
-import ElevatedCard from "./ElevatedCard";
+import { useState } from "react";
+import { BarChart3 } from "lucide-react";
 import AnalyticsLineChart from "./AnalyticsLineChart";
-import { AnimatedCounter, AnimatedProgressBar, RevealSection, RevealItem } from "./animations";
+import GraphsView from "./GraphsView";
 
 interface AnalyticsMetric {
   label: string;
@@ -20,126 +19,111 @@ interface TrendDataPoint {
   fulfilled?: number;
 }
 
+interface ChartDataPoint {
+  name: string;
+  donations: number;
+  confirmed: number;
+  fulfilled: number;
+}
+
 interface AnalyticsViewProps {
   fulfillmentRate: number;
   donationRate: number;
   sectionMetrics: AnalyticsMetric[];
   trendData?: TrendDataPoint[];
+  monthlyData?: ChartDataPoint[];
+  yearlyData?: ChartDataPoint[];
 }
 
 export default function AnalyticsView({
-  fulfillmentRate,
-  donationRate,
-  sectionMetrics,
   trendData,
+  monthlyData = [],
+  yearlyData = [],
 }: AnalyticsViewProps) {
+  const [activeTab, setActiveTab] = useState<"volume" | "monthly" | "yearly">(
+    "volume"
+  );
+
   return (
-    <div className="space-y-8">
-      {/* High-level Progress Bars */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        <RevealItem index={0} className="h-full">
-          <StatsCard
-            label="Overall Received Rate"
-            value={`${fulfillmentRate}%`}
-            subtext="Percentage of total items required that have been received."
-            icon={<TrendingUp size={20} />}
-            status="neutral"
-          >
-            <AnimatedProgressBar
-              percentage={fulfillmentRate}
-              duration={1000}
-              containerClassName="h-2 bg-slate-100 rounded-full overflow-hidden"
-              barClassName="h-full bg-status-neutral rounded-full"
-            />
-          </StatsCard>
-        </RevealItem>
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col h-full">
+      {/* Header with Segmented Pill Control */}
+      <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
+            <BarChart3 className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+              Organization Analytics
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              {activeTab === "volume"
+                ? "Pledged vs fulfilled item volume over time"
+                : activeTab === "monthly"
+                  ? "Monthly request & pledge progression"
+                  : "Multi-year fulfillment comparison"}
+            </p>
+          </div>
+        </div>
 
-        <RevealItem index={1} className="h-full">
-          <StatsCard
-            label="Donation Engagement Rate"
-            value={`${donationRate}%`}
-            subtext="Percentage of needs that have at least one donation pledge."
-            icon={<HandHeart size={20} />}
-            status="success"
+        {/* Segmented Control */}
+        <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+          <button
+            type="button"
+            onClick={() => setActiveTab("volume")}
+            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+              activeTab === "volume"
+                ? "bg-white text-teal-700 shadow-xs"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
           >
-            <AnimatedProgressBar
-              percentage={donationRate}
-              duration={1000}
-              containerClassName="h-2 bg-slate-100 rounded-full overflow-hidden"
-              barClassName="h-full bg-status-success rounded-full"
-            />
-          </StatsCard>
-        </RevealItem>
+            Volume Trends
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("monthly")}
+            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+              activeTab === "monthly"
+                ? "bg-white text-teal-700 shadow-xs"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Monthly Requests
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("yearly")}
+            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+              activeTab === "yearly"
+                ? "bg-white text-teal-700 shadow-xs"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Yearly Analysis
+          </button>
+        </div>
       </div>
-      
-      {/* Main Trend Chart - Visually Dominant */}
-      <RevealSection threshold={0.15}>
-        <ElevatedCard className="p-4 sm:p-6 lg:p-8" isDominant={true}>
-          <AnalyticsLineChart data={trendData} />
-        </ElevatedCard>
-      </RevealSection>
 
-      {/* Section-wise Analytics */}
-      <RevealSection threshold={0.15}>
-        <ElevatedCard className="p-4 sm:p-6 lg:p-8">
-          <h3 className="font-heading font-bold text-slate-900 mb-6 text-xl">Fulfillment by Section</h3>
-          {sectionMetrics.length === 0 ? (
-            <div className="py-12 px-6 flex flex-col items-center justify-center text-center bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
-              <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
-                <Layers size={22} />
-              </div>
-              <h4 className="font-heading font-bold text-slate-800 text-base mb-1">
-                No Section Fulfillment Data Available
-              </h4>
-              <p className="font-body text-xs sm:text-sm text-slate-500 max-w-sm">
-                Section fulfillment metrics will appear once needs are registered under specific department sections.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {sectionMetrics.map((metric, idx) => (
-                <RevealItem
-                  key={idx}
-                  index={idx}
-                  staggerDelay={0.08}
-                  className="h-full"
-                >
-                  <div className="p-5 bg-slate-50 rounded-xl border border-slate-100 hover:border-slate-200 transition-all hover:-translate-y-0.5 hover:shadow-sm h-full flex flex-col justify-between">
-                    <div>
-                      <div className="flex justify-between items-start mb-3">
-                        <span className="text-sm font-bold text-slate-700 font-body">{metric.label}</span>
-                        {metric.status === "success" ? (
-                          <CheckCircle2 className="text-status-success" size={18} />
-                        ) : metric.status === "critical" ? (
-                          <AlertCircle className="text-status-critical" size={18} />
-                        ) : (
-                          <Clock className="text-status-warning" size={18} />
-                        )}
-                      </div>
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-2xl font-black text-slate-900 font-heading">
-                          <AnimatedCounter value={metric.value} />
-                        </span>
-                        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest font-label">/ {metric.total} items</span>
-                      </div>
-                    </div>
-                    <AnimatedProgressBar
-                      percentage={metric.percentage || 0}
-                      duration={800}
-                      delay={idx * 60}
-                      containerClassName="mt-4 h-1.5 bg-slate-200 rounded-full overflow-hidden"
-                      barClassName={`h-full rounded-full ${
-                        metric.status === "success" ? "bg-status-success" : 
-                        metric.status === "critical" ? "bg-status-critical" : "bg-status-warning"
-                      }`}
-                    />
-                  </div>
-                </RevealItem>
-              ))}
-            </div>
-          )}
-        </ElevatedCard>
-      </RevealSection>
+      {/* Unified Chart Body */}
+      <div className="p-4 flex-1 flex flex-col justify-center">
+        {activeTab === "volume" ? (
+          <AnalyticsLineChart data={trendData} compact />
+        ) : activeTab === "monthly" ? (
+          <GraphsView
+            monthlyData={monthlyData}
+            yearlyData={yearlyData}
+            mode="monthly"
+            compact
+          />
+        ) : (
+          <GraphsView
+            monthlyData={monthlyData}
+            yearlyData={yearlyData}
+            mode="yearly"
+            compact
+          />
+        )}
+      </div>
     </div>
   );
 }

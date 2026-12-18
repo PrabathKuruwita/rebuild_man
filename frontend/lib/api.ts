@@ -1050,3 +1050,426 @@ export const sendBroadcastNotification = (payload: { audience: string; title: st
     body: JSON.stringify(payload),
   });
 
+// News, Special Occasion & Fundraising Broadcasts
+export type NewsBroadcastCategory =
+  | "SPECIAL_OCCASION"
+  | "FUNDRAISING"
+  | "URGENT_NEED"
+  | "ANNOUNCEMENT";
+
+export interface NewsBroadcast {
+  id: string;
+  title: string;
+  category: NewsBroadcastCategory;
+  content: string;
+  imageUrl?: string;
+  image_url?: string;
+  ctaText?: string;
+  cta_text?: string;
+  ctaLink?: string;
+  cta_link?: string;
+  audience?: string;
+  sendEmail: boolean;
+  send_email?: boolean;
+  showPopup: boolean;
+  show_popup?: boolean;
+  isActive: boolean;
+  is_active?: boolean;
+  emailsQueued?: number;
+  emails_queued?: number;
+  createdAt: string;
+  created_at?: string;
+  createdBy?: number | null;
+  created_by_username?: string | null;
+}
+
+export interface CreateNewsBroadcastInput {
+  title: string;
+  category: NewsBroadcastCategory;
+  content: string;
+  imageFile?: File | null;
+  imageUrl?: string;
+  ctaText?: string;
+  ctaLink?: string;
+  audience?: string;
+  sendEmail: boolean;
+  showPopup: boolean;
+  isActive?: boolean;
+}
+
+export const getNewsBroadcasts = async (): Promise<NewsBroadcast[]> => {
+  const response = await fetchAPI<ApiListResponse<NewsBroadcast> | NewsBroadcast[]>(
+    "/broadcasts/",
+  );
+  return unwrapListResponse(response);
+};
+
+export const getLatestPopupBroadcast = async (): Promise<NewsBroadcast | null> => {
+  try {
+    const res = await fetchAPI<NewsBroadcast | null>("/broadcasts/latest-popup/");
+    if (!res || !res.id) return null;
+    return res;
+  } catch {
+    return null;
+  }
+};
+
+export const createNewsBroadcast = async (
+  input: CreateNewsBroadcastInput,
+): Promise<NewsBroadcast> => {
+  if (input.imageFile) {
+    const formData = new FormData();
+    formData.append("title", input.title);
+    formData.append("category", input.category);
+    formData.append("content", input.content);
+    formData.append("image", input.imageFile);
+    if (input.imageUrl) formData.append("image_url", input.imageUrl);
+    if (input.ctaText !== undefined) formData.append("cta_text", input.ctaText);
+    if (input.ctaLink !== undefined) formData.append("cta_link", input.ctaLink);
+    if (input.audience) formData.append("audience", input.audience);
+    formData.append("send_email", String(input.sendEmail));
+    formData.append("show_popup", String(input.showPopup));
+    formData.append("is_active", String(input.isActive ?? true));
+
+    let token: string | null = null;
+    if (typeof window !== "undefined") {
+      token = localStorage.getItem("accessToken");
+    }
+
+    let response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    });
+
+    if (response.status === 401 && typeof window !== "undefined") {
+      const newToken = await refreshAccessToken();
+      if (newToken) {
+        response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${newToken}`,
+          },
+          body: formData,
+        });
+      }
+    }
+
+    if (!response.ok) {
+      const errText = await response.text();
+      throw new Error(errText || `Broadcast upload failed (${response.status})`);
+    }
+
+    return response.json();
+  }
+
+  return fetchAPI<NewsBroadcast>("/broadcasts/", {
+    method: "POST",
+    body: JSON.stringify({
+      title: input.title,
+      category: input.category,
+      content: input.content,
+      imageUrl: input.imageUrl || "",
+      image_url: input.imageUrl || "",
+      ctaText: input.ctaText || "Support This Campaign",
+      cta_text: input.ctaText || "Support This Campaign",
+      ctaLink: input.ctaLink || "/needs",
+      cta_link: input.ctaLink || "/needs",
+      audience: input.audience || "ALL",
+      sendEmail: input.sendEmail,
+      send_email: input.sendEmail,
+      showPopup: input.showPopup,
+      show_popup: input.showPopup,
+      isActive: input.isActive ?? true,
+      is_active: input.isActive ?? true,
+    }),
+  });
+};
+
+export const updateNewsBroadcast = (
+  id: string,
+  data: Partial<{
+    isActive: boolean;
+    is_active: boolean;
+    showPopup: boolean;
+    show_popup: boolean;
+    title: string;
+    content: string;
+  }>,
+): Promise<NewsBroadcast> =>
+  fetchAPI<NewsBroadcast>(`/broadcasts/${id}/`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+
+export const deleteNewsBroadcast = (id: string): Promise<void> =>
+  fetchAPI<void>(`/broadcasts/${id}/`, {
+    method: "DELETE",
+  });
+
+// ============================================================================
+// Community Issue & Improvement Reports (Public + Donors -> Orgs & Admin)
+// ============================================================================
+
+export type IssueReportCategory =
+  | "BROKEN_EQUIPMENT"
+  | "FACILITY_REPAIR"
+  | "SUPPLY_SHORTAGE"
+  | "SANITATION_SAFETY"
+  | "IMPROVEMENT"
+  | "OTHER";
+
+export type IssueReportStatus =
+  | "PENDING_REVIEW"
+  | "VERIFIED_OPEN"
+  | "IN_PROGRESS"
+  | "RESOLVED"
+  | "REJECTED";
+
+export const issueCategoryLabels: Record<IssueReportCategory, string> = {
+  BROKEN_EQUIPMENT: "Broken Equipment",
+  FACILITY_REPAIR: "Facility / Infrastructure Repair",
+  SUPPLY_SHORTAGE: "Medical / Essential Supply Shortage",
+  SANITATION_SAFETY: "Sanitation & Safety Hazard",
+  IMPROVEMENT: "General Improvement",
+  OTHER: "Other",
+};
+
+export const issueStatusLabels: Record<IssueReportStatus, string> = {
+  PENDING_REVIEW: "Pending Review",
+  VERIFIED_OPEN: "Verified & Open",
+  IN_PROGRESS: "Donor Pledged",
+  RESOLVED: "Resolved",
+  REJECTED: "Rejected",
+};
+
+export interface CommunityIssueReport {
+  id: string;
+  reference_code: string;
+  organization: number;
+  organization_name: string;
+  organization_district: string;
+  organization_type: string;
+  title: string;
+  category: IssueReportCategory;
+  location_detail: string;
+  message: string;
+  photo?: string | null;
+  photo_url?: string;
+  reported_by?: number | null;
+  reported_by_username?: string | null;
+  reported_by_role?: string | null;
+  is_verified_donor_report: boolean;
+  reporter_name: string;
+  reporter_contact: string;
+  reporter_email: string;
+  status: IssueReportStatus;
+  review_notes: string;
+  reviewed_by?: number | null;
+  reviewed_by_username?: string | null;
+  reviewed_at?: string | null;
+  pledged_by?: number | null;
+  pledged_by_username?: string | null;
+  pledged_by_name?: string | null;
+  pledge_note: string;
+  pledged_at?: string | null;
+  converted_need_item?: number | null;
+  converted_need_name?: string | null;
+  created_at: string;
+  updated_at: string;
+  resolved_at?: string | null;
+  expires_at?: string | null;
+  expires_in_hours?: number | null;
+}
+
+export interface IssueChallengeResponse {
+  challenge_token: string;
+  question: string;
+  min_delay_seconds: number;
+}
+
+export interface SubmitIssueReportInput {
+  organization: number;
+  title: string;
+  category: IssueReportCategory;
+  location_detail?: string;
+  message: string;
+  photoFile?: File | null;
+  reporter_name: string;
+  reporter_contact?: string;
+  reporter_email?: string;
+  challenge_token?: string;
+  challenge_answer?: string;
+  website_url?: string; // Honeypot field (always left blank by real users)
+}
+
+export const getIssueChallenge = async (): Promise<IssueChallengeResponse> => {
+  const response = await fetch(`${API_BASE_URL}/issue-reports/challenge/`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new Error("Could not load anti-bot verification challenge.");
+  }
+  return response.json();
+};
+
+export const getIssueReports = async (params?: {
+  scope?: "all" | "mine" | "verified";
+  status?: string;
+  organization?: string | number;
+  category?: string;
+  search?: string;
+}): Promise<CommunityIssueReport[]> => {
+  const query = new URLSearchParams();
+  if (params?.scope) query.set("scope", params.scope);
+  if (params?.status && params.status !== "ALL") query.set("status", params.status);
+  if (params?.organization && params.organization !== "ALL") {
+    query.set("organization", String(params.organization));
+  }
+  if (params?.category && params.category !== "ALL") query.set("category", params.category);
+  if (params?.search?.trim()) query.set("search", params.search.trim());
+  const qs = query.toString() ? `?${query.toString()}` : "";
+  const response = await fetchAPI<
+    ApiListResponse<CommunityIssueReport> | CommunityIssueReport[]
+  >(`/issue-reports/${qs}`);
+  return unwrapListResponse(response);
+};
+
+export const submitIssueReport = async (
+  input: SubmitIssueReportInput,
+): Promise<CommunityIssueReport> => {
+  const formData = new FormData();
+  formData.append("organization", String(input.organization));
+  formData.append("title", input.title);
+  formData.append("category", input.category);
+  formData.append("location_detail", input.location_detail || "");
+  formData.append("message", input.message);
+  formData.append("reporter_name", input.reporter_name);
+  formData.append("reporter_contact", input.reporter_contact || "");
+  formData.append("reporter_email", input.reporter_email || "");
+  if (input.photoFile) {
+    formData.append("photo", input.photoFile);
+  }
+  if (input.challenge_token) {
+    formData.append("challenge_token", input.challenge_token);
+  }
+  if (input.challenge_answer !== undefined) {
+    formData.append("challenge_answer", input.challenge_answer);
+  }
+  formData.append("website_url", input.website_url || "");
+
+  let token: string | null = null;
+  if (typeof window !== "undefined") {
+    token = localStorage.getItem("accessToken");
+  }
+
+  let response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: formData,
+  });
+
+  // If access token expired while logged in, attempt refresh once; if guest, leave unauthenticated
+  if (response.status === 401 && token && typeof window !== "undefined") {
+    const newToken = await refreshAccessToken();
+    response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+      method: "POST",
+      headers: {
+        ...(newToken ? { Authorization: `Bearer ${newToken}` } : {}),
+      },
+      body: formData,
+    });
+  }
+
+  if (!response.ok) {
+    let message = `Failed to submit issue report (${response.status})`;
+    try {
+      const errData = await response.json();
+      if (typeof errData === "string") {
+        message = errData;
+      } else if (errData.error) {
+        message = errData.error;
+      } else if (errData.detail) {
+        message = errData.detail;
+      } else {
+        const firstKey = Object.keys(errData)[0];
+        if (firstKey) {
+          const val = errData[firstKey];
+          message = `${firstKey}: ${Array.isArray(val) ? val[0] : val}`;
+        }
+      }
+    } catch {
+      // keep default message
+    }
+    throw new Error(message);
+  }
+
+  return response.json();
+};
+
+export const verifyIssueReport = (
+  id: string,
+  review_notes?: string,
+): Promise<CommunityIssueReport> =>
+  fetchAPI<CommunityIssueReport>(`/issue-reports/${id}/verify/`, {
+    method: "POST",
+    body: JSON.stringify({ review_notes: review_notes || "" }),
+  });
+
+export const resolveIssueReport = (
+  id: string,
+  retention_days = 7,
+  review_notes?: string,
+): Promise<CommunityIssueReport | { status: string; reference_code: string }> =>
+  fetchAPI<CommunityIssueReport | { status: string; reference_code: string }>(
+    `/issue-reports/${id}/resolve/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ retention_days, review_notes: review_notes || "" }),
+    },
+  );
+
+export const rejectIssueReport = (
+  id: string,
+  review_notes?: string,
+): Promise<CommunityIssueReport> =>
+  fetchAPI<CommunityIssueReport>(`/issue-reports/${id}/reject/`, {
+    method: "POST",
+    body: JSON.stringify({ review_notes: review_notes || "Marked as invalid or spam." }),
+  });
+
+export const contributeToIssueReport = (
+  id: string,
+  pledge_note: string,
+): Promise<CommunityIssueReport> =>
+  fetchAPI<CommunityIssueReport>(`/issue-reports/${id}/contribute/`, {
+    method: "POST",
+    body: JSON.stringify({ pledge_note }),
+  });
+
+export const convertIssueToNeed = (
+  id: string,
+  options?: { priority?: "CRITICAL" | "ESSENTIAL" | "NICE"; quantity_required?: number; unit?: "UNIT" | "BOX" | "KG" | "LITER" },
+): Promise<CommunityIssueReport> =>
+  fetchAPI<CommunityIssueReport>(`/issue-reports/${id}/convert-to-need/`, {
+    method: "POST",
+    body: JSON.stringify(options || {}),
+  });
+
+export const deleteIssueReport = (id: string): Promise<void> =>
+  fetchAPI<void>(`/issue-reports/${id}/`, {
+    method: "DELETE",
+  });
+
+export const purgeExpiredIssueReports = (): Promise<{ purged_count: number }> =>
+  fetchAPI<{ purged_count: number }>(`/issue-reports/purge-expired/`, {
+    method: "POST",
+  });
+
+
+

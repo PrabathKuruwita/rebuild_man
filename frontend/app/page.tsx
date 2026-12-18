@@ -16,6 +16,7 @@ import {
 import StandardLoader from "@/components/StandardLoader";
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import { useAuth } from "@/lib/AuthContext";
+import { useTheme } from "@/lib/ThemeContext";
 import DonorDashboard from "@/components/DonorDashboard";
 import AnimatedStat from "@/components/AnimatedStat";
 import AnalyticsLineChart from "@/components/AnalyticsLineChart";
@@ -138,7 +139,7 @@ const testimonials: TestimonialItem[] = [
   {
     id: 1,
     quote:
-      "Parithyaga has completely transformed how we receive supplies. The transparency gives donors confidence, and we get exactly what we need, when we need it most.",
+      "NeedMap has completely transformed how we receive supplies. The transparency gives donors confidence, and we get exactly what we need, when we need it most.",
     name: "Dr. Samarakoon",
     designation: "Director",
     organization: "Regional Hospital",
@@ -200,6 +201,8 @@ export default function Home() {
   const [recentDonations, setRecentDonations] = useState<PublicDonation[]>([]);
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const { user, loading: authLoading } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
   const [statsVisible, setStatsVisible] = useState(false);
   const [storiesVisible, setStoriesVisible] = useState(false);
   const statsSectionRef = useRef<HTMLElement | null>(null);
@@ -428,7 +431,7 @@ export default function Home() {
       highlight: "Organizations",
       suffix: " that need it most.",
       subtext:
-        "Parithyaga connects generous donors with verified organizations across Sri Lanka. Browse real, urgent needs, and contribute in minutes.",
+        "NeedMap connects generous donors with verified organizations across Sri Lanka. Browse real, urgent needs, and contribute in minutes.",
     },
     {
       prefix: "Empowering verified ",
@@ -728,13 +731,26 @@ export default function Home() {
         <div className="absolute inset-0 z-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=1920&q=80"
-            alt="Hero Background"
+            src="/images/hero-hospital-impact-light.jpg"
+            alt="Donor delivering essential hospital medical supplies to healthcare staff"
             loading="eager"
             fetchPriority="high"
-            className="w-full h-full object-cover opacity-60 animate-slow-zoom"
+            className={`absolute inset-0 w-full h-full object-cover object-center animate-slow-zoom transition-opacity duration-500 ${
+              isDark ? "opacity-0" : "opacity-80"
+            }`}
           />
-          <div className="absolute inset-0 bg-[#030B1C]/40 mix-blend-multiply"></div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/hero-hospital-impact.jpg"
+            alt="Donor delivering essential hospital medical supplies to healthcare staff"
+            loading="eager"
+            fetchPriority="high"
+            className={`absolute inset-0 w-full h-full object-cover object-center animate-slow-zoom transition-opacity duration-500 ${
+              isDark ? "opacity-80" : "opacity-0"
+            }`}
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#030B1C]/90 via-[#030B1C]/65 to-[#030B1C]/40"></div>
+          <div className="absolute inset-0 bg-gradient-to-b from-[#030B1C]/60 via-transparent to-[#030B1C]/80"></div>
         </div>
 
         {/* Marquee (Live Feed) - Positioned at bottom of hero */}
@@ -1813,7 +1829,7 @@ export default function Home() {
                     We&apos;re an organization
                   </h2>
                   <p className="font-body text-sm text-slate-500 leading-relaxed mt-2 mb-8 max-w-sm">
-                    Join Parithyaga to publish your requirements, manage
+                    Join NeedMap to publish your requirements, manage
                     donations, and reach donors nationwide.
                   </p>
                   <Link
@@ -1857,8 +1873,8 @@ export default function Home() {
               <Link href="/" className="flex items-center gap-3 inline-block">
                 <div className="w-10 h-10 rounded-none flex items-center justify-center shrink-0 overflow-hidden">
                   <Image
-                    src="/images/Parithyaga_Logo.png"
-                    alt="Parithyaga Logo"
+                    src="/images/NeedMap_Logo.png"
+                    alt="NeedMap Logo"
                     width={40}
                     height={40}
                     className="w-full h-full object-contain"
@@ -1866,7 +1882,7 @@ export default function Home() {
                 </div>
                 <div className="flex flex-col">
                   <span className="font-heading text-lg font-semibold text-white">
-                    Parithyaga
+                    NeedMap
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">
                     Donation Platform
@@ -1970,7 +1986,7 @@ export default function Home() {
 
           <div className="pt-8 pb-8 md:pb-0 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-6 font-label text-sm text-slate-400">
             <p className="text-center md:text-left">
-              © {new Date().getFullYear()} Parithyaga Sri Lanka. All rights
+              © {new Date().getFullYear()} NeedMap Sri Lanka. All rights
               reserved.
             </p>
             <div className="flex flex-wrap justify-center gap-6">
