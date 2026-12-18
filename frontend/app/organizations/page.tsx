@@ -21,7 +21,7 @@ import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
 import EditNeedModal from "@/components/EditNeedModal";
 import EditSectionModal from "@/components/EditSectionModal";
 import { useSearchParams } from "next/navigation";
-import { Search, Filter, ChevronDown, X, Phone, Mail, Globe, ExternalLink } from "lucide-react";
+import { Search, Filter, MapPin, ChevronDown, X, Phone, Mail, Globe, ExternalLink } from "lucide-react";
 
 function OrganizationsContent() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -56,6 +56,7 @@ function OrganizationsContent() {
   const [orgToDelete, setOrgToDelete] = useState<Organization | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [orgTypeFilter, setOrgTypeFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const fetchOrganizations = async () => {
@@ -229,12 +230,23 @@ function OrganizationsContent() {
     "Other"
   ];
 
+  const districts = Array.from(
+    new Set(
+      organizations
+        .map((org) => org.district?.trim())
+        .filter((district): district is string => Boolean(district))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const filteredOrgs = organizations.filter((org) => {
     const matchesSearch = org.name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = orgTypeFilter
       ? org.org_type?.toLowerCase() === orgTypeFilter.toLowerCase()
       : true;
-    return matchesSearch && matchesType;
+    const matchesDistrict = districtFilter
+      ? org.district?.trim().toLowerCase() === districtFilter.toLowerCase()
+      : true;
+    return matchesSearch && matchesType && matchesDistrict;
   });
 
   if (authLoading || !authorized || loading) return <StandardLoader />;
@@ -321,14 +333,14 @@ function OrganizationsContent() {
       ) : user?.role === "ADMIN" && !organization ? (
         <div className="space-y-8">
           {/* Search & Filter Controls */}
-          <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200 flex flex-col sm:flex-row gap-4 items-center transition-all duration-300">
+          <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200 flex flex-col md:flex-row gap-4 items-center transition-all duration-300">
             <div className="relative flex-1 w-full">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                 <Search size={18} />
               </span>
               <input
                 type="text"
-                placeholder="Search by name or organization..."
+                placeholder="Search by organization name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:border-blue-500 transition-all duration-200 h-11"
@@ -343,7 +355,7 @@ function OrganizationsContent() {
               )}
             </div>
             
-            <div className="relative w-full sm:w-64 flex-shrink-0">
+            <div className="relative w-full md:w-64 flex-shrink-0">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                 <Filter size={18} />
               </span>
@@ -356,6 +368,27 @@ function OrganizationsContent() {
                 {orgTypes.map((type) => (
                   <option key={type} value={type}>
                     {type}
+                  </option>
+                ))}
+              </select>
+              <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
+                <ChevronDown size={18} />
+              </span>
+            </div>
+
+            <div className="relative w-full md:w-52 flex-shrink-0">
+              <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                <MapPin size={18} />
+              </span>
+              <select
+                value={districtFilter}
+                onChange={(e) => setDistrictFilter(e.target.value)}
+                className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:border-blue-500 appearance-none transition-all duration-200 h-11"
+              >
+                <option value="">All Districts</option>
+                {districts.map((district) => (
+                  <option key={district} value={district}>
+                    {district}
                   </option>
                 ))}
               </select>
@@ -484,7 +517,7 @@ function OrganizationsContent() {
               </svg>
               <h3 className="text-lg font-bold text-slate-900 mb-2">No Matching Organizations</h3>
               <p className="text-sm text-slate-500">
-                No organizations match your current search or type filtering criteria.
+                No organizations match your current search or filter criteria.
               </p>
             </div>
           )}

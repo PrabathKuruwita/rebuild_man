@@ -455,7 +455,7 @@ export default function AdvancedSriLankaMap({
       {isLoading && (
         <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-indigo-700 flex items-center justify-center z-50">
           <div className="text-white text-center">
-            <StandardLoader variant="section" size="lg" tone="light" label="Loading Sri Lanka Map..." className="py-0" />
+            <StandardLoader variant="section" tone="light" className="py-0" />
             <p className="text-xs text-blue-100 mt-1">
               Initializing 9 hospital locations
             </p>

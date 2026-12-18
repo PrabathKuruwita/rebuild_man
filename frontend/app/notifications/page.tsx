@@ -211,7 +211,7 @@ function NotificationsContent() {
           {/* List Content */}
           <div className="divide-y divide-slate-100">
             {notificationsLoading ? (
-              <StandardLoader variant="section" label="Loading notifications..." />
+              <StandardLoader variant="section" />
             ) : filteredNotifications.length === 0 ? (
               <div className="p-12 sm:p-16 text-center text-slate-400">
                 <Inbox size={48} className="mx-auto mb-4 text-slate-300" />

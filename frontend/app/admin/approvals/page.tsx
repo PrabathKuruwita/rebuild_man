@@ -322,11 +322,11 @@ export default function ApprovalsPage() {
           <>
             {/* Search and Filters */}
             <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-gray-100 flex flex-col md:flex-row gap-4 items-center justify-between transition-all duration-300 hover:shadow-md">
-              <div className="search-bar-container">
+              <div className="search-bar-container flex-1 !max-w-none">
                 <Search className="search-bar-icon" />
                 <input
                   type="text"
-                  placeholder="Search by name or organization..."
+                  placeholder="Search by organization admin name or organization name..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="search-bar-input"

@@ -902,9 +902,7 @@ export default function Home() {
                 ) : (
                   <StandardLoader
                     variant="section"
-                    size="md"
                     tone="light"
-                    label="Finding critical needs..."
                     className="py-8"
                   />
                 )}

@@ -82,7 +82,7 @@ export default function StandardLoader({
   className = "",
 }: StandardLoaderProps) {
   const resolvedSize: StandardLoaderSize =
-    size ?? (variant === "page" ? "lg" : variant === "section" ? "md" : "sm");
+    size ?? (variant === "inline" ? "sm" : "lg");
   const resolvedTone: StandardLoaderTone =
     tone ?? (variant === "inline" ? "current" : "primary");
   const resolvedShowLabel = showLabel ?? variant !== "inline";
