@@ -1,6 +1,17 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import {
+  PaletteId,
+  DEFAULT_PALETTE_ID,
+  DEFAULT_CUSTOM_HEX,
+  PALETTE_STORAGE_KEY,
+  applyPaletteToDOM,
+  getSavedPalette,
+  savePalette,
+  normalizeHex,
+} from "./colorPalettes";
 
 type Theme = "light" | "dark";
 
@@ -8,12 +19,20 @@ interface ThemeContextType {
   theme: Theme;
   toggleTheme: () => void;
   setTheme: (theme: Theme) => void;
+  palette: PaletteId;
+  customColor: string;
+  setPalette: (palette: PaletteId, customHex?: string) => void;
+  resetPalette: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: "light",
   toggleTheme: () => {},
   setTheme: () => {},
+  palette: DEFAULT_PALETTE_ID,
+  customColor: DEFAULT_CUSTOM_HEX,
+  setPalette: () => {},
+  resetPalette: () => {},
 });
 
 function applyThemeToDOM(newTheme: Theme) {
@@ -31,32 +50,75 @@ function applyThemeToDOM(newTheme: Theme) {
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Always initialize as "light" so Server-Side Rendering (SSR) and initial Client Hydration match 100%
-  const [theme, setThemeState] = useState<Theme>("light");
+  // Always initialize as "light" and default palette so SSR and initial Client Hydration match 100%
+  const pathname = usePathname();
+  const isHomePage = pathname === "/";
+  const [storedTheme, setStoredTheme] = useState<Theme>("light");
+  const [palette, setPaletteState] = useState<PaletteId>(DEFAULT_PALETTE_ID);
+  const [customColor, setCustomColorState] = useState<string>(DEFAULT_CUSTOM_HEX);
 
-  // After hydration on the client, sync state from localStorage
+  const effectiveTheme: Theme = isHomePage ? "light" : storedTheme;
+
+  // After hydration on the client, sync theme and color palette from localStorage
   useEffect(() => {
     const saved = localStorage.getItem("needmap-theme");
     const resolvedTheme: Theme = saved === "dark" ? "dark" : "light";
-    applyThemeToDOM(resolvedTheme);
-    if (resolvedTheme !== "light") {
-      const t = setTimeout(() => setThemeState(resolvedTheme), 0);
-      return () => clearTimeout(t);
-    }
+    const onHomePage = window.location.pathname === "/";
+    applyThemeToDOM(onHomePage ? "light" : resolvedTheme);
+
+    const savedPalette = getSavedPalette();
+    applyPaletteToDOM(savedPalette.id, savedPalette.customHex);
+
+    const t = setTimeout(() => {
+      if (resolvedTheme !== "light") {
+        setStoredTheme(resolvedTheme);
+      }
+      if (
+        savedPalette.id !== DEFAULT_PALETTE_ID ||
+        savedPalette.customHex !== DEFAULT_CUSTOM_HEX
+      ) {
+        setPaletteState(savedPalette.id);
+        setCustomColorState(savedPalette.customHex);
+      }
+    }, 0);
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === PALETTE_STORAGE_KEY) {
+        const updated = getSavedPalette();
+        applyPaletteToDOM(updated.id, updated.customHex);
+        setPaletteState(updated.id);
+        setCustomColorState(updated.customHex);
+      } else if (e.key === "needmap-theme") {
+        const nextTheme: Theme = e.newValue === "dark" ? "dark" : "light";
+        setStoredTheme(nextTheme);
+        applyThemeToDOM(window.location.pathname === "/" ? "light" : nextTheme);
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("storage", handleStorageChange);
+    };
   }, []);
 
+  // Keep DOM class synchronized with route and saved theme (Home page always stays in Light mode)
+  useEffect(() => {
+    applyThemeToDOM(effectiveTheme);
+  }, [effectiveTheme]);
+
   const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
-    applyThemeToDOM(newTheme);
+    setStoredTheme(newTheme);
+    applyThemeToDOM(isHomePage ? "light" : newTheme);
     if (typeof window !== "undefined") {
       localStorage.setItem("needmap-theme", newTheme);
     }
   };
 
   const toggleTheme = () => {
-    setThemeState((prev) => {
+    setStoredTheme((prev) => {
       const next: Theme = prev === "dark" ? "light" : "dark";
-      applyThemeToDOM(next);
+      applyThemeToDOM(isHomePage ? "light" : next);
       if (typeof window !== "undefined") {
         localStorage.setItem("needmap-theme", next);
       }
@@ -64,8 +126,34 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const setPalette = (nextPalette: PaletteId, customHex?: string) => {
+    const resolvedHex = customHex ? normalizeHex(customHex) : customColor;
+    setPaletteState(nextPalette);
+    if (customHex) {
+      setCustomColorState(resolvedHex);
+    }
+    applyPaletteToDOM(nextPalette, resolvedHex);
+    savePalette(nextPalette, resolvedHex);
+  };
+
+  const resetPalette = () => {
+    setPaletteState(DEFAULT_PALETTE_ID);
+    applyPaletteToDOM(DEFAULT_PALETTE_ID, customColor);
+    savePalette(DEFAULT_PALETTE_ID, customColor);
+  };
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme: effectiveTheme,
+        toggleTheme,
+        setTheme,
+        palette,
+        customColor,
+        setPalette,
+        resetPalette,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

@@ -1,0 +1,18 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="needmap-tab-pin" x1="12" y1="6" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="55%" stop-color="#14b8a6" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+    <linearGradient id="needmap-tab-ring" x1="16" y1="52" x2="48" y2="59" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+  </defs>
+  <ellipse cx="32" cy="55.5" rx="15" ry="4.2" stroke="url(#needmap-tab-ring)" stroke-width="2.1" opacity="0.4" />
+  <ellipse cx="32" cy="55.5" rx="7.5" ry="2.2" stroke="url(#needmap-tab-ring)" stroke-width="1.9" opacity="0.75" />
+  <path d="M32 13C26.5 6 17 5.5 12.5 12.5C8 19.5 10.5 30 32 52C53.5 30 56 19.5 51.5 12.5C47 5.5 37.5 6 32 13Z" fill="url(#needmap-tab-pin)" />
+  <rect x="29.75" y="17.5" width="4.5" height="13" rx="2" fill="#ffffff" />
+  <rect x="25.5" y="21.75" width="13" height="4.5" rx="2" fill="#ffffff" />
+</svg>

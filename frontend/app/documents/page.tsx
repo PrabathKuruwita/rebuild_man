@@ -7,6 +7,7 @@ import DocumentUploadForm from "@/components/DocumentUploadForm";
 import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
 import { PageLoading } from "@/components/LoadingSpinner";
 import { useAdminGuard } from "@/lib/useAuthGuard";
+import { Plus, FileText, FileCheck2 } from "lucide-react";
 
 export default function DocumentsPage() {
   const router = useRouter();
@@ -36,11 +37,8 @@ export default function DocumentsPage() {
   }
 
   const handleUpload = async (file: File) => {
-    // In a real app, you'd call the API here
     console.log("Uploading file:", file.name);
-    // Simulate upload delay
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    // Refresh documents list
     const docs = await getDocuments();
     setDocuments(docs);
   };
@@ -55,34 +53,23 @@ export default function DocumentsPage() {
   if (loading) return <PageLoading />;
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      {/* Header */}
-      <div className="page-header-container flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      {/* Compact Enterprise Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="page-title">
+          <h1 className="text-lg font-semibold tracking-tight text-slate-900">
             Document Processing
           </h1>
-          <p className="page-subtitle">
+          <p className="text-xs text-slate-500 mt-0.5">
             Upload PDF documents for AI-powered needs extraction
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowManualForm(true)}
-          className="bg-primary hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 flex-shrink-0"
+          className="px-3.5 py-2 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 4v16m8-8H4"
-            />
-          </svg>
+          <Plus className="w-3.5 h-3.5" />
           Add Need Manually
         </button>
       </div>
@@ -95,40 +82,38 @@ export default function DocumentsPage() {
         />
       )}
 
-      <div className="grid gap-8 lg:grid-cols-3">
-        {/* Upload Form */}
-        <div className="lg:col-span-1">
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 grid gap-5 lg:grid-cols-12 items-start">
+        {/* Upload Form + How it works */}
+        <div className="lg:col-span-4 space-y-4">
           <DocumentUploadForm onUpload={handleUpload} />
 
-          {/* How it works */}
-          <div className="mt-6 bg-teal-50 rounded-xl p-6">
-            <h4 className="font-semibold text-teal-900 mb-3">How it works</h4>
-            <ol className="space-y-3 text-sm text-teal-800">
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 bg-teal-200 rounded-full flex items-center justify-center text-teal-700 font-medium">
+          <div className="bg-teal-50 border border-teal-200/70 rounded-xl p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-2.5">
+              How it works
+            </h4>
+            <ol className="space-y-2.5 text-xs text-slate-700">
+              <li className="flex items-start gap-2.5">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
                   1
                 </span>
                 <span>
-                  Upload a PDF document containing your organization&apos;s
-                  needs
+                  Upload a PDF document containing your organization&apos;s needs
                 </span>
               </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 bg-teal-200 rounded-full flex items-center justify-center text-teal-700 font-medium">
+              <li className="flex items-start gap-2.5">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
                   2
                 </span>
                 <span>
-                  Our AI analyzes and extracts items with quantities and
-                  priorities
+                  Our AI analyzes and extracts items with quantities and priorities
                 </span>
               </li>
-              <li className="flex gap-3">
-                <span className="flex-shrink-0 w-6 h-6 bg-teal-200 rounded-full flex items-center justify-center text-teal-700 font-medium">
+              <li className="flex items-start gap-2.5">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
                   3
                 </span>
                 <span>
-                  Review and approve the extracted data before adding to the
-                  system
+                  Review and approve the extracted data before adding to the system
                 </span>
               </li>
             </ol>
@@ -136,61 +121,60 @@ export default function DocumentsPage() {
         </div>
 
         {/* Documents List */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-            <div className="px-6 py-4 border-b border-gray-100">
-              <h3 className="font-semibold text-gray-900">
+        <div className="lg:col-span-8">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">
                 Uploaded Documents
               </h3>
+              <span className="text-xs text-slate-500 font-medium tabular-nums">
+                {documents.length} files
+              </span>
             </div>
 
             {documents.length > 0 ? (
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-slate-100">
                 {documents.map((doc) => (
-                  <div key={doc.id} className="px-6 py-4 hover:bg-gray-50">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
-                          <svg
-                            className="w-5 h-5 text-red-600"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"
-                            />
-                          </svg>
+                  <div
+                    key={doc.id}
+                    className="px-4 py-3 hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 bg-rose-50 border border-rose-200/70 rounded-lg flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4 text-rose-600" />
                         </div>
-                        <div>
-                          <p className="font-medium text-gray-900">
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                             Document #{doc.id}
                           </p>
-                          <p className="text-sm text-gray-500">
-                            Uploaded{" "}
-                            {new Date(doc.uploaded_at).toLocaleDateString()}
+                          <p className="text-[11px] text-slate-500 tabular-nums">
+                            Uploaded {new Date(doc.uploaded_at).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-2 shrink-0">
                         <span
-                          className={`px-3 py-1 text-xs font-medium rounded-full ${statusColors[doc.status]}`}
+                          className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${statusColors[doc.status]}`}
                         >
                           {statusLabels[doc.status]}
                         </span>
 
                         {doc.status === "PROCESSED" && (
-                          <button className="px-3 py-1 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors">
+                          <button
+                            type="button"
+                            className="px-2.5 py-1 text-xs font-semibold text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
+                          >
                             Review
                           </button>
                         )}
 
                         {doc.status === "APPROVED" && (
-                          <button className="px-3 py-1 text-sm font-medium text-green-600 bg-green-50 rounded-lg hover:bg-green-100 transition-colors">
+                          <button
+                            type="button"
+                            className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer"
+                          >
                             View Items
                           </button>
                         )}
@@ -199,11 +183,11 @@ export default function DocumentsPage() {
 
                     {/* AI Extracted Preview */}
                     {doc.status === "PROCESSED" && doc.ai_extracted_json && (
-                      <div className="mt-4 p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm font-medium text-gray-700 mb-2">
-                          AI Extracted Data Preview:
+                      <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                          AI Extracted Data Preview
                         </p>
-                        <pre className="text-xs text-gray-600 overflow-x-auto">
+                        <pre className="text-xs text-slate-700 overflow-x-auto">
                           {JSON.stringify(doc.ai_extracted_json, null, 2)}
                         </pre>
                       </div>
@@ -212,22 +196,12 @@ export default function DocumentsPage() {
                 ))}
               </div>
             ) : (
-              <div className="px-6 py-12 text-center">
-                <svg
-                  className="w-12 h-12 text-gray-300 mx-auto mb-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                  />
-                </svg>
-                <p className="text-gray-500">No documents uploaded yet</p>
-                <p className="text-sm text-gray-400 mt-1">
+              <div className="px-6 py-10 text-center">
+                <FileCheck2 className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-slate-800">
+                  No documents uploaded yet
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
                   Upload a PDF to get started
                 </p>
               </div>

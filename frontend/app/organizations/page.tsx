@@ -20,7 +20,23 @@ import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
 import EditNeedModal from "@/components/EditNeedModal";
 import EditSectionModal from "@/components/EditSectionModal";
 import { useSearchParams } from "next/navigation";
-import { Search, Filter, ChevronDown, X, Phone, Mail, Globe, ExternalLink } from "lucide-react";
+import {
+  Search,
+  Filter,
+  ChevronDown,
+  X,
+  Phone,
+  Mail,
+  Globe,
+  ExternalLink,
+  Building2,
+  Plus,
+  Pencil,
+  Trash2,
+  ArrowLeft,
+  Layers,
+  AlertTriangle,
+} from "lucide-react";
 
 function OrganizationsContent() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -232,99 +248,79 @@ function OrganizationsContent() {
   if (authLoading || !authorized || loading) return <PageLoading />;
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-8 border-b border-slate-100 pb-5">
-        <div className="flex-1">
-          <h1 className="page-title">
-            {user?.role === "ADMIN" ? "Organizations" : "Organization"}
-          </h1>
-          <p className="page-subtitle">
-            {user?.role === "ADMIN"
-              ? `View all organizations (Total: ${organizations.length})`
-              : "View and manage the organization"}
-          </p>
-        </div>
-
-        {/* Action Buttons - Only for ORG_ADMIN now, ADMIN has buttons on cards */}
-        {organization && user?.role === "ORG_ADMIN" && (
-          <div className="flex items-center gap-3">
-            <Link
-              href={`/organizations/${organization.id}/edit`}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                />
-              </svg>
-              Edit Organization
-            </Link>
-            <button
-              onClick={() => setShowDeleteConfirm(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-            >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
-              Delete Organization
-            </button>
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      {/* Compact Enterprise Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+              {user?.role === "ADMIN" ? "Organizations" : "Organization"}
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {user?.role === "ADMIN"
+                ? `View and manage all registered organizations (${organizations.length} total)`
+                : "View and manage your organization profile, sections, and active needs"}
+            </p>
           </div>
-        )}
+
+          {organization && user?.role === "ORG_ADMIN" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={`/organizations/${organization.id}/edit`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit Organization
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete Organization
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Content */}
+      {/* Main Content */}
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
       {user?.role === "ADMIN" && !organization ? (
-        <div className="space-y-8">
-          {/* Search & Filter Controls */}
-          <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200 flex flex-col sm:flex-row gap-4 items-center transition-all duration-300">
+        <div className="space-y-4">
+          {/* Compact Search & Filter Bar */}
+          <div className="bg-white rounded-xl p-3 border border-slate-200 flex flex-col sm:flex-row gap-3 items-center">
             <div className="relative flex-1 w-full">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                <Search size={18} />
+                <Search size={15} />
               </span>
               <input
                 type="text"
                 placeholder="Search by name or organization..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:border-blue-500 transition-all duration-200 h-11"
+                className="w-full pl-9 pr-9 h-9 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
               />
               {searchTerm && (
                 <button
+                  type="button"
                   onClick={() => setSearchTerm("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 rounded-r-lg"
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
-                  <X size={16} />
+                  <X size={14} />
                 </button>
               )}
             </div>
-            
-            <div className="relative w-full sm:w-64 flex-shrink-0">
+
+            <div className="relative w-full sm:w-56 shrink-0">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                <Filter size={18} />
+                <Filter size={15} />
               </span>
               <select
                 value={orgTypeFilter}
                 onChange={(e) => setOrgTypeFilter(e.target.value)}
-                className="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:border-blue-500 appearance-none transition-all duration-200 h-11"
+                className="w-full pl-9 pr-9 h-9 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 appearance-none transition-colors"
               >
                 <option value="">All Organization Types</option>
                 {orgTypes.map((type) => (
@@ -334,71 +330,59 @@ function OrganizationsContent() {
                 ))}
               </select>
               <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-                <ChevronDown size={18} />
+                <ChevronDown size={15} />
               </span>
             </div>
           </div>
 
           {filteredOrgs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredOrgs.map((org) => (
                 <div
                   key={org.id}
-                  className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between hover:shadow-md transition-shadow"
+                  className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between hover:border-slate-300 transition-colors"
                 >
                   <div>
-                    <div className="flex items-center gap-3 mb-4">
-                      <div className="w-10 h-10 bg-teal-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                        <svg
-                          className="w-6 h-6 text-primary"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                          />
-                        </svg>
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-9 h-9 bg-teal-50 border border-teal-200/70 rounded-lg flex items-center justify-center shrink-0 text-primary">
+                        <Building2 className="w-4 h-4" />
                       </div>
-                      <div>
-                        <h2 className="font-bold text-gray-900 line-clamp-1">
+                      <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-slate-900 truncate">
                           {org.name}
                         </h2>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className="text-[10px] px-2 py-0.5 bg-teal-50 text-primary border border-teal-100 rounded font-bold uppercase tracking-wider">
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-teal-50 text-primary border border-teal-200/70 rounded font-semibold uppercase tracking-wider">
                             {org.org_type}
                           </span>
-                          <span className="text-[10px] px-2 py-0.5 bg-emerald-500/20 text-emerald-700 border border-emerald-500/30 rounded font-bold uppercase tracking-wider">
+                          <span className="text-[10px] px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold uppercase tracking-wider">
                             Active
                           </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="space-y-2 mb-6">
-                      <div className="flex justify-between text-sm">
+                    <div className="space-y-1.5 mb-4 text-xs">
+                      <div className="flex justify-between gap-2">
                         <span className="text-slate-500">Reg:</span>
-                        <span className="text-slate-900 font-medium">
+                        <span className="text-slate-900 font-medium tabular-nums">
                           {org.registration_number}
                         </span>
                       </div>
-                      <div className="flex justify-between text-sm">
+                      <div className="flex justify-between gap-2">
                         <span className="text-slate-500">District:</span>
                         <span className="text-slate-900 font-medium">
                           {org.district}
                         </span>
                       </div>
                       {org.phone && (
-                        <div className="flex justify-between text-sm">
+                        <div className="flex justify-between gap-2">
                           <span className="text-slate-500">Phone:</span>
-                          <span className="text-slate-900">{org.phone}</span>
+                          <span className="text-slate-900 tabular-nums">{org.phone}</span>
                         </div>
                       )}
                       {org.email_contact && (
-                        <div className="flex justify-between text-sm">
+                        <div className="flex justify-between gap-2">
                           <span className="text-slate-500">Email:</span>
                           <span className="text-slate-900 truncate ml-2">
                             {org.email_contact}
@@ -408,115 +392,70 @@ function OrganizationsContent() {
                     </div>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 pt-3 border-t border-slate-100">
                     <button
+                      type="button"
                       onClick={() => setOrganization(org)}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors text-xs font-semibold cursor-pointer"
                     >
                       View Details
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         setOrgToDelete(org);
                         setShowDeleteConfirm(true);
                       }}
-                      className="inline-flex items-center justify-center p-2 bg-red-50 text-red-600 border border-red-100 rounded-lg hover:bg-red-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                      className="inline-flex items-center justify-center p-1.5 bg-white text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                       title="Delete Organization"
                     >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                        />
-                      </svg>
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-100 p-16 text-center shadow-xs">
-              <svg
-                className="w-16 h-16 text-slate-300 mx-auto mb-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">No Matching Organizations</h3>
-              <p className="text-sm text-slate-500">
+            <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+              <Search className="w-8 h-8 text-slate-300 mx-auto mb-2.5" />
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">No Matching Organizations</h3>
+              <p className="text-xs text-slate-500">
                 No organizations match your current search or type filtering criteria.
               </p>
             </div>
           )}
         </div>
       ) : organization ? (
-        <div className="bg-white rounded-none shadow-sm border border-gray-200 p-4 sm:p-5 transition-all">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5">
           {user?.role === "ADMIN" && (
             <button
+              type="button"
               onClick={() => setOrganization(null)}
-              className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 text-xs sm:text-sm font-medium text-blue-600 bg-blue-50 rounded-none hover:bg-blue-100 transition-colors"
+              className="mb-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
             >
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                />
-              </svg>
+              <ArrowLeft className="w-3.5 h-3.5" />
               Back to Organizations List
             </button>
           )}
           {/* Compact Header with Icon, Basic Info, Inline Stats, and Collapse Toggle */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-gray-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-200">
             <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-10 h-10 bg-blue-50 border border-blue-200/70 rounded-none flex items-center justify-center flex-shrink-0">
-                <svg
-                  className="w-5 h-5 text-blue-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-                  />
-                </svg>
+              <div className="w-9 h-9 bg-teal-50 border border-teal-200/70 rounded-lg flex items-center justify-center shrink-0 text-primary">
+                <Building2 className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg sm:text-xl font-bold text-gray-900 truncate">
+                  <h2 className="text-base font-semibold text-slate-900 truncate">
                     {organization.name}
                   </h2>
                   {organization.org_type && (
-                    <span className="inline-flex items-center px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200/60 text-xs font-bold uppercase tracking-wider rounded-none">
+                    <span className="inline-flex items-center px-2 py-0.5 bg-teal-50 text-primary border border-teal-200/70 text-[10px] font-semibold uppercase tracking-wider rounded-md">
                       {organization.org_type}
                     </span>
                   )}
                   {organization.established_year && (
-                    <span className="text-xs text-gray-500 font-medium">
-                      Est: {organization.established_year}
+                    <span className="text-xs text-slate-500 font-medium tabular-nums">
+                      Est. {organization.established_year}
                     </span>
                   )}
                 </div>
@@ -525,24 +464,24 @@ function OrganizationsContent() {
 
             {/* Compact Inline Summary Badges + Collapse Button */}
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 text-xs">
-                <span className="text-gray-500 font-medium">Sections:</span>
-                <span className="font-bold text-gray-900">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs tabular-nums">
+                <span className="text-slate-500 font-medium">Sections:</span>
+                <span className="font-semibold text-slate-900">
                   {organization.sections?.length || 0}
                 </span>
               </div>
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 text-xs">
-                <span className="text-gray-500 font-medium">Total Needs:</span>
-                <span className="font-bold text-gray-900">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs tabular-nums">
+                <span className="text-slate-500 font-medium">Total Needs:</span>
+                <span className="font-semibold text-slate-900">
                   {sectionsWithUnfulfilledNeeds?.reduce(
                     (a, s) => a + (s.needs?.length || 0),
                     0,
                   ) || 0}
                 </span>
               </div>
-              <div className="flex items-center gap-2 px-3 py-1.5 bg-red-50 border border-red-200 text-xs">
-                <span className="text-red-700 font-medium">Critical:</span>
-                <span className="font-bold text-red-600">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-rose-50 border border-rose-200 rounded-lg text-xs tabular-nums">
+                <span className="text-rose-700 font-medium">Critical:</span>
+                <span className="font-semibold text-rose-700">
                   {sectionsWithUnfulfilledNeeds?.reduce(
                     (a, s) =>
                       a +
@@ -553,25 +492,16 @@ function OrganizationsContent() {
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => setIsOrgExpanded(!isOrgExpanded)}
-                className="p-1.5 hover:bg-gray-100 border border-gray-200 rounded-none transition-colors flex-shrink-0 cursor-pointer"
+                className="p-1.5 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors shrink-0 cursor-pointer"
                 title={isOrgExpanded ? "Minimize Details" : "Expand Details"}
               >
-                <svg
-                  className={`w-4 h-4 text-gray-600 transition-transform ${
+                <ChevronDown
+                  className={`w-4 h-4 text-slate-500 transition-transform ${
                     isOrgExpanded ? "rotate-180" : ""
                   }`}
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 14l-7 7m0 0l-7-7"
-                  />
-                </svg>
+                />
               </button>
             </div>
           </div>
@@ -579,43 +509,43 @@ function OrganizationsContent() {
           {/* Compact Multi-Column Metadata Grid - Collapsible */}
           {isOrgExpanded && (
             <div className="pt-3.5 space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pb-3 border-b border-gray-100 text-xs sm:text-sm">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pb-3 border-b border-slate-100 text-xs">
                 <div className="min-w-0">
-                  <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
                     Registration
                   </h3>
-                  <p className="text-gray-900 font-semibold truncate">
+                  <p className="text-slate-900 font-semibold truncate tabular-nums">
                     {organization.registration_number}
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
                     District
                   </h3>
-                  <p className="text-gray-900 font-semibold truncate">
+                  <p className="text-slate-900 font-semibold truncate">
                     {organization.district}
                   </p>
                 </div>
                 {organization.address && (
                   <div className="min-w-0">
-                    <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5">
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
                       Address
                     </h3>
-                    <p className="text-gray-900 font-medium truncate" title={organization.address}>
+                    <p className="text-slate-900 font-medium truncate" title={organization.address}>
                       {organization.address}
                     </p>
                   </div>
                 )}
                 {organization.phone && (
                   <div className="min-w-0">
-                    <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
-                      <Phone size={12} className="text-slate-400 shrink-0" />
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                      <Phone size={11} className="text-slate-400 shrink-0" />
                       Phone
                     </h3>
                     <a
                       href={`tel:${organization.phone}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="block text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium truncate"
+                      className="block text-xs text-primary hover:text-teal-700 font-medium truncate tabular-nums"
                       title={organization.phone}
                     >
                       {organization.phone}
@@ -624,15 +554,15 @@ function OrganizationsContent() {
                 )}
                 {organization.email_contact && (
                   <div className="min-w-0">
-                    <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
-                      <Mail size={12} className="text-slate-400 shrink-0" />
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                      <Mail size={11} className="text-slate-400 shrink-0" />
                       Email
                     </h3>
                     <a
                       href={`mailto:${organization.email_contact}`}
                       onClick={(e) => e.stopPropagation()}
                       title={organization.email_contact}
-                      className="block text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium truncate max-w-full"
+                      className="block text-xs text-primary hover:text-teal-700 font-medium truncate max-w-full"
                     >
                       {organization.email_contact}
                     </a>
@@ -640,8 +570,8 @@ function OrganizationsContent() {
                 )}
                 {organization.website && (
                   <div className="min-w-0">
-                    <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-0.5 flex items-center gap-1">
-                      <Globe size={12} className="text-slate-400 shrink-0" />
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                      <Globe size={11} className="text-slate-400 shrink-0" />
                       Website
                     </h3>
                     <a
@@ -650,23 +580,23 @@ function OrganizationsContent() {
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                       title={organization.website}
-                      className="inline-flex items-center gap-1 text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium max-w-full group"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:text-teal-700 font-medium max-w-full group"
                     >
                       <span className="truncate">
                         {organization.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
                       </span>
-                      <ExternalLink size={12} className="shrink-0 text-slate-400 group-hover:text-blue-600 transition-colors" />
+                      <ExternalLink size={11} className="shrink-0 text-slate-400 group-hover:text-primary transition-colors" />
                     </a>
                   </div>
                 )}
               </div>
 
               {organization.description && (
-                <div className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-3 text-xs sm:text-sm">
-                  <h3 className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-2.5 text-xs">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider shrink-0">
                     About:
                   </h3>
-                  <p className="text-gray-700 leading-relaxed">
+                  <p className="text-slate-600 leading-relaxed">
                     {organization.description}
                   </p>
                 </div>
@@ -675,36 +605,25 @@ function OrganizationsContent() {
           )}
 
           {/* Sections & Needs */}
-          <div id="sections-needs" className="mt-5 pt-5 border-t border-gray-100 scroll-mt-24">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-bold text-gray-900">
-                Sections & Needs
+          <div id="sections-needs" className="mt-4 pt-4 border-t border-slate-200 scroll-mt-24">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Sections &amp; Needs
               </h2>
               {user?.role === "ORG_ADMIN" && (
                 <button
+                  type="button"
                   onClick={() => setShowAddSection(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
                 >
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 4v16m8-8H4"
-                    />
-                  </svg>
+                  <Plus className="w-3.5 h-3.5" />
                   Add Section
                 </button>
               )}
             </div>
 
             {organization.sections && organization.sections.length > 0 ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {sectionsWithUnfulfilledNeeds.map((section, index) => (
                   <div id={`section-${section.id}`} key={section.id} className="scroll-mt-6">
                     <SectionAccordion
@@ -752,25 +671,13 @@ function OrganizationsContent() {
                 ))}
               </div>
             ) : (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-                <svg
-                  className="w-16 h-16 text-gray-300 mx-auto mb-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                  />
-                </svg>
-                <h3 className="text-lg font-medium text-gray-900 mb-2">
+              <div className="bg-slate-50 rounded-xl border border-dashed border-slate-200 p-8 text-center">
+                <Layers className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <h3 className="text-sm font-semibold text-slate-900 mb-1">
                   No Sections Yet
                 </h3>
                 {(user?.role === "ADMIN" || user?.role === "ORG_ADMIN") && (
-                  <p className="text-gray-500">
+                  <p className="text-xs text-slate-500">
                     No sections have been added to this organization yet
                   </p>
                 )}
@@ -779,71 +686,36 @@ function OrganizationsContent() {
           </div>
         </div>
       ) : user?.role === "ORG_ADMIN" ? (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-16 text-center">
-          <div className="w-16 h-16 bg-gray-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <svg
-              className="w-8 h-8 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-              />
-            </svg>
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+          <div className="w-12 h-12 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center mx-auto mb-3 text-slate-400">
+            <Building2 className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-2">
+          <h3 className="text-sm font-semibold text-slate-900 mb-1">
             No Organization Yet
           </h3>
-          <p className="text-gray-500 mb-6">
+          <p className="text-xs text-slate-500 mb-5">
             No organization has been registered in the system.
           </p>
           <Link
             href="/organizations/new"
-            className="inline-flex items-center gap-2 px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-teal-700 transition-colors"
           >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 4v16m8-8H4"
-              />
-            </svg>
+            <Plus className="w-3.5 h-3.5" />
             Add Organization
           </Link>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-16 text-center">
-          <div className="w-16 h-16 bg-gray-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-            <svg
-              className="w-8 h-8 text-gray-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-              />
-            </svg>
+        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+          <div className="w-12 h-12 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center mx-auto mb-3 text-slate-400">
+            <Building2 className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-medium text-gray-900 mb-2">
+          <h3 className="text-sm font-semibold text-slate-900 mb-1">
             Organizations
           </h3>
-          <p className="text-gray-500">View all organizations in the system.</p>
+          <p className="text-xs text-slate-500">View all organizations in the system.</p>
         </div>
       )}
+      </div>
 
       {/* Add Section Modal */}
       {showAddSection && organization && (
@@ -887,28 +759,30 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-black/30"
+              className="fixed inset-0 bg-slate-900/40"
               onClick={() => setDeleteNeedConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">
+            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+              <h3 className="text-sm font-semibold text-slate-900 mb-1.5">
                 Delete Need
               </h3>
-              <p className="text-gray-600 mb-6">
+              <p className="text-xs text-slate-600 mb-5">
                 Are you sure you want to delete &quot;
                 <strong>{deleteNeedConfirm.name}</strong>&quot;?
               </p>
-              <div className="flex justify-end gap-3">
+              <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setDeleteNeedConfirm(null)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDeleteNeed(deleteNeedConfirm.id)}
                   disabled={deletingNeed}
-                  className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {deletingNeed ? "Deleting..." : "Delete"}
                 </button>
@@ -935,53 +809,43 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-black/30"
+              className="fixed inset-0 bg-slate-900/40"
               onClick={() => setShowDeleteConfirm(false)}
             />
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                  <svg
-                    className="w-5 h-5 text-red-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                  </svg>
+            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-9 h-9 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-center shrink-0 text-rose-600">
+                  <AlertTriangle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900">
+                  <h3 className="text-sm font-semibold text-slate-900">
                     Delete Organization
                   </h3>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-xs text-slate-500">
                     This action cannot be undone
                   </p>
                 </div>
               </div>
-              <p className="text-gray-700 mb-6">
+              <p className="text-xs text-slate-600 mb-5 leading-relaxed">
                 Are you sure you want to delete{" "}
                 <strong>
                   {(user?.role === "ADMIN" ? orgToDelete : organization)?.name}
                 </strong>
                 ? All sections and needs will be permanently removed.
               </p>
-              <div className="flex justify-end gap-3">
+              <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setShowDeleteConfirm(false)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {deleting ? "Deleting..." : "Delete"}
                 </button>
@@ -996,51 +860,41 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-black/30"
+              className="fixed inset-0 bg-slate-900/40"
               onClick={() => setDeleteSectionConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
-                  <svg
-                    className="w-5 h-5 text-red-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                  </svg>
+            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-9 h-9 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-center shrink-0 text-rose-600">
+                  <AlertTriangle className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900">
+                  <h3 className="text-sm font-semibold text-slate-900">
                     Delete Section
                   </h3>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-xs text-slate-500">
                     This action cannot be undone
                   </p>
                 </div>
               </div>
-              <p className="text-gray-700 mb-6">
+              <p className="text-xs text-slate-600 mb-5 leading-relaxed">
                 Are you sure you want to delete{" "}
                 <strong>{deleteSectionConfirm.name}</strong>? All needs in this
                 section will be permanently removed.
               </p>
-              <div className="flex justify-end gap-3">
+              <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setDeleteSectionConfirm(null)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={confirmDeleteSection}
                   disabled={deletingSection}
-                  className="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   {deletingSection ? "Deleting..." : "Delete"}
                 </button>
@@ -1055,49 +909,39 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-50 overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-black/30"
+              className="fixed inset-0 bg-slate-900/40"
               onClick={() => setEditSectionConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
-                  <svg
-                    className="w-5 h-5 text-blue-600"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                    />
-                  </svg>
+            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-9 h-9 bg-teal-50 border border-teal-200/70 rounded-lg flex items-center justify-center shrink-0 text-primary">
+                  <Pencil className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900">
+                  <h3 className="text-sm font-semibold text-slate-900">
                     Edit Section
                   </h3>
-                  <p className="text-sm text-gray-500">
+                  <p className="text-xs text-slate-500">
                     Modify section details
                   </p>
                 </div>
               </div>
-              <p className="text-gray-700 mb-6">
+              <p className="text-xs text-slate-600 mb-5 leading-relaxed">
                 Edit the section <strong>{editSectionConfirm.name}</strong>? You
                 will be able to update the section name and other details.
               </p>
-              <div className="flex justify-end gap-3">
+              <div className="flex justify-end gap-2">
                 <button
+                  type="button"
                   onClick={() => setEditSectionConfirm(null)}
-                  className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
                   onClick={confirmEditSection}
-                  className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
                 >
                   Edit
                 </button>

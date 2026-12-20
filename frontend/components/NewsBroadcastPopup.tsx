@@ -141,7 +141,7 @@ export default function NewsBroadcastPopup() {
             />
           ) : (
             <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center text-white/90">
-              <div className="w-12 h-12 bg-white/10 border border-white/20 flex items-center justify-center mb-3">
+              <div className="w-12 h-12 rounded-lg bg-white/10 border border-white/20 flex items-center justify-center mb-3">
                 <Sparkles className="w-6 h-6 text-emerald-300" />
               </div>
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
@@ -155,7 +155,7 @@ export default function NewsBroadcastPopup() {
 
           {/* Floating Category Pill Badge in Top-Left Corner */}
           <span
-            className={`absolute top-3 left-3 z-10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider border shadow-md ${badge.className}`}
+            className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-md text-[11px] font-extrabold uppercase tracking-wider border shadow-md ${badge.className}`}
           >
             {badge.label}
           </span>
@@ -196,7 +196,7 @@ export default function NewsBroadcastPopup() {
           <button
             type="button"
             onClick={handleDismiss}
-            className="px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
           >
             Close / Maybe Later
           </button>
@@ -204,7 +204,7 @@ export default function NewsBroadcastPopup() {
           <Link
             href={ctaLink}
             onClick={handleDismiss}
-            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all inline-flex items-center gap-2"
+            className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all inline-flex items-center gap-2"
           >
             <span>{ctaText}</span>
             <ArrowRight className="w-4 h-4" />

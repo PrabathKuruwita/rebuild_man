@@ -21,7 +21,7 @@ spec:
         ports: [{containerPort: 3000}]
         env:
         - name: NEXT_PUBLIC_API_URL
-          value: https://rebuild-app.duckdns.org/api
+          value: https://needmap.rikili.org/api
         - name: BACKEND_URL
           value: http://backend:8000
         readinessProbe:

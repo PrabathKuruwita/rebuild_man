@@ -288,7 +288,7 @@ export default function LoginContent() {
                   <button
                     key={m.id}
                     onClick={() => handleTabChange(m.id)}
-                    className={`group flex items-center gap-3 rounded-none border p-4 text-left transition-all ${active
+                    className={`group flex items-center gap-3 rounded-lg border p-4 text-left transition-all ${active
                         ? `${activeBorderColor} ${activeBgColor} shadow-sm`
                         : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
                       }`}
@@ -324,7 +324,7 @@ export default function LoginContent() {
           <div className="mx-auto mt-8 grid max-w-5xl gap-8 lg:grid-cols-[1fr_320px] lg:items-start">
             {/* Active Card Container */}
             <div className="w-full max-w-xl mx-auto lg:mx-0">
-              <div className="bg-white rounded-none border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up">
+              <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up">
                 <form onSubmit={handleSubmit} className="p-6 sm:p-8">
                   {/* Common Error Display */}
                   {error && (
@@ -359,7 +359,7 @@ export default function LoginContent() {
                   {activeTab === "login" && (
                     <>
                       <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-none bg-primary text-white shadow-sm">
+                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
                           <LogIn className="h-6 w-6" />
                         </div>
                         <h2 className="text-2xl font-bold text-gray-900">
@@ -449,7 +449,7 @@ export default function LoginContent() {
                   {activeTab === "register" && (
                     <>
                       <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-none bg-sky-100 text-sky-500 shadow-sm">
+                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-sky-100 text-sky-500 shadow-sm">
                           <HandHeart className="h-6 w-6" />
                         </div>
                         <h2 className="text-2xl font-bold text-gray-900">
@@ -577,7 +577,7 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-none bg-gray-50 p-3 border border-gray-100">
+                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-3 border border-gray-100">
                           <input
                             id="terms"
                             type="checkbox"
@@ -616,7 +616,7 @@ export default function LoginContent() {
                   {activeTab === "org-admin" && (
                     <>
                       <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-none bg-rose-100 text-rose-500 shadow-sm">
+                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-rose-100 text-rose-500 shadow-sm">
                           <Building2 className="h-6 w-6" />
                         </div>
                         <h2 className="text-2xl font-bold text-gray-900">
@@ -789,7 +789,7 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-none bg-gray-50 p-3 border border-gray-100">
+                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-3 border border-gray-100">
                           <input
                             id="org-terms"
                             type="checkbox"
@@ -830,7 +830,7 @@ export default function LoginContent() {
             </div>
 
             {/* Trust Panel sidebar */}
-            <aside className="rounded-none border border-gray-200 bg-white shadow-sm overflow-hidden sticky top-24 hidden lg:block">
+            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden sticky top-24 hidden lg:block">
               <div className="p-6">
                 <h3 className="text-base font-semibold text-gray-900">
                   Why NeedMap?
@@ -858,7 +858,7 @@ export default function LoginContent() {
                     </span>
                   </li>
                 </ul>
-                <div className="mt-6 rounded-none bg-gray-50 p-4 border border-gray-100">
+                <div className="mt-6 rounded-md bg-gray-50 p-4 border border-gray-100">
                   <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
                     Trusted by
                   </p>

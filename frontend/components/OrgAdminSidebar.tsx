@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard,
@@ -12,16 +11,29 @@ import {
   List,
   Users,
   Building2,
-  ChevronLeft,
-  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sun,
   Moon,
 } from "lucide-react";
 import { useTheme } from "@/lib/ThemeContext";
+import NeedMapLogo from "./NeedMapLogo";
 
 interface OrgAdminSidebarProps {
   isCollapsed: boolean;
   onToggle: () => void;
+}
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ReactNode;
+  active: boolean;
+}
+
+interface NavGroup {
+  title: string;
+  items: NavItem[];
 }
 
 export default function OrgAdminSidebar({
@@ -34,140 +46,209 @@ export default function OrgAdminSidebar({
 
   const isProfileTab = searchParams.get("profile") === "true";
 
-  const navItems = [
+  const navGroups: NavGroup[] = [
     {
-      label: "Dashboard",
-      href: "/org-admin",
-      icon: <LayoutDashboard size={20} />,
-      active: pathname === "/org-admin",
+      title: "Overview",
+      items: [
+        {
+          label: "Dashboard",
+          href: "/org-admin",
+          icon: <LayoutDashboard className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname === "/org-admin",
+        },
+      ],
     },
     {
-      label: "Manage Needs",
-      href: "/organizations#sections-needs",
-      icon: <ClipboardList size={20} />,
-      active: pathname === "/organizations" && !isProfileTab,
+      title: "Hospital Operations",
+      items: [
+        {
+          label: "Manage Needs",
+          href: "/organizations#sections-needs",
+          icon: <ClipboardList className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname === "/organizations" && !isProfileTab,
+        },
+        {
+          label: "Track Donations",
+          href: "/admin/donations",
+          icon: <HeartHandshake className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname.startsWith("/admin/donations"),
+        },
+        {
+          label: "AI Uploads",
+          href: "/documents",
+          icon: <FileText className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname === "/documents",
+        },
+        {
+          label: "Community Issues",
+          href: "/org-admin#community-issues",
+          icon: <Camera className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: false,
+        },
+      ],
     },
     {
-      label: "Track Donations",
-      href: "/admin/donations",
-      icon: <HeartHandshake size={20} />,
-      active: pathname.startsWith("/admin/donations"),
-    },
-    {
-      label: "AI Uploads",
-      href: "/documents",
-      icon: <FileText size={20} />,
-      active: pathname === "/documents",
-    },
-    {
-      label: "All Needs",
-      href: "/needs",
-      icon: <List size={20} />,
-      active: pathname === "/needs",
-    },
-    {
-      label: "Manage Admins",
-      href: "/org-admin/manage-admins",
-      icon: <Users size={20} />,
-      active: pathname === "/org-admin/manage-admins",
-    },
-    {
-      label: "Organization Profile",
-      href: "/organizations?profile=true",
-      icon: <Building2 size={20} />,
-      active: (pathname === "/organizations" && isProfileTab) || (pathname.startsWith("/organizations/") && pathname.endsWith("/edit")),
-    },
-    {
-      label: "Community Issues",
-      href: "/org-admin#community-issues",
-      icon: <Camera size={20} />,
-      active: false,
+      title: "Network & Settings",
+      items: [
+        {
+          label: "All Needs",
+          href: "/needs",
+          icon: <List className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname === "/needs",
+        },
+        {
+          label: "Manage Admins",
+          href: "/org-admin/manage-admins",
+          icon: <Users className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active: pathname === "/org-admin/manage-admins",
+        },
+        {
+          label: "Organization Profile",
+          href: "/organizations?profile=true",
+          icon: <Building2 className="w-[17px] h-[17px]" strokeWidth={1.75} />,
+          active:
+            (pathname === "/organizations" && isProfileTab) ||
+            (pathname.startsWith("/organizations/") && pathname.endsWith("/edit")),
+        },
+      ],
     },
   ];
 
   return (
-    <aside className={`hidden lg:flex flex-col fixed top-0 left-0 bottom-0 bg-white border-r border-slate-200 z-[1030] shadow-xs transition-all duration-300 ${isCollapsed ? "w-20" : "w-64"}`}>
+    <aside
+      className={`admin-flat hidden lg:flex flex-col fixed top-0 left-0 bottom-0 bg-white border-r border-slate-200 z-[1030] transition-[width] duration-200 ${
+        isCollapsed ? "w-20" : "w-64"
+      }`}
+    >
       <div className="flex flex-col flex-1 overflow-y-auto">
-        {/* Sidebar Header with Logo */}
-        <div className={`h-16 sm:h-20 flex items-center px-6 border-b border-slate-200 mb-6 transition-all duration-300 ${isCollapsed ? "justify-center px-0" : ""}`}>
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-lg p-1">
-            <Image 
-              src="/images/NeedMap_Logo.png" 
-              alt="NeedMap Logo" 
-              width={40} 
-              height={40}
-              priority
-              loading="eager"
-              className="w-10 h-10 object-contain shrink-0"
+        {/* Sidebar Header with Brand */}
+        <div
+          className={`h-16 sm:h-20 flex items-center border-b border-slate-200 shrink-0 ${
+            isCollapsed ? "justify-center px-0" : "px-5"
+          }`}
+        >
+          <Link
+            href="/"
+            className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
+          >
+            <NeedMapLogo
+              size="sm"
+              collapsed={isCollapsed}
+              subtitle="Org Admin Console"
+              subtitleClassName="text-primary"
             />
-            {!isCollapsed && (
-              <div className="flex flex-col">
-                <span className="font-bold text-base text-slate-900 leading-tight tracking-tight whitespace-nowrap">
-                  NeedMap
-                </span>
-                <span className="text-[8px] text-slate-500 font-medium uppercase tracking-wider whitespace-nowrap">
-                  Donation Platform
-                </span>
-              </div>
-            )}
           </Link>
         </div>
 
-        <div className={`px-6 mb-4 transition-all duration-300 ${isCollapsed ? "opacity-0 h-0 overflow-hidden mb-0" : "opacity-100"}`}>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">
-            Organization Admin Console
-          </span>
-        </div>
-        <nav className="flex-1 px-4 space-y-2 relative">
-          {navItems.map((item) => (
-            <Link
-              key={item.label}
-              href={item.href}
-              title={isCollapsed ? item.label : undefined}
-              className={`group flex items-center gap-3 rounded-xl transition-all duration-300 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-3"
-              } ${item.active
-                ? "text-primary bg-blue-50/50"
-                : "text-slate-600 hover:bg-slate-50 hover:text-primary"
-              }`}
-            >
-              {/* Animated active indicator */}
-              <div className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 bg-primary rounded-r-md transition-all duration-300 ease-out ${item.active ? "h-3/4 opacity-100" : "h-0 opacity-0 group-hover:h-1/2 group-hover:opacity-30 group-hover:bg-slate-400"}`}></div>
-              
-              <div className={`shrink-0 z-10 transition-colors duration-300 ${item.active ? "text-primary" : "text-slate-400 group-hover:text-primary"}`}>
-                {item.icon}
+        {/* Grouped Navigation */}
+        <nav className="flex-1 px-3 py-4 space-y-5">
+          {navGroups.map((group, groupIdx) => (
+            <div key={group.title}>
+              {isCollapsed ? (
+                groupIdx > 0 && <div className="my-2 mx-3 border-t border-slate-200" />
+              ) : (
+                <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {group.title}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                {group.items.map((item) => (
+                  <Link
+                    key={item.label}
+                    href={item.href}
+                    title={isCollapsed ? item.label : undefined}
+                    className={`group relative transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      isCollapsed
+                        ? "flex items-center justify-center w-10 h-10 mx-auto rounded-lg"
+                        : "flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px]"
+                    } ${
+                      item.active
+                        ? "bg-teal-50 text-primary font-semibold"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                    }`}
+                  >
+                    {item.active && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r bg-primary"
+                      />
+                    )}
+                    <span
+                      className={`shrink-0 transition-colors duration-150 ${
+                        item.active
+                          ? "text-primary"
+                          : "text-slate-400 group-hover:text-slate-700"
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    {!isCollapsed && (
+                      <span className="whitespace-nowrap truncate">{item.label}</span>
+                    )}
+                  </Link>
+                ))}
               </div>
-              {!isCollapsed && <span className="text-sm font-semibold font-body whitespace-nowrap z-10">{item.label}</span>}
-            </Link>
+            </div>
           ))}
         </nav>
 
-        <div className="px-4 border-t border-slate-100 pt-3 mt-auto space-y-1.5 pb-3">
+        {/* Structured Footer */}
+        <div className="border-t border-slate-200 p-3 space-y-1 mt-auto">
           <button
             type="button"
             onClick={toggleTheme}
-            className={`flex items-center gap-3 w-full text-slate-500 hover:text-primary hover:bg-slate-50 rounded-xl transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
             title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isCollapsed
+                ? "flex items-center justify-center w-10 h-10 mx-auto"
+                : "flex items-center justify-between px-3 py-2 text-[13px] font-medium"
+            }`}
           >
-            <div className="text-slate-400 shrink-0">
-              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
-            </div>
+            <span className="flex items-center gap-2.5">
+              <span className="text-slate-500 shrink-0">
+                {theme === "dark" ? (
+                  <Sun className="w-[17px] h-[17px]" strokeWidth={1.75} />
+                ) : (
+                  <Moon className="w-[17px] h-[17px]" strokeWidth={1.75} />
+                )}
+              </span>
+              {!isCollapsed && (
+                <span className="whitespace-nowrap">
+                  {theme === "dark" ? "Light Mode" : "Dark Mode"}
+                </span>
+              )}
+            </span>
             {!isCollapsed && (
-              <span className="text-sm font-semibold whitespace-nowrap">
-                {theme === "dark" ? "Light Mode" : "Dark Mode"}
+              <span
+                aria-hidden="true"
+                className={`w-7 h-4 rounded-full p-0.5 transition-colors duration-150 flex items-center ${
+                  theme === "dark" ? "bg-primary justify-end" : "bg-slate-200 justify-start"
+                }`}
+              >
+                <span className="w-3 h-3 rounded-full bg-white" />
               </span>
             )}
           </button>
 
           <button
+            type="button"
             onClick={onToggle}
-            className={`flex items-center gap-3 w-full text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${isCollapsed ? "justify-center w-12 h-12 mx-auto px-0 py-0" : "px-4 py-2.5"}`}
             title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isCollapsed
+                ? "flex items-center justify-center w-10 h-10 mx-auto"
+                : "flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium"
+            }`}
           >
-            <div className="text-slate-400 shrink-0">
-              {isCollapsed ? <ChevronRight size={20} /> : <ChevronLeft size={20} />}
-            </div>
-            {!isCollapsed && <span className="text-sm font-semibold whitespace-nowrap">Collapse Sidebar</span>}
+            <span className="text-slate-500 shrink-0">
+              {isCollapsed ? (
+                <PanelLeftOpen className="w-[17px] h-[17px]" strokeWidth={1.75} />
+              ) : (
+                <PanelLeftClose className="w-[17px] h-[17px]" strokeWidth={1.75} />
+              )}
+            </span>
+            {!isCollapsed && <span className="whitespace-nowrap">Collapse Sidebar</span>}
           </button>
         </div>
       </div>

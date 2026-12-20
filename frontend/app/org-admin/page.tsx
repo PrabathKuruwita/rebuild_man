@@ -12,7 +12,6 @@ import {
   unitLabels,
 } from "@/lib/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import StatsCard from "@/components/StatsCard";
 import AnalyticsView from "@/components/AnalyticsView";
 import OrgLobbyMap from "@/components/OrgLobbyMap";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
@@ -79,6 +78,17 @@ export default function OrgAdminDashboard() {
       router.push("/");
     }
   }, [user, authLoading, router]);
+
+  useEffect(() => {
+    if (!quickViewNeed) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setQuickViewNeed(null);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [quickViewNeed]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -344,12 +354,12 @@ export default function OrgAdminDashboard() {
 
   if (!organization) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 max-w-md w-full text-center">
-          <div className="w-16 h-16 bg-teal-50 text-teal-700 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Building2 className="w-8 h-8" />
+      <div className="admin-flat min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
+        <div className="bg-white p-8 rounded-xl border border-slate-200 max-w-md w-full text-center">
+          <div className="w-14 h-14 bg-teal-50 text-primary border border-teal-200/70 rounded-xl flex items-center justify-center mx-auto mb-4">
+            <Building2 className="w-7 h-7" />
           </div>
-          <h2 className="text-lg font-bold text-slate-900 mb-2 tracking-tight">
+          <h2 className="text-lg font-semibold text-slate-900 mb-2 tracking-tight">
             No Organization Assigned
           </h2>
           <p className="text-slate-500 text-xs mb-6 leading-relaxed">
@@ -359,7 +369,7 @@ export default function OrgAdminDashboard() {
           </p>
           <Link
             href="/organizations/new"
-            className="inline-block w-full py-2.5 bg-teal-600 text-white text-xs font-semibold rounded-lg hover:bg-teal-700 transition shadow-sm"
+            className="inline-block w-full py-2.5 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-teal-700 transition-colors"
           >
             Register Your Organization
           </Link>
@@ -369,101 +379,165 @@ export default function OrgAdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-10">
-      {/* Argon Top Header Wrapper */}
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-700 pb-16 pt-5 px-4 sm:px-6 lg:px-8 text-white font-sans">
-        <div className="w-full">
-          <div className="min-h-12 flex flex-wrap items-center justify-between gap-3">
-            {/* Left: Title + Role Pill + System Online + Org Name */}
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-heading">
+    <div className="admin-flat min-h-screen bg-slate-50 pb-10 font-sans">
+      {/* Enterprise Organization Page Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
                 {organization.name}
               </h1>
-              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-none bg-white/15 border border-white/25 text-white">
-                ORG ADMIN
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
+                Org Admin
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-none bg-emerald-950/35 border border-emerald-300/30 text-emerald-100">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              {organization.org_type || "Healthcare Facility"}
+              {organization.district ? ` • ${organization.district}` : ""} — Manage hospital sections, urgent needs, and donor deliveries.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="hidden xl:flex items-center gap-4 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-medium">Received Rate</span>
+                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{ width: `${Math.min(100, analytics.fulfillmentRate)}%` }}
+                  />
+                </div>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {analytics.fulfillmentRate}%
                 </span>
-                SYSTEM ONLINE
-              </span>
-            </div>
-
-            {/* Right: Inline Summary Progress Badges + Primary CTA */}
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="hidden md:flex items-center gap-4 px-3.5 py-1.5 rounded-none bg-white/10 border border-white/15 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="text-emerald-100 font-medium">Received Rate</span>
-                  <div className="w-20 h-1.5 bg-white/20 rounded-none overflow-hidden">
-                    <div
-                      className="h-full bg-emerald-300 rounded-none"
-                      style={{ width: `${analytics.fulfillmentRate}%` }}
-                    />
-                  </div>
-                  <span className="font-bold text-white">{analytics.fulfillmentRate}%</span>
-                </div>
-                <div className="w-px h-4 bg-white/20" />
-                <div className="flex items-center gap-2">
-                  <span className="text-emerald-100 font-medium">Engagement</span>
-                  <div className="w-20 h-1.5 bg-white/20 rounded-none overflow-hidden">
-                    <div
-                      className="h-full bg-teal-200 rounded-none"
-                      style={{ width: `${analytics.donationRate}%` }}
-                    />
-                  </div>
-                  <span className="font-bold text-white">{analytics.donationRate}%</span>
-                </div>
               </div>
-
-              <Link
-                href="/documents"
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white text-teal-700 hover:bg-emerald-50 rounded-none text-xs sm:text-sm font-semibold shadow-sm transition-colors"
-              >
-                <FileText className="w-4 h-4" />
-                Upload Document
-              </Link>
+              <div className="w-px h-4 bg-slate-200" />
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-medium">Engagement</span>
+                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-indigo-500 rounded-full"
+                    style={{ width: `${Math.min(100, analytics.donationRate)}%` }}
+                  />
+                </div>
+                <span className="font-semibold text-slate-900 tabular-nums">
+                  {analytics.donationRate}%
+                </span>
+              </div>
             </div>
+
+            <Link
+              href="/organizations#sections-needs"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"
+            >
+              <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
+              Manage Needs
+            </Link>
+
+            <Link
+              href="/documents"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition-colors"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Upload Document
+            </Link>
           </div>
         </div>
       </div>
 
-      {/* Main Content overlapping Header Banner */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 -mt-12 space-y-5 font-sans">
-        {/* Top Row: 4 Argon Horizontal KPI Cards (Equal Height & Compact Alignment) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
-          <StatsCard
-            label="SECTIONS"
-            value={stats.sections}
-            subtext="Internal hospital sections"
-            icon={<Layers />}
-            color="purple"
-          />
-          <StatsCard
-            label="TOTAL NEEDS"
-            value={stats.totalNeeds}
-            subtext={`Overall received: ${analytics.fulfillmentRate}%`}
-            icon={<ClipboardList />}
-            color="blue"
-          />
-          <StatsCard
-            label="CRITICAL NEEDS"
-            value={stats.criticalNeeds}
-            subtext={`${criticalNeeds.length} unfulfilled urgent`}
-            icon={<AlertTriangle />}
-            status="critical"
-          />
-          <StatsCard
-            label="TOTAL DONATIONS"
-            value={stats.donations}
-            subtext={`Engagement rate: ${analytics.donationRate}%`}
-            icon={<HeartHandshake />}
-            color="emerald"
-          />
+      {/* Main Workspace Container */}
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Top Row: 4 Compact Tastefully Color-Accented KPI Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
+          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                Sections
+              </span>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
+                  {stats.sections.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-slate-500 leading-tight">
+                  Internal hospital sections
+                </span>
+              </div>
+            </div>
+            <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/70 flex items-center justify-center shrink-0">
+              <Layers className="w-4 h-4" />
+            </span>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                Total Needs
+              </span>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
+                  {stats.totalNeeds.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-slate-500 leading-tight">
+                  Overall received: {analytics.fulfillmentRate}%
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: `${Math.min(100, analytics.fulfillmentRate)}%` }}
+                />
+              </div>
+            </div>
+            <span className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
+              <ClipboardList className="w-4 h-4" />
+            </span>
+          </div>
+
+          <div
+            className={`bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3 ${
+              criticalNeeds.length > 0 ? "border-t-2 border-t-rose-500" : ""
+            }`}
+          >
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                Critical Needs
+              </span>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
+                  {stats.criticalNeeds.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-slate-500 leading-tight">
+                  {criticalNeeds.length} unfulfilled urgent
+                </span>
+              </div>
+            </div>
+            <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+                Total Donations
+              </span>
+              <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
+                  {stats.donations.toLocaleString()}
+                </span>
+                <span className="text-[11px] text-slate-500 leading-tight">
+                  Engagement rate: {analytics.donationRate}%
+                </span>
+              </div>
+            </div>
+            <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center shrink-0">
+              <HeartHandshake className="w-4 h-4" />
+            </span>
+          </div>
         </div>
 
-        {/* Organization Lobby Map (Restored Previous Layout) */}
+        {/* Organization Lobby Map */}
         <OrgLobbyMap
           organization={organization}
           needs={orgNeeds}
@@ -471,7 +545,7 @@ export default function OrgAdminDashboard() {
         />
 
         {/* Consolidated 12-Col Row: Left 8 Cols Tabbed Chart Card + Right 4 Cols Critical Needs & Monthly Snapshot */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           {/* Left 8 Columns: Single Tabbed Chart Card */}
           <div className="lg:col-span-8">
             <AnalyticsView
@@ -485,31 +559,35 @@ export default function OrgAdminDashboard() {
           </div>
 
           {/* Right 4 Columns: Stacked Recent Critical Needs + Monthly Snapshot */}
-          <div className="lg:col-span-4 flex flex-col gap-4">
+          <div className="lg:col-span-4 flex flex-col gap-5">
             {/* Recent Critical Needs */}
-            <div className="bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col flex-1">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-500" />
-                  Recent Critical Needs
-                </h3>
+            <div className="bg-white rounded-xl border border-slate-200 flex flex-col flex-1">
+              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                  </span>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Recent Critical Needs
+                  </h3>
+                </div>
                 <Link
                   href="/organizations#sections-needs"
-                  className="text-xs sm:text-sm font-semibold text-teal-700 hover:text-teal-800"
+                  className="text-xs font-semibold text-primary hover:text-teal-700"
                 >
-                  Manage →
+                  Manage &rarr;
                 </Link>
               </div>
-              <div className="p-3.5 max-h-56 overflow-y-auto flex-1">
+              <div className="p-4 max-h-56 overflow-y-auto flex-1">
                 {criticalNeeds.length === 0 ? (
-                  <div className="py-6 px-4 flex flex-col items-center justify-center text-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
+                  <div className="py-6 px-4 flex flex-col items-center justify-center text-center bg-slate-50 rounded-lg border border-dashed border-slate-200">
                     <Inbox className="w-7 h-7 text-slate-300 mb-2" />
                     <p className="text-sm font-semibold text-slate-800">
                       No Critical Needs Active
                     </p>
                     <Link
                       href="/organizations#sections-needs"
-                      className="mt-2 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200/70 rounded-md"
+                      className="mt-2.5 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors"
                     >
                       + Post New Need
                     </Link>
@@ -536,7 +614,7 @@ export default function OrgAdminDashboard() {
                           key={need.id}
                           type="button"
                           onClick={() => setQuickViewNeed(need)}
-                          className="w-full text-left p-3 bg-slate-50/70 hover:bg-slate-100/70 rounded-lg border border-slate-200/70 transition flex items-center justify-between gap-3 cursor-pointer"
+                          className="w-full text-left p-3 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="font-semibold text-slate-900 text-sm truncate">
@@ -547,13 +625,13 @@ export default function OrgAdminDashboard() {
                             </p>
                           </div>
                           <div className="text-right shrink-0 w-28">
-                            <div className="flex items-center justify-between text-xs font-bold mb-1">
-                              <span className="text-rose-600">{left} left</span>
+                            <div className="flex items-center justify-between text-xs font-semibold mb-1 tabular-nums">
+                              <span className="text-rose-700">{left} left</span>
                               <span className="text-slate-600">{pct}%</span>
                             </div>
-                            <div className="w-full h-1.5 bg-slate-200 rounded-none overflow-hidden">
+                            <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-rose-500 rounded-none"
+                                className="h-full bg-rose-500 rounded-full"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
@@ -567,31 +645,36 @@ export default function OrgAdminDashboard() {
             </div>
 
             {/* Monthly Snapshot Card */}
-            <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 rounded-none p-5 text-white shadow-sm">
-              <div className="flex items-center justify-between mb-3.5">
-                <h3 className="text-base font-bold text-emerald-300 flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4" />
-                  Monthly Snapshot
-                </h3>
-                <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-none bg-white/10 text-emerald-100">
-                  Live Metric
+            <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                  </span>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Monthly Snapshot
+                  </h3>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Live metric
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-lg bg-white/5 border border-white/10">
-                  <p className="text-slate-300 text-xs font-semibold uppercase tracking-wider">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
                     Total Received
                   </p>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-white">
+                  <div className="flex items-center justify-between gap-1.5 mt-1.5">
+                    <span className="text-xl font-bold text-slate-900 tabular-nums">
                       {analytics.fulfillmentRate}%
                     </span>
                     <span
-                      className={`text-xs font-bold ${
+                      className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md border tabular-nums ${
                         analytics.monthlyGrowth >= 0
-                          ? "text-emerald-400"
-                          : "text-rose-400"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200/70"
+                          : "bg-rose-50 text-rose-700 border-rose-200/70"
                       }`}
                     >
                       {analytics.monthlyGrowth >= 0 ? "↑" : "↓"}
@@ -600,15 +683,15 @@ export default function OrgAdminDashboard() {
                   </div>
                 </div>
 
-                <div className="p-3 rounded-lg bg-white/5 border border-white/10">
-                  <p className="text-slate-300 text-xs font-semibold uppercase tracking-wider">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
                     Month Donations
                   </p>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-white">
+                  <div className="flex items-baseline justify-between gap-1.5 mt-1.5">
+                    <span className="text-xl font-bold text-slate-900 tabular-nums">
                       {stats.successfulDonationsThisMonth}
                     </span>
-                    <span className="text-xs text-teal-300 font-semibold">
+                    <span className="text-xs text-primary font-semibold">
                       Fulfilled
                     </span>
                   </div>
@@ -619,7 +702,7 @@ export default function OrgAdminDashboard() {
         </div>
 
         {/* Community Issue Reports Table (Scoped strictly to this Organization) */}
-        <div id="community-issues" className="mt-6">
+        <div id="community-issues">
           <CommunityIssuesTable
             roleView="ORG_ADMIN"
             organizationId={organization.id}
@@ -631,19 +714,19 @@ export default function OrgAdminDashboard() {
       {/* Quick-View Need Modal */}
       {quickViewNeed && (
         <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1200] flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 bg-slate-900/40 z-[1200] flex items-center justify-center p-4"
           onClick={() => setQuickViewNeed(null)}
         >
           <div
-            className="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden animate-scale-up"
+            className="bg-white rounded-xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900">
                   {quickViewNeed.name}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-500">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {organization.name}
                   {quickViewNeed.section_detail?.name
                     ? ` • ${quickViewNeed.section_detail.name}`
@@ -653,57 +736,57 @@ export default function OrgAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg transition cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3.5 text-sm">
+            <div className="p-5 space-y-4 text-sm">
               {quickViewNeed.description && (
-                <p className="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
                   {quickViewNeed.description}
                 </p>
               )}
               <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
                     Required
                   </span>
-                  <span className="text-base font-bold text-slate-900">
+                  <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
                     {quickViewNeed.quantity_required} {unitLabels[quickViewNeed.unit]}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
-                  <span className="text-xs uppercase tracking-wider text-emerald-600 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200/70">
+                  <span className="text-[11px] uppercase tracking-wider text-emerald-700 font-semibold block">
                     Confirmed
                   </span>
-                  <span className="text-base font-bold text-emerald-700">
+                  <span className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5 block">
                     {quickViewNeed.quantity_confirmed}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-100">
-                  <span className="text-xs uppercase tracking-wider text-rose-600 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200/70">
+                  <span className="text-[11px] uppercase tracking-wider text-rose-700 font-semibold block">
                     Left
                   </span>
-                  <span className="text-base font-bold text-rose-700">
+                  <span className="text-sm font-bold text-rose-700 tabular-nums mt-0.5 block">
                     {Math.max(0, quickViewNeed.quantity_required - quickViewNeed.quantity_confirmed)}
                   </span>
                 </div>
               </div>
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-1 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setQuickViewNeed(null)}
-                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Close
                 </button>
                 <Link
                   href={`/organizations?section=${quickViewNeed.section}`}
-                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg inline-flex items-center gap-1"
+                  className="px-3.5 py-2 text-xs font-semibold text-white bg-primary hover:bg-teal-700 rounded-lg inline-flex items-center gap-1 transition-colors"
                 >
-                  Manage Section <ArrowRight className="w-4 h-4" />
+                  Manage Section <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>

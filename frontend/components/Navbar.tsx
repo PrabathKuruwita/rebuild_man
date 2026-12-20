@@ -1,21 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell, Sun, Moon, Camera } from "lucide-react";
+import { UserCircle, Bell, Camera, LogOut, ChevronRight } from "lucide-react";
 import MobileNav from "./MobileNav";
 import ReportIssueModal from "./ReportIssueModal";
+import NeedMapLogo from "./NeedMapLogo";
 import { useNotifications } from "@/lib/NotificationContext";
-import { useTheme } from "@/lib/ThemeContext";
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showReportIssueModal, setShowReportIssueModal] = useState(false);
@@ -129,20 +127,34 @@ export default function Navbar() {
   const isSolid = pathname !== "/" || isScrolled;
   const textColor = isSolid ? "text-slate-700" : "text-slate-200";
   const textHoverColor = isSolid ? "hover:text-primary" : "hover:text-white";
-  const logoTextColor = isSolid ? "text-primary" : "text-white";
 
   const btnOutlineClass = isSolid
     ? "text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 rounded-full"
     : "text-white border border-white/30 hover:bg-white/10 hover:border-white rounded-full";
-  const navBg = isSolid
-    ? "bg-white shadow-sm border-slate-200"
-    : "bg-black/10 backdrop-blur-sm border-white/10";
+  const getSidebarSectionLabel = () => {
+    if (pathname === "/admin" || pathname === "/org-admin") return "Dashboard";
+    if (pathname.startsWith("/organizations")) return "Organizations";
+    if (pathname.startsWith("/admin/approvals")) return "Approvals";
+    if (pathname === "/needs") return "All Needs";
+    if (pathname.startsWith("/admin/donors")) return "Donors";
+    if (pathname === "/documents") return "AI Uploads";
+    if (pathname.startsWith("/admin/donations")) return "Donations";
+    if (pathname === "/notifications") return "Notifications";
+    if (pathname.startsWith("/org-admin/manage-admins")) return "Manage Admins";
+    return "Overview";
+  };
+
+  const navBg = isSidebarLayout
+    ? "bg-white border-slate-200"
+    : isSolid
+      ? "bg-white shadow-sm border-slate-200"
+      : "bg-transparent border-transparent";
 
   return (
     <nav
       ref={navRef}
       onMouseMove={handleNavMouseMove}
-      className={`fixed top-0 left-0 right-0 h-16 sm:h-20 z-[1020] transition-all duration-300 ${isSidebarLayout ? "navbar-sidebar-offset" : "w-full"} ${navBg} border-b`}
+      className={`fixed top-0 left-0 right-0 h-16 sm:h-20 z-[1020] transition-all duration-300 ${isSidebarLayout ? "navbar-sidebar-offset admin-flat" : "w-full"} ${navBg} border-b`}
     >
       <div
         className={
@@ -156,25 +168,23 @@ export default function Navbar() {
           <div
             className={`shrink-0 flex items-center ${isSidebarLayout ? "lg:hidden" : ""}`}
           >
-            <Link href="/" className="flex items-center gap-2 sm:gap-3">
-              <Image
-                src="/images/NeedMap_Logo.png"
-                alt="NeedMap Logo"
-                width={50}
-                height={50}
-                priority
-                loading="eager"
-                className="w-15 h-15 object-contain"
-              />
-              <div className="flex flex-col">
-                <span
-                  className={`font-black text-lg sm:text-2xl leading-tight tracking-wide transition-colors duration-300 ${logoTextColor}`}
-                >
-                  NEEDMAP
-                </span>
-              </div>
+            <Link href="/" className="flex items-center">
+              <NeedMapLogo variant={isSolid ? "solid" : "inverse"} size="md" />
             </Link>
           </div>
+
+          {/* Desktop Breadcrumb for Sidebar Layouts */}
+          {isSidebarLayout && (
+            <div className="hidden lg:flex items-center gap-2 text-xs font-medium">
+              <span className="text-slate-400">
+                {user?.role === "ADMIN" ? "Admin Console" : "Organization Console"}
+              </span>
+              <span className="text-slate-300">/</span>
+              <span className="text-slate-800 font-semibold">
+                {getSidebarSectionLabel()}
+              </span>
+            </div>
+          )}
 
           {/* Navigation Links - Hidden below XL, shown on desktop XL */}
           <div className="hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 flex-1">
@@ -214,14 +224,14 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => setShowReportIssueModal(true)}
-                  className={`inline-flex items-center gap-1.5 font-label text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 font-label text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer whitespace-nowrap ${
                     isSolid
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
                       : "bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30"
                   }`}
                 >
-                  <Camera className="w-3.5 h-3.5" />
-                  Report Issue
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                  <span>Report Organization Issue</span>
                 </button>
               </>
             )}
@@ -229,20 +239,6 @@ export default function Navbar() {
 
           {/* Search + Auth Section */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
-            {/* Theme Toggle Button (Always visible on desktop & mobile) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className={`p-2 transition-colors cursor-pointer touch-manipulation ${
-                isSolid
-                  ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200"
-                  : "text-slate-200 hover:text-white hover:bg-white/10 border border-white/20"
-              }`}
-            >
-              {theme === "dark" ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}
-            </button>
             {/* Desktop Auth Buttons (Unauthenticated) */}
             {!user ? (
               <>
@@ -286,14 +282,11 @@ export default function Navbar() {
               <div
                 className={`${isSidebarLayout ? "hidden lg:flex" : "hidden xl:flex"} items-center gap-2 sm:gap-3`}
               >
-                {/* Pulsing System Status */}
+                {/* Calm System Status */}
                 {isSidebarLayout && (
-                  <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-full animate-fade-in mr-2 shrink-0 select-none">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider">
+                  <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 text-slate-600 border border-slate-200 rounded-md mr-1 shrink-0 select-none">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span className="text-[11px] font-medium">
                       System Online
                     </span>
                   </div>
@@ -304,14 +297,28 @@ export default function Navbar() {
                     onClick={() => setShowNotifications(!showNotifications)}
                     className={`p-2 rounded-lg transition-colors relative touch-manipulation animate-fade-in ${isSolid ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100" : "text-slate-300 hover:text-white hover:bg-white/10"}`}
                   >
-                    <Bell size={20} />
+                    <Bell
+                      key={`desktop-bell-${unreadCount > 0 ? unreadCount : "read"}`}
+                      size={20}
+                      className={
+                        unreadCount > 0 && !showNotifications
+                          ? "animate-bell-ring"
+                          : undefined
+                      }
+                    />
                     {unreadCount > 0 && (
                       <span className="absolute top-2 right-2 w-2 h-2 bg-rose-500 rounded-full border border-white"></span>
                     )}
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 top-12 w-80 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden animate-scale-up">
+                    <div
+                      className={`absolute right-0 top-12 w-80 bg-white rounded-xl z-50 overflow-hidden ${
+                        isSidebarLayout
+                          ? "shadow-lg border border-slate-200"
+                          : "shadow-2xl border border-gray-100 animate-scale-up"
+                      }`}
+                    >
                       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-slate-50">
                         <span className="font-bold text-sm text-slate-900">
                           Notifications
@@ -398,7 +405,13 @@ export default function Navbar() {
                 >
                   {user.role && (
                     <div className="hidden md:flex flex-col items-end mr-1">
-                      <span className="text-[10px] font-bold text-primary uppercase tracking-widest bg-teal-50 px-2.5 py-1 rounded border border-teal-100">
+                      <span
+                        className={
+                          isSidebarLayout
+                            ? "text-[10px] font-semibold text-slate-700 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200"
+                            : "text-[10px] font-bold text-primary uppercase tracking-widest bg-teal-50 px-2.5 py-1 rounded border border-teal-100"
+                        }
+                      >
                         {user.role === "ADMIN"
                           ? "ADMIN"
                           : user.role === "ORG_ADMIN"
@@ -415,57 +428,65 @@ export default function Navbar() {
                   </button>
 
                   {showProfile && (
-                    <div className="absolute right-0 top-12 w-64 bg-white rounded-xl shadow-2xl border border-gray-100 z-50 overflow-hidden animate-scale-up">
-                      <div className="bg-linear-to-r from-primary to-teal-700 px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center text-white font-bold text-lg">
-                            {user.username.charAt(0).toUpperCase()}
+                    <div className="absolute right-0 top-12 w-64 bg-white rounded-xl z-50 overflow-hidden shadow-lg border border-slate-200">
+                      <div className="px-4 py-3.5 bg-slate-50 border-b border-slate-200">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-lg bg-teal-50 text-primary border border-teal-200/70 font-bold text-xs flex items-center justify-center shrink-0">
+                            {`${user.first_name?.[0] || ""}${user.last_name?.[0] || ""}`
+                              .trim()
+                              .toUpperCase() ||
+                              user.username.slice(0, 2).toUpperCase()}
                           </div>
-                          <div>
-                            <p className="text-white font-semibold text-sm">
-                              {user.username}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-slate-900 truncate">
+                              {`${user.first_name || ""} ${user.last_name || ""}`.trim() ||
+                                user.username}
                             </p>
-                            <p className="text-teal-100 text-[10px] uppercase tracking-wider font-bold">
-                              {user.role}
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {user.email || `@${user.username}`}
                             </p>
+                            <div className="mt-1.5 flex items-center gap-1.5">
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
+                                {user.role === "ADMIN"
+                                  ? "System Admin"
+                                  : user.role === "ORG_ADMIN"
+                                    ? "Organization Admin"
+                                    : "Donor"}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Active
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      <div className="p-2">
+                      <div className="p-1.5">
                         <Link
                           href="/profile"
                           onClick={() => setShowProfile(false)}
-                          className="flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-teal-50 hover:text-primary rounded-lg transition-colors group touch-manipulation"
+                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors group touch-manipulation"
                         >
-                          <UserCircle
-                            size={18}
-                            className="text-slate-400 group-hover:text-blue-600"
-                          />
-                          My Profile
+                          <span className="flex items-center gap-2.5">
+                            <UserCircle className="w-4 h-4 text-slate-400 group-hover:text-primary transition-colors" />
+                            <span>My Profile</span>
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </Link>
 
+                        <div className="my-1 border-t border-slate-100" />
+
                         <button
+                          type="button"
                           onClick={() => {
                             setShowProfile(false);
                             logout();
                           }}
-                          className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-rose-50 hover:text-rose-600 rounded-lg transition-colors group border-t border-slate-50 mt-1 pt-3 touch-manipulation"
+                          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 rounded-lg transition-colors group cursor-pointer touch-manipulation"
                         >
-                          <svg
-                            className="w-[18px] h-[18px] text-slate-400 group-hover:text-rose-600"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-                            />
-                          </svg>
-                          Sign out
+                          <LogOut className="w-4 h-4 text-rose-600 shrink-0" />
+                          <span>Sign out</span>
                         </button>
                       </div>
                     </div>
@@ -491,7 +512,11 @@ export default function Navbar() {
                         : "text-slate-200 hover:text-white hover:bg-white/10"
                   }`}
                 >
-                  <Bell size={22} />
+                  <Bell
+                    key={`mobile-bell-${unreadCount > 0 ? unreadCount : "read"}`}
+                    size={22}
+                    className={unreadCount > 0 ? "animate-bell-ring" : undefined}
+                  />
                   {unreadCount > 0 && (
                     <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>

@@ -22,10 +22,13 @@ import {
   PhoneCall,
   UserCircle,
   LogOut,
+  Palette,
 } from "lucide-react";
+import AdminPaletteModal from "./AdminPaletteModal";
 
 export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const isProfileTab = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener("popstate", onStoreChange);
@@ -232,6 +235,19 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
                           isActive={pathname === "/documents"}
                           onClick={() => handleNavClick("/documents")}
                         />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsOpen(false);
+                            setIsPaletteOpen(true);
+                          }}
+                          className="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 touch-manipulation flex items-center gap-3 text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                        >
+                          <span className="shrink-0 text-slate-400">
+                            <Palette size={18} />
+                          </span>
+                          <span className="truncate">Color Palette</span>
+                        </button>
                       </>
                     )}
 
@@ -401,6 +417,12 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
           </div>,
           document.body,
         )}
+      {user?.role === "ADMIN" && (
+        <AdminPaletteModal
+          isOpen={isPaletteOpen}
+          onClose={() => setIsPaletteOpen(false)}
+        />
+      )}
     </div>
   );
 }
