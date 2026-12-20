@@ -238,30 +238,30 @@ export default function LoginContent() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center sm:px-6 lg:px-8">
-      <main className="relative flex-grow flex flex-col justify-center">
+    <div className="min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gray-50 flex flex-col justify-center sm:px-6 lg:px-8 overflow-x-hidden">
+      <div className="relative flex-grow flex flex-col justify-center">
         {/* Decorative top background */}
-        <div className="absolute inset-x-0 top-0 h-96 bg-gradient-to-b from-blue-100/60 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-blue-100/60 to-transparent pointer-events-none" />
 
-        <section className="container mx-auto px-4 relative py-12">
+        <section className="container mx-auto px-4 relative py-4 sm:py-5">
           {/* Header Text */}
           <div className="mx-auto max-w-2xl text-center">
-            <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/60 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
+            <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
               <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
               Secure access to NeedMap
             </span>
-            <h1 className="mt-4 text-3xl font-bold tracking-tight md:text-4xl text-gray-900">
+            <h1 className="mt-2.5 text-2xl font-bold tracking-tight sm:text-3xl text-gray-900">
               Sign in or join the donation network
             </h1>
-            <p className="mt-3 text-gray-500">
-              Choose how you want to continue : Sign in to your account,
-              Register as a donor or Register your organization.
+            <p className="mt-1.5 text-sm text-gray-500">
+              Choose how you want to continue: Sign in to your account, Register
+              as a donor, or Register your organization.
             </p>
           </div>
 
           {/* Mode selector */}
-          <div className="mx-auto mt-8 max-w-3xl">
-            <div className="grid gap-3 sm:grid-cols-3">
+          <div className="mx-auto mt-4 max-w-3xl">
+            <div className="grid gap-2.5 sm:grid-cols-3">
               {modes.map((m) => {
                 const Icon = m.icon;
                 const active = activeTab === m.id;
@@ -287,8 +287,9 @@ export default function LoginContent() {
                 return (
                   <button
                     key={m.id}
+                    type="button"
                     onClick={() => handleTabChange(m.id)}
-                    className={`group flex items-center gap-3 rounded-lg border p-4 text-left transition-all ${active
+                    className={`group flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left transition-all ${active
                         ? `${activeBorderColor} ${activeBgColor} shadow-sm`
                         : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
                       }`}
@@ -299,10 +300,10 @@ export default function LoginContent() {
                           : "text-gray-400 group-hover:text-gray-600"
                         }`}
                     >
-                      <Icon className="h-7 w-7" />
+                      <Icon className="h-5 w-5" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-sm font-semibold text-gray-900">
+                      <span className="block text-sm font-semibold text-gray-900 leading-tight">
                         {m.label}
                       </span>
                       <span className="block truncate text-xs text-gray-500">
@@ -321,14 +322,14 @@ export default function LoginContent() {
           </div>
 
           {/* Main content grid */}
-          <div className="mx-auto mt-8 grid max-w-5xl gap-8 lg:grid-cols-[1fr_320px] lg:items-start">
+          <div className="mx-auto mt-4 grid max-w-5xl gap-5 lg:grid-cols-[1fr_310px] lg:items-stretch">
             {/* Active Card Container */}
-            <div className="w-full max-w-xl mx-auto lg:mx-0">
-              <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up">
-                <form onSubmit={handleSubmit} className="p-6 sm:p-8">
+            <div className="w-full">
+              <div className="h-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
+                <form onSubmit={handleSubmit} className="p-5 sm:p-6">
                   {/* Common Error Display */}
                   {error && (
-                    <div className="rounded-md bg-red-50 p-4 mb-6">
+                    <div className="rounded-md bg-red-50 p-3 mb-4">
                       <div className="flex">
                         <div className="flex-shrink-0">
                           <svg
@@ -358,19 +359,21 @@ export default function LoginContent() {
                   {/* SignIn View */}
                   {activeTab === "login" && (
                     <>
-                      <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
-                          <LogIn className="h-6 w-6" />
+                      <div className="mb-4 flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-white shadow-sm">
+                          <LogIn className="h-5 w-5" />
                         </div>
-                        <h2 className="text-2xl font-bold text-gray-900">
-                          Welcome back
-                        </h2>
-                        <p className="mt-1 text-sm text-gray-500">
-                          Sign in to manage your donations and track impact.
-                        </p>
+                        <div>
+                          <h2 className="text-xl font-bold text-gray-900 leading-tight">
+                            Welcome back
+                          </h2>
+                          <p className="text-xs sm:text-sm text-gray-500">
+                            Sign in to manage your donations and track impact.
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="space-y-4">
+                      <div className="space-y-3">
                         <div>
                           <label
                             htmlFor="username"
@@ -408,7 +411,7 @@ export default function LoginContent() {
                           />
                         </div>
 
-                        <div className="flex items-center gap-2 pt-2 pb-2">
+                        <div className="flex items-center gap-2 pt-1 pb-1">
                           <input
                             id="remember"
                             type="checkbox"
@@ -431,7 +434,7 @@ export default function LoginContent() {
                           <ArrowRight className="w-4 h-4" />
                         </button>
 
-                        <p className="text-center text-sm text-gray-500 pt-2">
+                        <p className="text-center text-sm text-gray-500 pt-1">
                           New here?{" "}
                           <button
                             type="button"
@@ -448,25 +451,26 @@ export default function LoginContent() {
                   {/* Donor Register View */}
                   {activeTab === "register" && (
                     <>
-                      <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-sky-100 text-sky-500 shadow-sm">
-                          <HandHeart className="h-6 w-6" />
+                      <div className="mb-4 flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-500 shadow-sm">
+                          <HandHeart className="h-5 w-5" />
                         </div>
-                        <h2 className="text-2xl font-bold text-gray-900">
-                          Join as a Donor
-                        </h2>
-                        <p className="mt-1 text-sm text-gray-500">
-                          Create your free donor account and start contributing
-                          to verified hospital needs.
-                        </p>
+                        <div>
+                          <h2 className="text-xl font-bold text-gray-900 leading-tight">
+                            Join as a Donor
+                          </h2>
+                          <p className="text-xs sm:text-sm text-gray-500">
+                            Create your free donor account and contribute to verified hospital needs.
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="donorFirstName"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Donor first name
                             </label>
@@ -483,7 +487,7 @@ export default function LoginContent() {
                           <div>
                             <label
                               htmlFor="donorLastName"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Donor last name
                             </label>
@@ -498,25 +502,43 @@ export default function LoginContent() {
                             />
                           </div>
                         </div>
-                        <div>
-                          <label
-                            htmlFor="reg-username"
-                            className="block text-sm font-medium text-gray-700 mb-1"
-                          >
-                            Donor username
-                          </label>
-                          <IconInput
-                            id="reg-username"
-                            placeholder="john_doe"
-                            icon={User}
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                          />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor="reg-username"
+                              className="block text-xs font-medium text-gray-700 mb-1"
+                            >
+                              Donor username
+                            </label>
+                            <IconInput
+                              id="reg-username"
+                              placeholder="john_doe"
+                              icon={User}
+                              value={username}
+                              onChange={(e) => setUsername(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="phone"
+                              className="block text-xs font-medium text-gray-700 mb-1"
+                            >
+                              Phone number
+                            </label>
+                            <IconInput
+                              id="phone"
+                              type="tel"
+                              placeholder="+94 77 123 4567"
+                              icon={Phone}
+                              value={phoneNumber}
+                              onChange={(e) => setPhoneNumber(e.target.value)}
+                            />
+                          </div>
                         </div>
                         <div>
                           <label
                             htmlFor="email"
-                            className="block text-sm font-medium text-gray-700 mb-1"
+                            className="block text-xs font-medium text-gray-700 mb-1"
                           >
                             Email address
                           </label>
@@ -529,28 +551,12 @@ export default function LoginContent() {
                             onChange={(e) => setEmail(e.target.value)}
                           />
                         </div>
-                        <div>
-                          <label
-                            htmlFor="phone"
-                            className="block text-sm font-medium text-gray-700 mb-1"
-                          >
-                            Phone number
-                          </label>
-                          <IconInput
-                            id="phone"
-                            type="tel"
-                            placeholder="+94 77 123 4567"
-                            icon={Phone}
-                            value={phoneNumber}
-                            onChange={(e) => setPhoneNumber(e.target.value)}
-                          />
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="reg-password"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Password
                             </label>
@@ -563,7 +569,7 @@ export default function LoginContent() {
                           <div>
                             <label
                               htmlFor="confirmPassword"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Confirm
                             </label>
@@ -577,7 +583,7 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-3 border border-gray-100">
+                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-2.5 border border-gray-100">
                           <input
                             id="terms"
                             type="checkbox"
@@ -588,7 +594,7 @@ export default function LoginContent() {
                             htmlFor="terms"
                             className="text-xs text-gray-500 leading-relaxed"
                           >
-                            I agree to NeedTracker&apos;s{" "}
+                            I agree to NeedMap&apos;s{" "}
                             <Link href="/terms" className="text-sky-600 hover:underline">
                               Terms of Service
                             </Link>{" "}
@@ -615,66 +621,69 @@ export default function LoginContent() {
                   {/* Org Admin Register View */}
                   {activeTab === "org-admin" && (
                     <>
-                      <div className="mb-6">
-                        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-rose-100 text-rose-500 shadow-sm">
-                          <Building2 className="h-6 w-6" />
+                      <div className="mb-4 flex items-center gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-500 shadow-sm">
+                          <Building2 className="h-5 w-5" />
                         </div>
-                        <h2 className="text-2xl font-bold text-gray-900">
-                          Register Your Organization
-                        </h2>
-                        <p className="mt-1 text-sm text-gray-500">
-                          For Any organization that need Donations. Verification
-                          required after submission.
-                        </p>
+                        <div>
+                          <h2 className="text-xl font-bold text-gray-900 leading-tight">
+                            Register Your Organization
+                          </h2>
+                          <p className="text-xs sm:text-sm text-gray-500">
+                            Verification required after submission.
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="space-y-4">
-                        <div>
-                          <label
-                            htmlFor="orgName"
-                            className="block text-sm font-medium text-gray-700 mb-1"
-                          >
-                            Organization name
-                          </label>
-                          <IconInput
-                            id="orgName"
-                            placeholder="National Hospital Colombo"
-                            icon={Building2}
-                            value={selectedOrgName}
-                            onChange={(e) => setSelectedOrgName(e.target.value)}
-                          />
-                        </div>
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-[1.4fr_1fr] gap-3">
+                          <div>
+                            <label
+                              htmlFor="orgName"
+                              className="block text-xs font-medium text-gray-700 mb-1"
+                            >
+                              Organization name
+                            </label>
+                            <IconInput
+                              id="orgName"
+                              placeholder="National Hospital Colombo"
+                              icon={Building2}
+                              value={selectedOrgName}
+                              onChange={(e) => setSelectedOrgName(e.target.value)}
+                            />
+                          </div>
 
-                        <div>
-                          <label
-                            htmlFor="orgType"
-                            className="block text-sm font-medium text-gray-700 mb-1"
-                          >
-                            Organization type
-                          </label>
-                          <select
-                            id="orgType"
-                            required
-                            className="form-select block w-full bg-white text-gray-900"
-                            value={selectedOrgType}
-                            onChange={(e) => setSelectedOrgType(e.target.value)}
-                          >
-                            <option value="" disabled>
-                              Select organization type
-                            </option>
-                            {ORG_TYPE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
+                          <div>
+                            <label
+                              htmlFor="orgType"
+                              className="block text-xs font-medium text-gray-700 mb-1"
+                            >
+                              Organization type
+                            </label>
+                            <select
+                              id="orgType"
+                              required
+                              className="form-select block w-full bg-white text-gray-900"
+                              value={selectedOrgType}
+                              onChange={(e) => setSelectedOrgType(e.target.value)}
+                            >
+                              <option value="" disabled>
+                                Select type
                               </option>
-                            ))}
-                          </select>
+                              {ORG_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="firstName"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Admin first name
                             </label>
@@ -691,7 +700,7 @@ export default function LoginContent() {
                           <div>
                             <label
                               htmlFor="lastName"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Admin last name
                             </label>
@@ -707,27 +716,26 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div>
-                          <label
-                            htmlFor="orgUsername"
-                            className="block text-sm font-medium text-gray-700 mb-1"
-                          >
-                            Admin username
-                          </label>
-                          <IconInput
-                            id="orgUsername"
-                            placeholder="jane_smith"
-                            icon={User}
-                            value={username}
-                            onChange={(e) => setUsername(e.target.value)}
-                          />
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.25fr_1fr] gap-3">
+                          <div>
+                            <label
+                              htmlFor="orgUsername"
+                              className="block text-xs font-medium text-gray-700 mb-1"
+                            >
+                              Admin username
+                            </label>
+                            <IconInput
+                              id="orgUsername"
+                              placeholder="jane_smith"
+                              icon={User}
+                              value={username}
+                              onChange={(e) => setUsername(e.target.value)}
+                            />
+                          </div>
                           <div>
                             <label
                               htmlFor="orgEmail"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Official email
                             </label>
@@ -743,7 +751,7 @@ export default function LoginContent() {
                           <div>
                             <label
                               htmlFor="orgPhone"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Phone
                             </label>
@@ -758,11 +766,11 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="orgPassword"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Password
                             </label>
@@ -775,7 +783,7 @@ export default function LoginContent() {
                           <div>
                             <label
                               htmlFor="orgConfirm"
-                              className="block text-sm font-medium text-gray-700 mb-1"
+                              className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Confirm
                             </label>
@@ -789,7 +797,7 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-3 border border-gray-100">
+                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-2.5 border border-gray-100">
                           <input
                             id="org-terms"
                             type="checkbox"
@@ -815,7 +823,7 @@ export default function LoginContent() {
                         <button
                           type="submit"
                           disabled={loading}
-                          className="btn rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50 mt-2"
+                          className="btn rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50"
                         >
                           {loading
                             ? "Submitting..."
@@ -830,50 +838,52 @@ export default function LoginContent() {
             </div>
 
             {/* Trust Panel sidebar */}
-            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden sticky top-24 hidden lg:block">
-              <div className="p-6">
+            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden hidden lg:flex lg:flex-col">
+              <div className="p-5 flex flex-col flex-1">
                 <h3 className="text-base font-semibold text-gray-900">
                   Why NeedMap?
                 </h3>
-                <ul className="mt-4 space-y-4 text-sm">
-                  <li className="flex gap-3">
+                <ul className="mt-3 space-y-3 text-xs leading-relaxed">
+                  <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <span className="text-gray-600">
-                      <strong>AI-Powered Need Extraction:</strong>
+                      <strong className="text-gray-900">AI-Powered Need Extraction:</strong>
                       <p>Automatically extract and list resource needs directly from uploaded official request documents using our integrated AI processor.</p>
                     </span>
                   </li>
-                  <li className="flex gap-3">
+                  <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <span className="text-gray-600">
-                      <strong>Verified Organization Demands:</strong>
+                      <strong className="text-gray-900">Verified Organization Demands:</strong>
                       <p>Direct connection to authenticated organization administrators who register real-time, verified urgent requirements.</p>
                     </span>
                   </li>
-                  <li className="flex gap-3">
+                  <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <span className="text-gray-600">
-                      <strong>Structured Delivery Tracking:</strong>
+                      <strong className="text-gray-900">Structured Delivery Tracking:</strong>
                       <p>Clear workflow to pledge contributions, track confirmation status, and receive physical validation receipts upon successful delivery.</p>
                     </span>
                   </li>
                 </ul>
-                <div className="mt-6 rounded-md bg-gray-50 p-4 border border-gray-100">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                    Trusted by
-                  </p>
-                  <p className="mt-1 text-xl font-bold text-gray-900">
-                    {verifiedOrgsCount !== null ? verifiedOrgsCount : "120"} organizations
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    across the country
-                  </p>
+                <div className="mt-auto pt-4">
+                  <div className="rounded-md bg-gray-50 p-3.5 border border-gray-100">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                      Trusted by
+                    </p>
+                    <p className="mt-0.5 text-lg font-bold text-gray-900">
+                      {verifiedOrgsCount !== null ? verifiedOrgsCount : "120"} organizations
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      across the country
+                    </p>
+                  </div>
                 </div>
               </div>
             </aside>
           </div>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

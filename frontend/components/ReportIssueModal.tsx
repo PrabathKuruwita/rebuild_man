@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   Camera,
@@ -15,6 +15,7 @@ import {
   Sparkles,
   Loader2,
   UserCheck,
+  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import {
@@ -157,6 +158,12 @@ export default function ReportIssueModal({
   const [compressionStats, setCompressionStats] = useState<string>("");
   const [isCompressing, setIsCompressing] = useState(false);
 
+  // Desktop/laptop live webcam state (mobile keeps native capture="environment")
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isStartingCamera, setIsStartingCamera] = useState(false);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
   // Anti-bot challenge state (only required for unauthenticated guests)
   const [challengeToken, setChallengeToken] = useState("");
   const [challengeQuestion, setChallengeQuestion] = useState("");
@@ -171,6 +178,44 @@ export default function ReportIssueModal({
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  const stopCameraTracks = useCallback(() => {
+    if (cameraStreamRef.current) {
+      cameraStreamRef.current.getTracks().forEach((track) => track.stop());
+      cameraStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    stopCameraTracks();
+    setIsCameraOpen(false);
+    setIsStartingCamera(false);
+  }, [stopCameraTracks]);
+
+  // Attach active webcam stream once the <video> element is mounted
+  useEffect(() => {
+    if (isCameraOpen && videoRef.current && cameraStreamRef.current) {
+      videoRef.current.srcObject = cameraStreamRef.current;
+      void videoRef.current.play().catch(() => {});
+    }
+  }, [isCameraOpen]);
+
+  // Ensure camera light/stream turns off immediately when modal closes or unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      stopCameraTracks();
+      queueMicrotask(() => {
+        setIsCameraOpen(false);
+        setIsStartingCamera(false);
+      });
+    }
+    return () => {
+      stopCameraTracks();
+    };
+  }, [isOpen, stopCameraTracks]);
 
   const loadChallenge = async () => {
     try {
@@ -269,7 +314,108 @@ export default function ReportIssueModal({
     }
   };
 
+  const handleTakePhotoClick = async () => {
+    setError("");
+    const isMobile =
+      typeof navigator !== "undefined" &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+    // On mobile devices, keep native rear camera app via capture="environment"
+    if (isMobile) {
+      cameraInputRef.current?.click();
+      return;
+    }
+
+    // Desktop/laptop browsers ignore capture="environment", so use WebRTC webcam stream
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setError(
+        "Live camera is not available in this browser or requires HTTPS. Use Choose from Gallery instead.",
+      );
+      return;
+    }
+
+    setIsStartingCamera(true);
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+      cameraStreamRef.current = stream;
+      setIsCameraOpen(true);
+    } catch {
+      setError(
+        "Could not access camera. Please allow camera permission or use Choose from Gallery instead.",
+      );
+    } finally {
+      setIsStartingCamera(false);
+    }
+  };
+
+  const handleCaptureFromWebcam = async () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setError("Camera is still warming up. Please try capturing again.");
+      return;
+    }
+
+    setError("");
+    setIsCompressing(true);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        throw new Error("Could not capture image frame.");
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const rawBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.9),
+      );
+      if (!rawBlob) {
+        throw new Error("Failed to capture photo from camera.");
+      }
+
+      const capturedFile = new File([rawBlob], `camera_${Date.now()}.jpg`, {
+        type: "image/jpeg",
+      });
+
+      stopCamera();
+
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      const { compressedFile, previewUrl, originalKB, compressedKB } =
+        await compressImageInBrowser(capturedFile);
+      setPhotoFile(compressedFile);
+      setPhotoPreview(previewUrl);
+      setCompressionStats(
+        originalKB > compressedKB
+          ? `Optimized ${originalKB} KB -> ${compressedKB} KB`
+          : `${compressedKB} KB`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to capture photo from camera.",
+      );
+    } finally {
+      setIsCompressing(false);
+    }
+  };
+
   const resetForm = () => {
+    stopCamera();
     setTitle("");
     setLocationDetail("");
     setMessage("");
@@ -468,7 +614,39 @@ export default function ReportIssueModal({
                   className="hidden"
                 />
 
-                {photoPreview ? (
+                {isCameraOpen ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-300 bg-slate-950">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="w-full h-56 object-cover bg-slate-950"
+                    />
+                    <div className="p-3 bg-slate-900/95 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={stopCamera}
+                        className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleCaptureFromWebcam()}
+                        disabled={isCompressing}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
+                      >
+                        {isCompressing ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Camera className="w-4 h-4" />
+                        )}
+                        <span>Capture Photo</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : photoPreview ? (
                   <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-100">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -498,17 +676,19 @@ export default function ReportIssueModal({
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => cameraInputRef.current?.click()}
-                      disabled={isCompressing}
+                      onClick={() => void handleTakePhotoClick()}
+                      disabled={isCompressing || isStartingCamera}
                       className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer"
                     >
-                      {isCompressing ? (
+                      {isCompressing || isStartingCamera ? (
                         <Loader2 className="w-6 h-6 animate-spin" />
                       ) : (
                         <Camera className="w-6 h-6" />
                       )}
-                      <span className="text-xs font-bold">Take Photo (Camera)</span>
-                      <span className="text-[10px] text-emerald-600">Mobile rear camera</span>
+                      <span className="text-xs font-bold">
+                        {isStartingCamera ? "Opening Camera..." : "Take Photo (Camera)"}
+                      </span>
+                      <span className="text-[10px] text-emerald-600">Camera / Webcam</span>
                     </button>
                     <button
                       type="button"
@@ -530,7 +710,7 @@ export default function ReportIssueModal({
                   2. Target Organization *
                 </label>
                 <div className="relative">
-                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                  <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={orgSearch}
@@ -539,19 +719,22 @@ export default function ReportIssueModal({
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-t-xl border border-b-0 border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
-                <select
-                  required
-                  value={selectedOrgId}
-                  onChange={(e) => setSelectedOrgId(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm rounded-b-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="">-- Select Hospital / School / Organization --</option>
-                  {filteredOrgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name} ({org.district})
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    required
+                    value={selectedOrgId}
+                    onChange={(e) => setSelectedOrgId(e.target.value)}
+                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-b-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                  >
+                    <option value="">-- Select Hospital / School / Organization --</option>
+                    {filteredOrgs.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name} ({org.district})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
               </div>
 
               {/* Step 3: Issue Details */}
@@ -560,24 +743,27 @@ export default function ReportIssueModal({
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                     Category *
                   </label>
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
-                    className="w-full px-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  >
-                    {CATEGORY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <select
+                      value={category}
+                      onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
+                      className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    >
+                      {CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                     Specific Ward / Location
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={locationDetail}
@@ -703,15 +889,15 @@ export default function ReportIssueModal({
 
         {/* Footer Submit Bar */}
         {!submittedReport && (
-          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-            <p className="text-[11px] text-slate-500 hidden sm:block">
-              Auto-cleaned from server storage after resolution to protect performance.
+          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-4 shrink-0">
+            <p className="text-[11px] leading-snug text-slate-500 hidden sm:block min-w-0 flex-1">
+              Auto-cleaned from server storage after resolution.
             </p>
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -719,17 +905,17 @@ export default function ReportIssueModal({
                 type="submit"
                 form="report-issue-form"
                 disabled={submitting || isCompressing}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Sending...
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                    <span>Sending...</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4" />
-                    Submit Issue Report
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>Submit Issue Report</span>
                   </>
                 )}
               </button>

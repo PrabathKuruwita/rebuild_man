@@ -4,9 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell, Camera, LogOut, ChevronRight } from "lucide-react";
+import { UserCircle, Bell, LogOut, ChevronRight } from "lucide-react";
 import MobileNav from "./MobileNav";
-import ReportIssueModal from "./ReportIssueModal";
 import NeedMapLogo from "./NeedMapLogo";
 import { useNotifications } from "@/lib/NotificationContext";
 
@@ -16,7 +15,6 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showReportIssueModal, setShowReportIssueModal] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -163,7 +161,7 @@ export default function Navbar() {
             : "w-full px-4 sm:px-6 lg:px-8 xl:px-12"
         }
       >
-        <div className="flex justify-between items-center h-16 sm:h-20">
+        <div className="relative flex justify-between items-center h-16 sm:h-20">
           {/* Logo - Responsive sizing */}
           <div
             className={`shrink-0 flex items-center ${isSidebarLayout ? "lg:hidden" : ""}`}
@@ -186,8 +184,8 @@ export default function Navbar() {
             </div>
           )}
 
-          {/* Navigation Links - Hidden below XL, shown on desktop XL */}
-          <div className="hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 flex-1">
+          {/* Navigation Links - Hidden below XL, truly centered on desktop XL */}
+          <div className="hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 whitespace-nowrap xl:absolute xl:left-1/2 xl:-translate-x-1/2">
             {(!user ||
               (user.role !== "ADMIN" && user.role !== "ORG_ADMIN")) && (
               <>
@@ -221,18 +219,6 @@ export default function Navbar() {
                 >
                   Contact Us
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => setShowReportIssueModal(true)}
-                  className={`inline-flex items-center gap-1.5 font-label text-xs font-bold px-3 py-1.5 rounded-full border transition-all cursor-pointer whitespace-nowrap ${
-                    isSolid
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                      : "bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30"
-                  }`}
-                >
-                  <Camera className="w-3.5 h-3.5 shrink-0" />
-                  <span>Report Organization Issue</span>
-                </button>
               </>
             )}
           </div>
@@ -530,11 +516,6 @@ export default function Navbar() {
           </div>
         </div>
       </div>
-
-      <ReportIssueModal
-        isOpen={showReportIssueModal}
-        onClose={() => setShowReportIssueModal(false)}
-      />
     </nav>
   );
 }
