@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import NeedCard from "@/components/NeedCard";
 import PriorityFilter from "@/components/PriorityFilter";
 import { PageLoading } from "@/components/LoadingSpinner";
-import { Search } from "lucide-react";
+import { Search, ClipboardList } from "lucide-react";
 
 export default function NeedsContent() {
   const { user } = useAuth();
@@ -98,141 +98,127 @@ export default function NeedsContent() {
   if (loading) return <PageLoading />;
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      {/* Header */}
-      <div className="page-header-container">
-        <h1 className="page-title">All Needs</h1>
-        <p className="page-subtitle">
-          {user?.role === "ORG_ADMIN"
-            ? "View and manage all registered needs of the organization"
-            : "View all registered needs across organizations"}
-        </p>
-      </div>
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      {/* Compact Enterprise Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+              All Needs
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {user?.role === "ORG_ADMIN"
+                ? "View and manage all registered needs of the organization"
+                : "View all registered needs across organizations"}
+            </p>
+          </div>
 
-      {/* Stats Bar */}
-      <div className="bg-white rounded-none shadow-sm border border-gray-100 p-3 sm:p-4 mb-6">
-        <div className="flex flex-wrap gap-3 sm:gap-6">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 bg-gray-400 rounded-full"></div>
-            <span className="text-xs sm:text-sm text-gray-600">
+          {/* Inline Compact Stats Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
               Total: <strong>{stats.total}</strong>
             </span>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 bg-red-500 rounded-full"></div>
-            <span className="text-xs sm:text-sm text-gray-600">
+            <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
               Critical: <strong>{stats.critical}</strong>
             </span>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 bg-yellow-500 rounded-full"></div>
-            <span className="text-xs sm:text-sm text-gray-600">
+            <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
               Essential: <strong>{stats.essential}</strong>
             </span>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 bg-green-500 rounded-full"></div>
-            <span className="text-xs sm:text-sm text-gray-600">
+            <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               Nice to Have: <strong>{stats.nice}</strong>
             </span>
           </div>
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="mb-6">
-        <div className="search-bar-container">
-          <Search className="search-bar-icon" />
-          <input
-            type="text"
-            placeholder="Search by need, organization, or section..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="search-bar-input"
-          />
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <PriorityFilter
-          selected={priorityFilter}
-          onChange={setPriorityFilter}
-        />
-
-        <div className="flex items-center gap-2">
-          <label htmlFor="sort-select" className="text-sm text-gray-600">
-            Sort by:
-          </label>
-          <select
-            id="sort-select"
-            value={sortBy}
-            onChange={(e) =>
-              setSortBy(e.target.value as "priority" | "date" | "progress")
-            }
-            className="px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
-          >
-            <option value="priority">Priority</option>
-            <option value="date">Most Recent</option>
-            <option value="progress">Least Fulfilled</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Results */}
-      {priorityFilter && (
-        <div className="mb-4 flex items-center gap-2">
-          <span className="text-sm text-gray-600">
-            Showing {sortedNeeds.length}{" "}
-            {priorityLabels[priorityFilter as keyof typeof priorityLabels]}{" "}
-            needs
-          </span>
-          <button
-            onClick={() => setPriorityFilter(null)}
-            className="text-sm text-blue-600 hover:text-blue-700"
-          >
-            Clear filter
-          </button>
-        </div>
-      )}
-
-      {/* Needs Grid */}
-      {sortedNeeds.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sortedNeeds.map((need) => (
-            <NeedCard
-              key={need.id}
-              need={need}
-              showSection
-              organizationName={need.section_detail?.organization_name}
+      {/* Main Workspace */}
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-4">
+        {/* Unified Search, Priority Filter & Sort Bar */}
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1 lg:max-w-sm w-full">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search by need, organization, or section..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
             />
-          ))}
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-12 text-center">
-          <svg
-            className="w-16 h-16 text-gray-300 mx-auto mb-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
+            <PriorityFilter
+              selected={priorityFilter}
+              onChange={setPriorityFilter}
             />
-          </svg>
-          <h2 className="text-lg font-semibold text-gray-900">
-            No needs found
-          </h2>
-          <p className="text-gray-600 mt-2">
-            {user?.role === "ORG_ADMIN"
-              ? "There are currently no registered needs matching your criteria."
-              : "There are currently no registered needs matching criteria of organizations."}
-          </p>
+
+            <div className="flex items-center gap-2">
+              <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium">
+                Sort by:
+              </label>
+              <select
+                id="sort-select"
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as "priority" | "date" | "progress")
+                }
+                className="h-9 px-2.5 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-slate-400 bg-white text-slate-900 cursor-pointer"
+              >
+                <option value="priority">Priority</option>
+                <option value="date">Most Recent</option>
+                <option value="progress">Least Fulfilled</option>
+              </select>
+            </div>
+          </div>
         </div>
-      )}
+
+        {/* Active Filter Summary */}
+        {priorityFilter && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-600 tabular-nums">
+              Showing <strong>{sortedNeeds.length}</strong>{" "}
+              {priorityLabels[priorityFilter as keyof typeof priorityLabels]} needs
+            </span>
+            <button
+              type="button"
+              onClick={() => setPriorityFilter(null)}
+              className="text-xs font-semibold text-primary hover:text-teal-700 cursor-pointer"
+            >
+              Clear filter
+            </button>
+          </div>
+        )}
+
+        {/* Compact 4-Column Needs Grid */}
+        {sortedNeeds.length > 0 ? (
+          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {sortedNeeds.map((need) => (
+              <NeedCard
+                key={need.id}
+                need={need}
+                showSection
+                organizationName={need.section_detail?.organization_name}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
+            <ClipboardList className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <h2 className="text-sm font-semibold text-slate-900">
+              No needs found
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              {user?.role === "ORG_ADMIN"
+                ? "There are currently no registered needs matching your criteria."
+                : "There are currently no registered needs matching criteria of organizations."}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

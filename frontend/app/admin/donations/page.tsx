@@ -310,26 +310,26 @@ function DonationsContent() {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "CONFIRMED":
-        return <CheckCircle2 className="text-green-600" size={20} />;
+        return <CheckCircle2 className="text-emerald-600 shrink-0" size={14} />;
       case "CANCELLED":
-        return <XCircle className="text-red-600" size={20} />;
+        return <XCircle className="text-rose-600 shrink-0" size={14} />;
       case "FULFILLED":
-        return <Gift className="text-purple-600" size={20} />;
+        return <Gift className="text-primary shrink-0" size={14} />;
       default:
-        return <Clock className="text-yellow-600" size={20} />;
+        return <Clock className="text-amber-600 shrink-0" size={14} />;
     }
   };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "CONFIRMED":
-        return "bg-green-100 text-green-800";
+        return "bg-emerald-50 text-emerald-700 border border-emerald-200";
       case "CANCELLED":
-        return "bg-red-100 text-red-800";
+        return "bg-rose-50 text-rose-700 border border-rose-200";
       case "FULFILLED":
-        return "bg-purple-100 text-purple-800";
+        return "bg-teal-50 text-primary border border-teal-200/70";
       default:
-        return "bg-yellow-100 text-yellow-800";
+        return "bg-amber-50 text-amber-700 border border-amber-200";
     }
   };
 
@@ -482,19 +482,20 @@ function DonationsContent() {
     const needName = needsMap.get(donation.need_item)?.name || "Unknown Need";
 
     return (
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-10 z-[1100] w-screen h-screen">
-        <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[85vh] animate-in my-auto shrink-0 flex flex-col overflow-hidden">
-          <div className="flex justify-between items-center p-4 sm:p-6 border-b shrink-0">
-            <h3 className="text-xl font-bold text-gray-900">Pledge Details</h3>
+      <div className="fixed inset-0 bg-slate-900/40 flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-8 z-[1100] w-screen h-screen">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-lg w-full max-h-[85vh] my-auto shrink-0 flex flex-col overflow-hidden">
+          <div className="flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50 shrink-0">
+            <h3 className="text-sm font-semibold text-slate-900">Pledge Details</h3>
             <button
+              type="button"
               onClick={handleCloseViewDialog}
-              className="text-slate-400 hover:text-red-600 text-sm font-semibold transition-colors duration-150 cursor-pointer"
+              className="text-slate-500 hover:text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
             >
               Close
             </button>
           </div>
 
-          <div className="p-4 sm:p-6 space-y-4 text-sm overflow-y-auto flex-1">
+          <div className="p-5 space-y-3 text-xs overflow-y-auto flex-1">
             <div className="grid grid-cols-1 sm:grid-cols-3 border-b border-gray-100 pb-2 gap-1 sm:gap-4">
               <span className="text-gray-500 font-medium text-xs sm:text-sm">
                 Need Item
@@ -808,26 +809,26 @@ function DonationsContent() {
 
     if (isReasonStep && !isConfirm) {
       return (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 animate-in">
-            <div className="flex items-center justify-center mb-4">
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
-                <XCircle className="text-red-600" size={24} />
+        <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-50 px-4">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-md w-full p-5">
+            <div className="flex items-center justify-center mb-3">
+              <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center">
+                <XCircle className="text-rose-600" size={20} />
               </div>
             </div>
 
-            <h3 className="text-xl font-bold text-center text-gray-900 mb-2">
+            <h3 className="text-sm font-semibold text-center text-slate-900 mb-1">
               Reason for Cancellation
             </h3>
 
-            <p className="text-gray-600 text-center mb-4 text-sm">
+            <p className="text-slate-500 text-center mb-4 text-xs">
               Please specify the reason for cancelling this donation.
             </p>
 
-            <div className="mb-4">
+            <div className="mb-3">
               <label
                 htmlFor="admin-cancel-reason"
-                className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2"
+                className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
               >
                 Cancellation Reason
               </label>
@@ -843,7 +844,7 @@ function DonationsContent() {
                     setCancelReason("");
                   }
                 }}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm bg-white text-gray-900 font-medium transition"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 text-xs bg-white text-slate-900 font-medium transition-colors"
                 required
               >
                 <option value="" disabled>
@@ -866,10 +867,10 @@ function DonationsContent() {
             </div>
 
             {cancelReasonOption === "Other" && (
-              <div className="mb-6 animate-fade-in">
+              <div className="mb-4">
                 <label
                   htmlFor="admin-cancel-other"
-                  className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2"
+                  className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
                 >
                   Please specify
                 </label>
@@ -878,23 +879,25 @@ function DonationsContent() {
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   placeholder="Please specify your cancellation reason..."
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm min-h-[100px] text-gray-900"
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 text-xs min-h-[88px] text-slate-900"
                   required
                 />
               </div>
             )}
 
-            <div className="flex gap-3 mt-6">
+            <div className="flex gap-2 mt-4">
               <button
+                type="button"
                 onClick={() => setIsReasonStep(false)}
-                className="flex-1 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-medium transition"
+                className="flex-1 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
                 disabled={cancelling !== null}
               >
                 Back
               </button>
               <button
+                type="button"
                 onClick={handleCancelApprove}
-                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg font-medium transition"
+                className="flex-1 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
                 disabled={
                   cancelling !== null ||
                   !cancelReasonOption ||
@@ -912,29 +915,29 @@ function DonationsContent() {
     const isReceive = confirmDialog.type === "receive";
 
     return (
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-[1100] px-4">
-        <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6 animate-in">
-          <div className="flex items-center justify-center mb-4">
+      <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-[1100] px-4">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-md w-full p-5">
+          <div className="flex items-center justify-center mb-3">
             <div
-              className={`w-12 h-12 rounded-full flex items-center justify-center ${
+              className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
                 isConfirm
-                  ? "bg-green-100"
+                  ? "bg-emerald-50 border-emerald-200"
                   : isReceive
-                    ? "bg-purple-100"
-                    : "bg-red-100"
+                    ? "bg-teal-50 border-teal-200/70"
+                    : "bg-rose-50 border-rose-200"
               }`}
             >
               {isConfirm ? (
-                <CheckCircle2 className="text-green-600" size={24} />
+                <CheckCircle2 className="text-emerald-600" size={20} />
               ) : isReceive ? (
-                <Gift className="text-purple-600" size={24} />
+                <Gift className="text-primary" size={20} />
               ) : (
-                <XCircle className="text-red-600" size={24} />
+                <XCircle className="text-rose-600" size={20} />
               )}
             </div>
           </div>
 
-          <h3 className="text-xl font-bold text-center text-gray-900 mb-2">
+          <h3 className="text-sm font-semibold text-center text-slate-900 mb-1">
             {isConfirm
               ? "Confirm Donation?"
               : isReceive
@@ -942,7 +945,7 @@ function DonationsContent() {
                 : "Cancel Donation?"}
           </h3>
 
-          <p className="text-gray-600 text-center mb-4 text-sm leading-relaxed">
+          <p className="text-slate-500 text-center mb-4 text-xs leading-relaxed">
             {isConfirm
               ? "Are you sure you want to confirm this donation?"
               : isReceive
@@ -950,23 +953,23 @@ function DonationsContent() {
                 : "Are you sure you want to cancel this donation?"}
           </p>
 
-          <div className="bg-gray-50 rounded-lg p-4 mb-6 space-y-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Need Item:</span>
-              <span className="text-gray-900 font-medium">
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 mb-4 space-y-1.5 text-xs">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Need Item:</span>
+              <span className="text-slate-900 font-semibold">
                 {donation.need_item_detail?.name ||
                   `Need ${donation.need_item}`}
               </span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Quantity:</span>
-              <span className="text-gray-900 font-medium">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Quantity:</span>
+              <span className="text-slate-900 font-semibold tabular-nums">
                 {donation.quantity} {donation.need_item_detail?.unit || "units"}
               </span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Donor:</span>
-              <span className="text-gray-900 font-medium">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-500">Donor:</span>
+              <span className="text-slate-900 font-semibold">
                 {donation.donor_type === "private"
                   ? donation.donor_name
                   : donation.organization_name ||
@@ -976,14 +979,14 @@ function DonationsContent() {
           </div>
 
           {hasOverAllocation && (
-            <div className="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-sm animate-in fade-in duration-200">
-              <div className="font-semibold mb-2 text-amber-800 flex items-center gap-1.5">
-                <span className="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-900 text-xs">
+              <div className="font-semibold mb-1.5 text-amber-800 flex items-center gap-1.5">
+                <span className="inline-block w-2 h-2 rounded-full bg-amber-500" />
                 Over-allocation Notice
               </div>
               {remainingNeeded > 0 ? (
-                <div className="space-y-3">
-                  <p className="text-amber-700 leading-relaxed">
+                <div className="space-y-2.5">
+                  <p className="text-amber-800 leading-relaxed">
                     This request (
                     <strong>
                       {donation.quantity}{" "}
@@ -996,24 +999,24 @@ function DonationsContent() {
                     </strong>
                     . How would you like to handle this?
                   </p>
-                  <div className="space-y-2.5 pt-1">
-                    <label className="flex items-start gap-3 cursor-pointer group">
+                  <div className="space-y-2 pt-0.5">
+                    <label className="flex items-start gap-2.5 cursor-pointer group">
                       <input
                         type="radio"
                         name="confirmOption"
                         value="remaining"
                         checked={confirmOption === "remaining"}
                         onChange={() => setConfirmOption("remaining")}
-                        className="mt-1 accent-amber-600 cursor-pointer"
+                        className="mt-0.5 accent-amber-600 cursor-pointer"
                       />
-                      <span className="text-gray-700 group-hover:text-gray-900 transition text-[13px]">
+                      <span className="text-slate-700 text-xs">
                         Confirm remaining needed only (
                         <strong>
                           {remainingNeeded}{" "}
                           {donation.need_item_detail?.unit || "units"}
                         </strong>
                         )
-                        <span className="block text-xs text-gray-500 mt-0.5">
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
                           Split and auto-cancel the surplus of{" "}
                           <strong>
                             {donation.quantity - remainingNeeded}{" "}
@@ -1023,23 +1026,23 @@ function DonationsContent() {
                         </span>
                       </span>
                     </label>
-                    <label className="flex items-start gap-3 cursor-pointer group">
+                    <label className="flex items-start gap-2.5 cursor-pointer group">
                       <input
                         type="radio"
                         name="confirmOption"
                         value="full"
                         checked={confirmOption === "full"}
                         onChange={() => setConfirmOption("full")}
-                        className="mt-1 accent-amber-600 cursor-pointer"
+                        className="mt-0.5 accent-amber-600 cursor-pointer"
                       />
-                      <span className="text-gray-700 group-hover:text-gray-900 transition text-[13px]">
+                      <span className="text-slate-700 text-xs">
                         Confirm full amount (
                         <strong>
                           {donation.quantity}{" "}
                           {donation.need_item_detail?.unit || "units"}
                         </strong>
                         )
-                        <span className="block text-xs text-gray-500 mt-0.5">
+                        <span className="block text-[11px] text-slate-500 mt-0.5">
                           Accept full pledge and allow over-allocation.
                         </span>
                       </span>
@@ -1047,7 +1050,7 @@ function DonationsContent() {
                   </div>
                 </div>
               ) : (
-                <p className="text-amber-700 leading-relaxed">
+                <p className="text-amber-800 leading-relaxed">
                   The required need for this item has already been fully met.
                   Confirming this request will accept the full pledge of{" "}
                   <strong>
@@ -1060,8 +1063,9 @@ function DonationsContent() {
             </div>
           )}
 
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             <button
+              type="button"
               onClick={() =>
                 setConfirmDialog({
                   isOpen: false,
@@ -1070,7 +1074,7 @@ function DonationsContent() {
                   donationDetails: null,
                 })
               }
-              className="flex-1 px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 font-medium transition"
+              className="flex-1 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
               disabled={
                 confirming !== null || cancelling !== null || receiving !== null
               }
@@ -1078,6 +1082,7 @@ function DonationsContent() {
               Back
             </button>
             <button
+              type="button"
               onClick={
                 isConfirm
                   ? handleConfirmApprove
@@ -1085,12 +1090,12 @@ function DonationsContent() {
                     ? handleReceiveApprove
                     : () => setIsReasonStep(true)
               }
-              className={`flex-1 px-4 py-2 text-white rounded-lg font-medium transition ${
+              className={`flex-1 px-3.5 py-2 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
                 isConfirm
-                  ? "bg-green-600 hover:bg-green-700 disabled:bg-green-400"
+                  ? "bg-emerald-600 hover:bg-emerald-700"
                   : isReceive
-                    ? "bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400"
-                    : "bg-red-600 hover:bg-red-700 disabled:bg-red-400"
+                    ? "bg-primary hover:bg-teal-700"
+                    : "bg-rose-600 hover:bg-rose-700"
               }`}
               disabled={
                 confirming !== null || cancelling !== null || receiving !== null
@@ -1207,27 +1212,32 @@ function DonationsContent() {
   const CHART2_COLORS = ["#6366F1", "#94A3B8", "#F43F5E"];
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      <div className="page-header-container">
-        <h1 className="page-title">Donation Management</h1>
-        <p className="page-subtitle">
-          Review and confirm donations from donors
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      {/* Compact Enterprise Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
+        <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+          Donation Management
+        </h1>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Review, confirm, and track incoming pledges and fulfilled deliveries
         </p>
       </div>
 
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-5">
       {error && (
-        <div className="mb-6 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-lg flex items-center justify-between">
-          {error}
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-2.5 rounded-lg text-xs font-medium flex items-center justify-between">
+          <span>{error}</span>
           <button
+            type="button"
             onClick={() => setError("")}
-            className="text-red-600 hover:text-red-800"
+            className="text-rose-600 hover:text-rose-800 cursor-pointer"
           >
-            ✕
+            &times;
           </button>
         </div>
       )}
 
-      <div className="mb-6 border-b border-gray-200">
+      <div className="border-b border-slate-200 bg-white rounded-t-xl px-4">
         <div className="flex gap-2 overflow-x-auto">
           {["PENDING", "CONFIRMED", "FULFILLED", "CANCELLED", "ALL"].map(
             (status) => {
@@ -1252,15 +1262,16 @@ function DonationsContent() {
               return (
                 <button
                   key={status}
+                  type="button"
                   onClick={() => setFilter(status)}
-                  className={`px-4 py-3 font-medium border-b-2 transition whitespace-nowrap ${
+                  className={`px-3.5 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     filter === status
-                      ? "text-blue-600 border-blue-600"
-                      : "text-gray-600 border-transparent hover:text-gray-900"
+                      ? "text-primary border-primary"
+                      : "text-slate-500 border-transparent hover:text-slate-800"
                   }`}
                 >
                   {status}
-                  <span className="ml-2 text-sm">({count})</span>
+                  <span className="ml-1.5 text-[11px] tabular-nums opacity-80">({count})</span>
                 </button>
               );
             },
@@ -1269,28 +1280,28 @@ function DonationsContent() {
       </div>
 
       {/* Filter Controls Row: Search bar & dropdown filters */}
-      <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         {/* Search bar */}
-        <div className="search-bar-container max-w-full lg:max-w-md flex-1">
-          <Search className="search-bar-icon" />
+        <div className="relative flex-1 lg:max-w-md w-full">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Search by need, donor name/email, date..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="search-bar-input"
+            className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
           />
         </div>
 
         {/* Filter dropdowns toolbar */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 shrink-0">
-            <Filter size={14} className="text-slate-400" />
-            <span>Filter by:</span>
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full lg:w-auto">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 shrink-0">
+            <Filter size={13} className="text-slate-400" />
+            <span>Filter:</span>
           </div>
 
           {/* Donor Type Filter */}
-          <div className="flex-1 sm:flex-initial min-w-[150px]">
+          <div className="flex-1 sm:flex-initial min-w-[140px]">
             <label htmlFor="donor-type-filter" className="sr-only">
               Filter Table by Donor Type
             </label>
@@ -1298,7 +1309,7 @@ function DonationsContent() {
               id="donor-type-filter"
               value={donorTypeFilter}
               onChange={(e) => setDonorTypeFilter(e.target.value)}
-              className="form-select w-full px-3 py-2 text-xs sm:text-sm font-medium bg-white border border-slate-200 rounded-xl text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
+              className="w-full h-9 px-3 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 hover:border-slate-300 focus:outline-none focus:border-slate-400 transition-colors cursor-pointer"
             >
               <option value="ALL">All Donor Types</option>
               <option value="private">Private Donor</option>
@@ -1307,7 +1318,7 @@ function DonationsContent() {
           </div>
 
           {/* Section Filter */}
-          <div className="flex-1 sm:flex-initial min-w-[150px]">
+          <div className="flex-1 sm:flex-initial min-w-[140px]">
             <label htmlFor="section-filter" className="sr-only">
               Filter Table by Section
             </label>
@@ -1327,7 +1338,7 @@ function DonationsContent() {
                   `/admin/donations${newSearch ? `?${newSearch}` : ""}`,
                 );
               }}
-              className="form-select w-full px-3 py-2 text-xs sm:text-sm font-medium bg-white border border-slate-200 rounded-xl text-slate-800 shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer"
+              className="w-full h-9 px-3 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 hover:border-slate-300 focus:outline-none focus:border-slate-400 transition-colors cursor-pointer"
             >
               <option value="ALL">All Sections</option>
               {sections.map((sec) => (
@@ -1340,53 +1351,53 @@ function DonationsContent() {
         </div>
       </div>
 
-      <div className="table-wrapper overflow-x-auto w-full max-w-full">
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden w-full max-w-full">
         {filteredDonations.length === 0 ? (
-          <div className="py-16 px-6 text-center flex flex-col items-center justify-center bg-white rounded-2xl border border-dashed border-slate-200 m-4">
-            <div className="w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center text-slate-400 mb-3 shadow-xs">
-              <Gift size={24} />
+          <div className="py-10 px-6 text-center flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-dashed border-slate-200 m-4">
+            <div className="w-10 h-10 bg-white border border-slate-200 rounded-lg flex items-center justify-center text-slate-400 mb-2.5">
+              <Gift size={18} />
             </div>
-            <h4 className="font-heading font-bold text-slate-800 text-base mb-1">
+            <h4 className="font-semibold text-slate-800 text-sm mb-0.5">
               No Donations Found
             </h4>
-            <p className="font-body text-xs sm:text-sm text-slate-500 max-w-sm">
+            <p className="text-xs text-slate-500 max-w-sm">
               There are no donations matching your active tab ({filter}) or
               selected filters.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto overflow-y-auto max-h-[600px] w-full max-w-full">
-            <table className="w-full min-w-[1300px] border-separate border-spacing-0">
+          <div className="overflow-x-auto overflow-y-auto max-h-[540px] w-full max-w-full">
+            <table className="w-full min-w-[1040px] border-separate border-spacing-0">
               <thead>
                 <tr>
-                  <th className="table-th sticky top-0 z-10">Status</th>
-                  <th className="table-th sticky top-0 z-10">Need Item</th>
-                  <th className="table-th sticky top-0 z-10">
-                    Need Posted Date
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Status</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Need Item</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Need Date
                   </th>
-                  <th className="table-th sticky top-0 z-10">Section</th>
-                  <th className="table-th sticky top-0 z-10">
-                    Required Quantity
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Section</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Required
                   </th>
-                  <th className="table-th sticky top-0 z-10">
-                    Received Quantity
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Received
                   </th>
-                  <th className="table-th sticky top-0 z-10">
-                    Confirmed Quantity
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Confirmed
                   </th>
-                  <th className="table-th sticky top-0 z-10">
-                    Needed Quantity
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Needed
                   </th>
-                  <th className="table-th sticky top-0 z-10">
-                    Requested Quantity
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">
+                    Pledged
                   </th>
-                  <th className="table-th sticky top-0 z-10">Donor Type</th>
-                  <th className="table-th sticky top-0 z-10">Donor Info</th>
-                  <th className="table-th sticky top-0 z-10">Pledged Date</th>
-                  <th className="table-th sticky top-0 z-10">Actions</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Donor Type</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Donor Info</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Pledged Date</th>
+                  <th className="table-th !px-3 !py-2.5 sticky top-0 z-10">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
+              <tbody className="divide-y divide-slate-200">
                 {filter === "FULFILLED"
                   ? // For FULFILLED donations, group by need item using rowSpan so each donor row aligns straight across all columns
                     Object.entries(groupedFulfilledDonations)
@@ -1416,12 +1427,12 @@ function DonationsContent() {
                                 <>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="table-td align-middle bg-white font-medium border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs align-middle bg-white font-medium border-b border-slate-200"
                                   >
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-1.5">
                                       {getStatusIcon("FULFILLED")}
                                       <span
-                                        className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusBadge("FULFILLED")}`}
+                                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${getStatusBadge("FULFILLED")}`}
                                       >
                                         FULFILLED
                                       </span>
@@ -1429,7 +1440,7 @@ function DonationsContent() {
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm font-medium text-gray-900 align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs font-semibold text-slate-900 align-middle bg-white border-b border-slate-200"
                                   >
                                     <div>
                                       {firstDonation.need_item_detail?.name ||
@@ -1438,7 +1449,7 @@ function DonationsContent() {
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm text-gray-600 align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs text-slate-600 align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {needItem?.created_at
                                       ? new Date(
@@ -1448,13 +1459,13 @@ function DonationsContent() {
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm text-gray-600 align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs text-slate-600 align-middle bg-white border-b border-slate-200"
                                   >
                                     {needItem?.section_detail?.name || "-"}
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm text-gray-900 font-medium align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {needItem?.quantity_required
                                       ? `${needItem.quantity_required} ${needItem.unit || "UNIT"}`
@@ -1462,13 +1473,13 @@ function DonationsContent() {
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm text-purple-700 font-medium align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs text-primary font-semibold align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {`${totalQuantity} ${needItem?.unit || "UNIT"}`}
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className="px-6 py-4 text-sm text-green-700 font-medium align-middle bg-white border-b border-slate-200"
+                                    className="px-3 py-2.5 text-xs text-emerald-700 font-semibold align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {needItem?.quantity_confirmed !== undefined
                                       ? `${needItem.quantity_confirmed} ${needItem.unit || "UNIT"}`
@@ -1476,14 +1487,14 @@ function DonationsContent() {
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
-                                    className={`px-6 py-4 text-sm font-medium align-middle bg-white border-b border-slate-200 ${
+                                    className={`px-3 py-2.5 text-xs font-semibold align-middle bg-white border-b border-slate-200 tabular-nums ${
                                       Math.max(
                                         0,
                                         (needItem?.quantity_required || 0) -
                                           (needItem?.quantity_confirmed || 0),
                                       ) > 0
-                                        ? "text-red-600"
-                                        : "text-green-600"
+                                        ? "text-rose-700"
+                                        : "text-emerald-700"
                                     }`}
                                   >
                                     {needItem
@@ -1492,23 +1503,23 @@ function DonationsContent() {
                                   </td>
                                 </>
                               )}
-                              <td className="px-6 py-4 text-sm text-gray-900 font-medium align-middle border-b border-slate-200">
+                              <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                                 <div>
                                   {donation.quantity}{" "}
                                   {donation.need_item_detail?.unit || "units"}
                                 </div>
                               </td>
-                              <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
+                              <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
                                 <span
-                                  className={`px-3 py-1 rounded-full text-xs font-medium inline-block ${donation.donor_type === "private" ? "bg-blue-100 text-blue-800" : "bg-green-100 text-green-800"}`}
+                                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
                                 >
                                   {donation.donor_type === "private"
                                     ? "Private"
                                     : "Organization"}
                                 </span>
                               </td>
-                              <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
-                                <div className="text-gray-900 font-medium">
+                              <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
+                                <div className="text-slate-900 font-medium">
                                   {donation.donor_type === "private"
                                     ? donation.donor_name
                                     : donation.organization_name ||
@@ -1518,7 +1529,7 @@ function DonationsContent() {
                                   ? donation.donor_email
                                   : donation.organization_email ||
                                     donation.government_email) && (
-                                  <div className="text-gray-500 text-xs mt-0.5">
+                                  <div className="text-slate-500 text-[11px] mt-0.5">
                                     {donation.donor_type === "private"
                                       ? donation.donor_email
                                       : donation.organization_email ||
@@ -1526,17 +1537,18 @@ function DonationsContent() {
                                   </div>
                                 )}
                               </td>
-                              <td className="px-6 py-4 text-sm text-gray-900 font-medium align-middle border-b border-slate-200">
+                              <td className="px-3 py-2.5 text-xs text-slate-700 font-medium align-middle border-b border-slate-200 tabular-nums">
                                 <div>
                                   {new Date(
                                     donation.created_at,
                                   ).toLocaleDateString()}
                                 </div>
                               </td>
-                              <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
+                              <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
                                 <button
+                                  type="button"
                                   onClick={() => setViewDialog(donation)}
-                                  className="btn btn-primary px-3 py-1 text-xs"
+                                  className="px-2.5 py-1 text-[11px] font-semibold bg-primary hover:bg-teal-700 text-white rounded-md transition-colors cursor-pointer"
                                 >
                                   View
                                 </button>
@@ -1551,52 +1563,52 @@ function DonationsContent() {
                         filter === "CONFIRMED" ? "CONFIRMED" : donation.status;
                       return (
                         <tr key={donation.id} className="table-tr-hover">
-                          <td className="table-td align-middle border-b border-slate-200">
-                            <div className="flex items-center gap-2">
+                          <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
+                            <div className="flex items-center gap-1.5">
                               {getStatusIcon(displayStatus)}
                               <span
-                                className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusBadge(displayStatus)}`}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${getStatusBadge(displayStatus)}`}
                               >
                                 {displayStatus}
                               </span>
                             </div>
                           </td>
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900 align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs font-semibold text-slate-900 align-middle border-b border-slate-200">
                             <div>
                               {donation.need_item_detail?.name ||
                                 `Need ${donation.need_item}`}
                             </div>
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-600 align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-slate-600 align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)?.created_at
                               ? new Date(
                                   needsMap.get(donation.need_item)!.created_at,
                                 ).toLocaleDateString()
                               : "-"}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-600 align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-slate-600 align-middle border-b border-slate-200">
                             {needsMap.get(donation.need_item)?.section_detail
                               ?.name || "-"}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-900 font-medium align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)?.quantity_required
                               ? `${needsMap.get(donation.need_item)?.quantity_required} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
                               : "-"}
                           </td>
-                          <td className="px-6 py-4 text-sm text-purple-700 font-medium align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-primary font-semibold align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)
                               ?.quantity_received !== undefined
                               ? `${needsMap.get(donation.need_item)?.quantity_received} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
                               : "-"}
                           </td>
-                          <td className="px-6 py-4 text-sm text-green-700 font-medium align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-emerald-700 font-semibold align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)
                               ?.quantity_confirmed !== undefined
                               ? `${needsMap.get(donation.need_item)?.quantity_confirmed} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
                               : "-"}
                           </td>
                           <td
-                            className={`px-6 py-4 text-sm font-medium align-middle border-b border-slate-200 ${
+                            className={`px-3 py-2.5 text-xs font-semibold align-middle border-b border-slate-200 tabular-nums ${
                               Math.max(
                                 0,
                                 (needsMap.get(donation.need_item)
@@ -1604,31 +1616,31 @@ function DonationsContent() {
                                   (needsMap.get(donation.need_item)
                                     ?.quantity_confirmed || 0),
                               ) > 0
-                                ? "text-red-600"
-                                : "text-green-600"
+                                ? "text-rose-700"
+                                : "text-emerald-700"
                             }`}
                           >
                             {needsMap.get(donation.need_item)
                               ? `${Math.max(0, (needsMap.get(donation.need_item)?.quantity_required || 0) - (needsMap.get(donation.need_item)?.quantity_confirmed || 0))} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
                               : "-"}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-900 font-medium align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                             <div>
                               {donation.quantity}{" "}
                               {donation.need_item_detail?.unit || "units"}
                             </div>
                           </td>
-                          <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
                             <span
-                              className={`px-3 py-1 rounded-full text-xs font-medium inline-block ${donation.donor_type === "private" ? "bg-blue-100 text-blue-800" : "bg-green-100 text-green-800"}`}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
                             >
                               {donation.donor_type === "private"
                                 ? "Private"
                                 : "Organization"}
                             </span>
                           </td>
-                          <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
-                            <div className="text-gray-900 font-medium">
+                          <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
+                            <div className="text-slate-900 font-medium">
                               {donation.donor_type === "private"
                                 ? donation.donor_name
                                 : donation.organization_name ||
@@ -1638,7 +1650,7 @@ function DonationsContent() {
                               ? donation.donor_email
                               : donation.organization_email ||
                                 donation.government_email) && (
-                              <div className="text-gray-500 text-xs mt-0.5">
+                              <div className="text-slate-500 text-[11px] mt-0.5">
                                 {donation.donor_type === "private"
                                   ? donation.donor_email
                                   : donation.organization_email ||
@@ -1646,37 +1658,39 @@ function DonationsContent() {
                               </div>
                             )}
                           </td>
-                          <td className="px-6 py-4 text-sm text-gray-900 font-medium align-middle border-b border-slate-200">
+                          <td className="px-3 py-2.5 text-xs text-slate-700 font-medium align-middle border-b border-slate-200 tabular-nums">
                             <div>
                               {new Date(
                                 donation.created_at,
                               ).toLocaleDateString()}
                             </div>
                           </td>
-                          <td className="px-6 py-4 text-sm align-middle border-b border-slate-200">
-                            <div className="flex gap-2">
-                              {" "}
+                          <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
+                            <div className="flex gap-1.5">
                               <button
+                                type="button"
                                 onClick={() => setViewDialog(donation)}
-                                className="btn btn-primary px-3 py-1 text-xs"
+                                className="px-2.5 py-1 text-[11px] font-semibold bg-primary hover:bg-teal-700 text-white rounded-md transition-colors cursor-pointer"
                               >
                                 View
-                              </button>{" "}
+                              </button>
                               {donation.status === "PENDING" && (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() => handleConfirm(donation.id)}
                                     disabled={confirming === donation.id}
-                                    className="btn btn-success px-3 py-1 text-xs disabled:opacity-50"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {confirming === donation.id
                                       ? "Confirming..."
                                       : "Confirm"}
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => handleCancel(donation.id)}
                                     disabled={cancelling === donation.id}
-                                    className="btn btn-danger px-3 py-1 text-xs disabled:opacity-50"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {cancelling === donation.id
                                       ? "Cancelling..."
@@ -1687,18 +1701,20 @@ function DonationsContent() {
                               {donation.status === "CONFIRMED" && (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() => handleReceive(donation.id)}
                                     disabled={receiving === donation.id}
-                                    className="btn btn-purple px-3 py-1 text-xs disabled:opacity-50"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-teal-50 hover:bg-teal-100 text-primary border border-teal-200/70 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {receiving === donation.id
                                       ? "Receiving..."
                                       : "Receive"}
                                   </button>
                                   <button
+                                    type="button"
                                     onClick={() => handleCancel(donation.id)}
                                     disabled={cancelling === donation.id}
-                                    className="btn btn-danger px-3 py-1 text-xs disabled:opacity-50"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {cancelling === donation.id
                                       ? "Cancelling..."
@@ -1717,7 +1733,7 @@ function DonationsContent() {
         )}
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mt-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {["PENDING", "CONFIRMED", "FULFILLED", "CANCELLED"].map((status) => {
           let count = 0;
           let totalQuantity = 0;
@@ -1754,42 +1770,42 @@ function DonationsContent() {
             const bgColors: Record<string, string> = {
               PENDING: "bg-amber-50 border-amber-200",
               CONFIRMED: "bg-emerald-50 border-emerald-200",
-              FULFILLED: "bg-purple-50 border-purple-200",
+              FULFILLED: "bg-teal-50 border-teal-200/70",
               CANCELLED: "bg-rose-50 border-rose-200",
             };
             const titleColors: Record<string, string> = {
               PENDING: "text-amber-800",
               CONFIRMED: "text-emerald-800",
-              FULFILLED: "text-purple-800",
+              FULFILLED: "text-primary",
               CANCELLED: "text-rose-800",
             };
             const numColors: Record<string, string> = {
               PENDING: "text-amber-950",
               CONFIRMED: "text-emerald-950",
-              FULFILLED: "text-purple-950",
+              FULFILLED: "text-slate-900",
               CANCELLED: "text-rose-950",
             };
 
             return (
               <div
                 key={status}
-                className={`rounded-xl border shadow-xs px-4 py-3 flex items-center justify-between gap-3 ${bgColors[status]}`}
+                className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-3 ${bgColors[status]}`}
               >
                 <div className="min-w-0">
-                  <div className={`text-xs sm:text-sm font-bold tracking-wide ${titleColors[status]}`}>
+                  <div className={`text-xs font-semibold tracking-wide ${titleColors[status]}`}>
                     {status}
-                    <span className="ml-1.5 text-xs font-medium opacity-80">
+                    <span className="ml-1 text-[11px] font-medium opacity-80">
                       Requests
                     </span>
                   </div>
                   <div
-                    className={`text-xs sm:text-sm mt-1 font-medium opacity-85 ${titleColors[status]}`}
+                    className={`text-[11px] mt-0.5 font-medium opacity-85 ${titleColors[status]}`}
                   >
                     Total: {totalQuantity} units
                   </div>
                 </div>
                 <div
-                  className={`text-xl sm:text-2xl font-extrabold tabular-nums shrink-0 ${numColors[status]}`}
+                  className={`text-lg font-bold tabular-nums shrink-0 ${numColors[status]}`}
                 >
                   {count}
                 </div>
@@ -1799,13 +1815,13 @@ function DonationsContent() {
       </div>
 
       {/* Visual Analytics Section */}
-      <div className="mt-12 bg-white rounded-2xl sm:rounded-3xl border border-slate-200 p-4 sm:p-6 lg:p-8 shadow-sm animate-in fade-in duration-500">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-100 pb-5 mb-6">
+      <div className="bg-white rounded-xl border border-slate-200 p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
           <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900">
               Visual Analytics Overview
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Visualizing needs and quantity fulfillment metrics
             </p>
           </div>
@@ -1814,7 +1830,7 @@ function DonationsContent() {
           <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
             <label
               htmlFor="chart-section-filter"
-              className="text-xs sm:text-sm text-gray-600 font-medium whitespace-nowrap"
+              className="text-xs text-slate-600 font-medium whitespace-nowrap"
             >
               Filter Charts by:
             </label>
@@ -1825,7 +1841,7 @@ function DonationsContent() {
                 const val = e.target.value;
                 setChartSectionFilter(val === "ALL" ? "ALL" : Number(val));
               }}
-              className="px-3 py-1.5 border border-gray-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 font-medium transition"
+              className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-slate-400 bg-white text-slate-900 font-medium transition-colors"
             >
               <option value="ALL">All Sections</option>
               {sections.map((sec) => (
@@ -1837,34 +1853,34 @@ function DonationsContent() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch">
           {/* Chart 1: Needs Fulfillment Status */}
-          <div className="bg-slate-50 rounded-2xl border border-slate-200/50 p-4 sm:p-6 flex flex-col justify-between min-h-[360px] sm:min-h-[320px] h-full min-w-0 overflow-hidden">
-            <div className="flex flex-col items-start gap-1.5">
-              <h3 className="text-sm sm:text-base font-bold text-slate-800">
+          <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col justify-between min-h-[240px] h-full min-w-0 overflow-hidden">
+            <div className="flex flex-col items-start gap-1">
+              <h3 className="text-sm font-semibold text-slate-800">
                 Needs Fulfillment Overview
               </h3>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
+                <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
                   Metric: Needs
                 </span>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
                   {activeChartSectionName}
                 </span>
               </div>
             </div>
 
             {totalNeedsCount > 0 ? (
-              <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-4 gap-4 sm:gap-6 min-w-0">
-                <div className="w-[170px] h-[170px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
+              <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-3 gap-4 min-w-0">
+                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
                   {isMounted && (
-                    <PieChart width={170} height={170}>
+                    <PieChart width={145} height={145}>
                       <Pie
                         data={chart1Data}
                         cx="50%"
                         cy="50%"
-                        innerRadius={52}
-                        outerRadius={74}
+                        innerRadius={44}
+                        outerRadius={64}
                         paddingAngle={3}
                         dataKey="value"
                       >
@@ -1881,11 +1897,11 @@ function DonationsContent() {
                 </div>
 
                 {/* Custom Legend */}
-                <div className="w-full sm:flex-1 min-w-0 flex flex-col justify-center space-y-2.5">
+                <div className="w-full sm:flex-1 min-w-0 flex flex-col justify-center space-y-2">
                   {chart1Data.map((entry, index) => (
                     <div
                       key={index}
-                      className="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border border-slate-100/80 shadow-2xs"
+                      className="flex items-start gap-2 bg-white p-2 rounded-lg border border-slate-200"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
@@ -1895,26 +1911,26 @@ function DonationsContent() {
                         <p className="text-xs font-semibold text-slate-700 leading-tight">
                           {entry.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 font-bold mt-0.5">
+                        <p className="text-[11px] text-slate-500 font-semibold mt-0.5 tabular-nums">
                           {entry.value} {entry.value === 1 ? "need" : "needs"} (
                           {entry.percentage}%)
                         </p>
                       </div>
                     </div>
                   ))}
-                  <div className="pt-2 px-1 border-t border-slate-200/60 flex items-center justify-between">
+                  <div className="pt-1.5 px-1 border-t border-slate-200 flex items-center justify-between">
                     <span className="text-[11px] text-slate-500 font-medium">
                       Total Created Needs
                     </span>
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className="text-xs font-semibold text-slate-800 tabular-nums">
                       {totalNeedsCount}
                     </span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-white/60 rounded-xl border border-dashed border-slate-200 mt-4">
-                <p className="font-heading font-semibold text-slate-700 text-xs sm:text-sm mb-1">
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-5 bg-white rounded-xl border border-dashed border-slate-200 mt-3">
+                <p className="font-semibold text-slate-700 text-xs mb-0.5">
                   No Needs Data Available
                 </p>
                 <p className="text-slate-400 text-xs">
@@ -1926,32 +1942,32 @@ function DonationsContent() {
           </div>
 
           {/* Chart 2: Quantity Fulfillment Status */}
-          <div className="bg-slate-50 rounded-2xl border border-slate-200/50 p-4 sm:p-6 flex flex-col justify-between min-h-[360px] sm:min-h-[320px] h-full min-w-0 overflow-hidden">
-            <div className="flex flex-col items-start gap-1.5">
-              <h3 className="text-sm sm:text-base font-bold text-slate-800">
+          <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col justify-between min-h-[240px] h-full min-w-0 overflow-hidden">
+            <div className="flex flex-col items-start gap-1">
+              <h3 className="text-sm font-semibold text-slate-800">
                 Quantity Fulfillment Overview
               </h3>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase rounded border border-indigo-200/60 tracking-wide">
+                <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
                   Metric: Units
                 </span>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
                   {activeChartSectionName}
                 </span>
               </div>
             </div>
 
             {totalRequiredQuantity > 0 ? (
-              <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-4 gap-4 sm:gap-6 min-w-0">
-                <div className="w-[170px] h-[170px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
+              <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-3 gap-4 min-w-0">
+                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
                   {isMounted && (
-                    <PieChart width={170} height={170}>
+                    <PieChart width={145} height={145}>
                       <Pie
                         data={chart2Data}
                         cx="50%"
                         cy="50%"
-                        innerRadius={52}
-                        outerRadius={74}
+                        innerRadius={44}
+                        outerRadius={64}
                         paddingAngle={3}
                         dataKey="value"
                       >
@@ -1968,11 +1984,11 @@ function DonationsContent() {
                 </div>
 
                 {/* Custom Legend */}
-                <div className="w-full sm:flex-1 min-w-0 flex flex-col justify-center space-y-2.5">
+                <div className="w-full sm:flex-1 min-w-0 flex flex-col justify-center space-y-2">
                   {chart2Data.map((entry, index) => (
                     <div
                       key={index}
-                      className="flex items-start gap-2.5 bg-white/80 p-2.5 rounded-xl border border-slate-100/80 shadow-2xs"
+                      className="flex items-start gap-2 bg-white p-2 rounded-lg border border-slate-200"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full mt-1 shrink-0"
@@ -1982,26 +1998,26 @@ function DonationsContent() {
                         <p className="text-xs font-semibold text-slate-700 leading-tight">
                           {entry.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 font-bold mt-0.5">
+                        <p className="text-[11px] text-slate-500 font-semibold mt-0.5 tabular-nums">
                           {entry.value.toLocaleString()} units (
                           {entry.percentage}%)
                         </p>
                       </div>
                     </div>
                   ))}
-                  <div className="pt-2 px-1 border-t border-slate-200/60 flex items-center justify-between">
+                  <div className="pt-1.5 px-1 border-t border-slate-200 flex items-center justify-between">
                     <span className="text-[11px] text-slate-500 font-medium">
                       Total Required Qty
                     </span>
-                    <span className="text-xs font-bold text-slate-800">
+                    <span className="text-xs font-semibold text-slate-800 tabular-nums">
                       {totalRequiredQuantity.toLocaleString()} units
                     </span>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-white/60 rounded-xl border border-dashed border-slate-200 mt-4">
-                <p className="font-heading font-semibold text-slate-700 text-xs sm:text-sm mb-1">
+              <div className="flex-1 flex flex-col items-center justify-center text-center p-5 bg-white rounded-xl border border-dashed border-slate-200 mt-3">
+                <p className="font-semibold text-slate-700 text-xs mb-0.5">
                   No Quantity Data Available
                 </p>
                 <p className="text-slate-400 text-xs">
@@ -2016,6 +2032,7 @@ function DonationsContent() {
 
       {confirmationDialogContent}
       {viewDialogContent}
+      </div>
     </div>
   );
 }

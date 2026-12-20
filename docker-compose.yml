@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-rebuild_db}
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?ERROR: DB_PASSWORD not set}
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?ERROR: DB_PASSWORD not set}"
     ports:
       - "5433:5432"
     volumes:
@@ -27,12 +27,12 @@ services:
     container_name: rebuild_backend
     environment:
       DEBUG: ${DEBUG:-False}
-      SECRET_KEY: ${SECRET_KEY:?ERROR: SECRET_KEY not set}
+      SECRET_KEY: "${SECRET_KEY:?ERROR: SECRET_KEY not set}"
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
       # PostgreSQL settings matching settings.py variable names
       DB_NAME: ${DB_NAME:-rebuild_db}
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:?ERROR: DB_PASSWORD not set}
+      DB_PASSWORD: "${DB_PASSWORD:?ERROR: DB_PASSWORD not set}"
       DB_HOST: ${DB_HOST:-db}
       DB_PORT: ${DB_PORT:-5432}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}

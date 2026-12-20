@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import OrgAdminLayoutWrapper from "@/components/OrgAdminLayoutWrapper";
@@ -8,6 +8,7 @@ import FloatingReportIssueButton from "@/components/FloatingReportIssueButton";
 import { AuthProvider } from "@/lib/AuthContext";
 import { NotificationProvider } from "@/lib/NotificationContext";
 import { ThemeProvider } from "@/lib/ThemeContext";
+import { getPaletteAndThemeInitScript } from "@/lib/colorPalettes";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -16,9 +17,20 @@ const inter = Inter({
   display: "swap",
 });
 
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  variable: "--font-outfit",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: "NeedMap Donations",
+  title: "NeedMap — Hospital Donation Platform",
   description: "Track and manage organizational needs with priority-based allocation",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/images/NeedMap_Logo.png",
+  },
 };
 
 export default function RootLayout({
@@ -27,7 +39,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={`light ${inter.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`light ${inter.variable} ${outfit.variable}`}>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{ __html: getPaletteAndThemeInitScript() }}
+        />
+      </head>
       <body
         suppressHydrationWarning
         className={`antialiased bg-gray-50 text-gray-900 font-sans transition-colors duration-200`}

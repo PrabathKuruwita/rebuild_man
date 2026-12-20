@@ -145,7 +145,7 @@ cython_debug/
 
 # Docker
 docker-compose.override.yml
-.dockerignore
+!.dockerignore
 
 # OS
 .DS_Store

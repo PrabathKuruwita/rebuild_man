@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 interface PriorityFilterProps {
   selected: string | null;
@@ -6,28 +6,51 @@ interface PriorityFilterProps {
 }
 
 const priorities = [
-  { value: null, label: 'All', color: 'bg-gray-100 text-gray-700 hover:bg-gray-200' },
-  { value: 'CRITICAL', label: 'Critical', color: 'bg-red-100 text-red-700 hover:bg-red-200' },
-  { value: 'ESSENTIAL', label: 'Essential', color: 'bg-yellow-100 text-yellow-700 hover:bg-yellow-200' },
-  { value: 'NICE', label: 'Nice to Have', color: 'bg-green-100 text-green-700 hover:bg-green-200' },
+  {
+    value: null,
+    label: "All",
+    activeClass: "bg-primary text-white border-primary",
+  },
+  {
+    value: "CRITICAL",
+    label: "Critical",
+    activeClass: "bg-rose-600 text-white border-rose-600",
+  },
+  {
+    value: "ESSENTIAL",
+    label: "Essential",
+    activeClass: "bg-amber-500 text-white border-amber-500",
+  },
+  {
+    value: "NICE",
+    label: "Nice to Have",
+    activeClass: "bg-emerald-600 text-white border-emerald-600",
+  },
 ];
 
-export default function PriorityFilter({ selected, onChange }: PriorityFilterProps) {
+export default function PriorityFilter({
+  selected,
+  onChange,
+}: PriorityFilterProps) {
   return (
-    <div className="flex flex-wrap gap-2">
-      {priorities.map((priority) => (
-        <button
-          key={priority.value || 'all'}
-          onClick={() => onChange(priority.value)}
-          className={`px-4 py-2 rounded-full text-sm font-medium transition-all ${
-            selected === priority.value
-              ? `${priority.color} ring-2 ring-offset-2 ring-blue-500`
-              : priority.color
-          }`}
-        >
-          {priority.label}
-        </button>
-      ))}
+    <div className="flex flex-wrap gap-1.5">
+      {priorities.map((priority) => {
+        const isActive = selected === priority.value;
+        return (
+          <button
+            key={priority.value || "all"}
+            type="button"
+            onClick={() => onChange(priority.value)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              isActive
+                ? priority.activeClass
+                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900"
+            }`}
+          >
+            {priority.label}
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -45,18 +45,18 @@ export default function AnalyticsView({
   );
 
   return (
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col h-full">
+    <div className="bg-white rounded-xl border border-slate-200 flex flex-col h-full">
       {/* Header with Segmented Pill Control */}
-      <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
             <BarChart3 className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">
+            <h2 className="text-sm font-semibold text-slate-900">
               Organization Analytics
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500">
+            <p className="text-xs text-slate-500">
               {activeTab === "volume"
                 ? "Pledged vs fulfilled item volume over time"
                 : activeTab === "monthly"
@@ -67,14 +67,14 @@ export default function AnalyticsView({
         </div>
 
         {/* Segmented Control */}
-        <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+        <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
           <button
             type="button"
             onClick={() => setActiveTab("volume")}
-            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
               activeTab === "volume"
-                ? "bg-white text-teal-700 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-slate-900 font-semibold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
             Volume Trends
@@ -82,10 +82,10 @@ export default function AnalyticsView({
           <button
             type="button"
             onClick={() => setActiveTab("monthly")}
-            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
               activeTab === "monthly"
-                ? "bg-white text-teal-700 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-slate-900 font-semibold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
             Monthly Requests
@@ -93,10 +93,10 @@ export default function AnalyticsView({
           <button
             type="button"
             onClick={() => setActiveTab("yearly")}
-            className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+            className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
               activeTab === "yearly"
-                ? "bg-white text-teal-700 shadow-xs"
-                : "text-slate-500 hover:text-slate-800"
+                ? "bg-white text-slate-900 font-semibold"
+                : "text-slate-500 hover:text-slate-800 font-medium"
             }`}
           >
             Yearly Analysis
