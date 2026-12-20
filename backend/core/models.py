@@ -1,6 +1,7 @@
 # Move imports to the top
 import uuid
 from datetime import timedelta
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
@@ -583,6 +584,65 @@ def delete_issue_report_photo_on_delete(sender, instance, **kwargs):
             instance.photo.delete(save=False)
         except Exception:
             pass
+
+
+# 10. GLOBAL PLATFORM THEME (Singleton — System Admin writes, all users read)
+class PlatformTheme(models.Model):
+    PALETTE_CHOICES = (
+        ('emerald', 'Emerald Green'),
+        ('blue', 'Ocean Blue'),
+        ('purple', 'Royal Purple'),
+        ('rose', 'Crimson Rose'),
+        ('amber', 'Warm Amber'),
+        ('indigo', 'Deep Indigo'),
+        ('custom', 'Custom'),
+    )
+
+    palette_id = models.CharField(
+        max_length=20,
+        choices=PALETTE_CHOICES,
+        default='emerald',
+    )
+    custom_hex = models.CharField(
+        max_length=7,
+        default='#2563eb',
+        validators=[
+            RegexValidator(
+                regex=r'^#[0-9a-fA-F]{6}$',
+                message='Custom hex color must be a valid 6-digit hex code (e.g. #2563eb).',
+            )
+        ],
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_platform_themes',
+    )
+
+    class Meta:
+        verbose_name = 'Platform Theme'
+        verbose_name_plural = 'Platform Theme'
+
+    def save(self, *args, **kwargs):
+        # Enforce singleton row (pk=1) so every deployment has exactly one active global theme
+        self.pk = 1
+        if self.custom_hex:
+            self.custom_hex = self.custom_hex.strip().lower()
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get_current(cls):
+        theme, _ = cls.objects.get_or_create(
+            pk=1,
+            defaults={'palette_id': 'emerald', 'custom_hex': '#2563eb'},
+        )
+        return theme
+
+    def __str__(self):
+        return f"Platform Theme: {self.palette_id} ({self.custom_hex})"
 
 
 

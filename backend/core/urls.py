@@ -23,6 +23,7 @@ from .views import (
     NotificationViewSet,
     NewsBroadcastViewSet,
     CommunityIssueReportViewSet,
+    platform_theme,
 )
 from .search_views import search
 
@@ -43,6 +44,7 @@ router.register(r'issue-reports', CommunityIssueReportViewSet, basename='issue_r
 # The API URLs are now determined automatically by the router.
 urlpatterns = [
     re_path(r'^stats/?$', system_stats, name='system_stats'),
+    re_path(r'^theme/?$', platform_theme, name='platform_theme'),
     re_path(r'^search/?$', search, name='search'),
     re_path(r'^auth/register/?$', RegisterView.as_view(), name='auth_register'),
     re_path(r'^auth/register-org-admin/?$', OrgAdminRegisterView.as_view(), name='auth_register_org_admin'),
