@@ -1,4 +1,5 @@
 // API Configuration and Helper Functions
+import type { PaletteId } from "./colorPalettes";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
@@ -288,6 +289,7 @@ const PUBLIC_ENDPOINTS = [
   "/organizations",
   "/sections",
   "/stats",
+  "/theme",
   "/donations/public_recent",
   "/donations/public_impact",
   "/search",
@@ -1302,6 +1304,35 @@ export const deleteIssueReport = (id: string): Promise<void> =>
 export const purgeExpiredIssueReports = (): Promise<{ purged_count: number }> =>
   fetchAPI<{ purged_count: number }>(`/issue-reports/purge-expired/`, {
     method: "POST",
+  });
+
+// Global Platform Theme (Public read, System Admin write)
+export interface PlatformTheme {
+  palette_id: PaletteId;
+  custom_hex: string;
+  updated_at?: string;
+  updated_by_username?: string | null;
+}
+
+export const getPlatformTheme = async (): Promise<PlatformTheme> => {
+  const response = await fetch(`${API_BASE_URL}/theme/`, {
+    method: "GET",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to load platform theme (${response.status})`);
+  }
+  return response.json();
+};
+
+export const updatePlatformTheme = (data: {
+  palette_id: PaletteId;
+  custom_hex: string;
+}): Promise<PlatformTheme> =>
+  fetchAPI<PlatformTheme>("/theme/", {
+    method: "PATCH",
+    body: JSON.stringify(data),
   });
 
 

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Palette, X, Check, RotateCcw, Sparkles } from "lucide-react";
+import { Palette, X, Check, RotateCcw, Sparkles, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useTheme } from "@/lib/ThemeContext";
 import {
@@ -22,9 +22,19 @@ export default function AdminPaletteModal({
   onClose,
 }: AdminPaletteModalProps) {
   const { user } = useAuth();
-  const { palette, customColor, setPalette, resetPalette } = useTheme();
+  const {
+    palette,
+    customColor,
+    setPalette,
+    persistPalette,
+    resetPalette,
+    isSavingPalette,
+    paletteSaveError,
+    clearPaletteSaveError,
+  } = useTheme();
   const [hexInput, setHexInput] = useState(customColor);
   const [hexError, setHexError] = useState("");
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -32,8 +42,20 @@ export default function AdminPaletteModal({
     () => false,
   );
 
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
   // Keep local text input in sync when modal opens
   const handleReset = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    clearPaletteSaveError();
     resetPalette();
     setHexError("");
   };
@@ -66,7 +88,14 @@ export default function AdminPaletteModal({
     const nextHex = e.target.value.toLowerCase();
     setHexInput(nextHex);
     setHexError("");
+    clearPaletteSaveError();
     setPalette("custom", nextHex);
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      void persistPalette("custom", nextHex);
+    }, 300);
   };
 
   const handleHexInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -86,10 +115,14 @@ export default function AdminPaletteModal({
       setHexError("Enter a valid 6-digit hex color (e.g. #2563eb)");
       return;
     }
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
     const normalized = normalizeHex(withHash);
     setHexInput(normalized);
     setHexError("");
-    setPalette("custom", normalized);
+    clearPaletteSaveError();
+    void persistPalette("custom", normalized);
   };
 
   const activePickerHex = isValidHex(hexInput)
@@ -165,8 +198,12 @@ export default function AdminPaletteModal({
                     key={preset.id}
                     type="button"
                     onClick={() => {
+                      if (debounceTimerRef.current) {
+                        clearTimeout(debounceTimerRef.current);
+                      }
                       setHexError("");
-                      setPalette(preset.id);
+                      clearPaletteSaveError();
+                      void persistPalette(preset.id);
                     }}
                     className={`group text-left p-3.5 rounded-lg border transition-all cursor-pointer relative ${
                       isActive
@@ -309,15 +346,26 @@ export default function AdminPaletteModal({
             <button
               type="button"
               onClick={handleReset}
-              disabled={palette === DEFAULT_PALETTE_ID}
+              disabled={palette === DEFAULT_PALETTE_ID || isSavingPalette}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset to Default (Green)
             </button>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              Saved locally in this browser — no backend changes required.
-            </span>
+            {isSavingPalette ? (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-teal-700">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Broadcasting theme to all users...
+              </span>
+            ) : paletteSaveError ? (
+              <span className="text-[11px] font-medium text-rose-600">
+                {paletteSaveError}
+              </span>
+            ) : (
+              <span className="text-[11px] text-slate-500 hidden sm:inline">
+                Saved globally — broadcasts live to all users &amp; browsers.
+              </span>
+            )}
           </div>
 
           <button
