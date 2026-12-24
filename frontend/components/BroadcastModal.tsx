@@ -43,26 +43,26 @@ const CATEGORIES: {
   {
     value: "SPECIAL_OCCASION",
     label: "Special Occasion",
-    badgeClass: "bg-purple-50 text-purple-700 border-purple-200",
-    icon: <CalendarHeart className="w-4 h-4 text-purple-600" />,
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    icon: <CalendarHeart className="w-4 h-4 shrink-0" />,
   },
   {
     value: "FUNDRAISING",
     label: "Fundraising Event",
-    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    icon: <HandCoins className="w-4 h-4 text-emerald-600" />,
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    icon: <HandCoins className="w-4 h-4 shrink-0" />,
   },
   {
     value: "URGENT_NEED",
     label: "Urgent Need Alert",
     badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
-    icon: <AlertTriangle className="w-4 h-4 text-rose-600" />,
+    icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
   },
   {
     value: "ANNOUNCEMENT",
     label: "General News",
-    badgeClass: "bg-sky-50 text-sky-700 border-sky-200",
-    icon: <Megaphone className="w-4 h-4 text-sky-600" />,
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    icon: <Megaphone className="w-4 h-4 shrink-0" />,
   },
 ];
 
@@ -111,6 +111,18 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
     });
   }, [isOpen]);
 
+  // Close modal on Escape key
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
+
   // Clean up object URL preview on unmount or change
   useEffect(() => {
     return () => {
@@ -123,6 +135,15 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
   if (!isOpen) return null;
 
   const imagePreview = filePreviewUrl || imageUrl.trim();
+
+  const deliverySummary =
+    sendEmail && showPopup
+      ? "Delivery: Email + Login pop-up"
+      : sendEmail
+        ? "Delivery: Email only"
+        : showPopup
+          ? "Delivery: Login pop-up only"
+          : "Delivery: History log only";
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -223,451 +244,495 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
     CATEGORIES.find((c) => c.value === cat) || CATEGORIES[3];
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 shadow-2xl w-full max-w-3xl overflow-hidden my-auto animate-fade-in-up">
-        {/* Top Argon Header */}
-        <div className="bg-gradient-to-r from-emerald-700 via-teal-700 to-slate-900 px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 bg-white/15 border border-white/25 flex items-center justify-center">
-              <Send size={18} className="text-emerald-300" />
+    <div
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/45 p-3 sm:p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="broadcast-modal-title"
+      onClick={onClose}
+    >
+      <div
+        className="admin-flat bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Clean Enterprise Header */}
+        <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-start justify-between gap-4 shrink-0">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 text-slate-600 flex items-center justify-center shrink-0 mt-0.5">
+              <Send className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-white">
-                News, Special Occasion &amp; Fundraising Broadcast
+              <h2
+                id="broadcast-modal-title"
+                className="text-base font-semibold text-slate-900 leading-tight"
+              >
+                Broadcast Notification
               </h2>
-              <p className="text-xs text-emerald-100/90">
-                Publish interactive login pop-ups and branded HTML email campaigns to donors
+              <p className="text-xs text-slate-500 mt-0.5">
+                Publish login announcements and email campaigns to platform users
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Switch Tabs */}
-            <div className="inline-flex bg-slate-900/50 p-1 border border-white/15">
-              <button
-                type="button"
-                onClick={() => setActiveTab("compose")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  activeTab === "compose"
-                    ? "bg-emerald-500 text-white"
-                    : "text-slate-200 hover:text-white"
-                }`}
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                Compose
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("history")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
-                  activeTab === "history"
-                    ? "bg-emerald-500 text-white"
-                    : "text-slate-200 hover:text-white"
-                }`}
-              >
-                <History className="w-3.5 h-3.5" />
-                History ({broadcasts.length})
-              </button>
-            </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close modal"
-              className="w-8 h-8 bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-          </div>
+        {/* Sub-header Tab Bar */}
+        <div className="px-6 bg-slate-50 border-b border-slate-200 flex items-center gap-6 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("compose")}
+            className={`py-2.5 text-xs border-b-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === "compose"
+                ? "font-semibold text-slate-900 border-primary"
+                : "font-medium text-slate-500 hover:text-slate-800 border-transparent"
+            }`}
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            Compose
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("history")}
+            className={`py-2.5 text-xs border-b-2 inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+              activeTab === "history"
+                ? "font-semibold text-slate-900 border-primary"
+                : "font-medium text-slate-500 hover:text-slate-800 border-transparent"
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>History</span>
+            <span className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold tabular-nums bg-slate-200 text-slate-700">
+              {broadcasts.length}
+            </span>
+          </button>
         </div>
 
         {activeTab === "compose" ? (
-          <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[82vh] overflow-y-auto">
-            {error && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium flex items-center gap-2.5">
-                <AlertCircle size={18} className="shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {toastMessage && (
-              <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-semibold flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                  <span>{toastMessage}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("history")}
-                  className="text-xs font-bold underline text-emerald-700 hover:text-emerald-900 shrink-0 cursor-pointer"
-                >
-                  View History &rarr;
-                </button>
-              </div>
-            )}
-
-            {/* Category Badge Selector */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                Broadcast Category *
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {CATEGORIES.map((cat) => {
-                  const isSelected = category === cat.value;
-                  return (
-                    <button
-                      key={cat.value}
-                      type="button"
-                      onClick={() => setCategory(cat.value)}
-                      className={`p-2.5 border text-left transition-all flex items-center gap-2 cursor-pointer ${
-                        isSelected
-                          ? "border-emerald-600 bg-emerald-50/70 shadow-xs ring-1 ring-emerald-600"
-                          : "border-slate-200 bg-slate-50/60 hover:bg-slate-100"
-                      }`}
-                    >
-                      {cat.icon}
-                      <span className="text-xs font-bold text-slate-800 truncate">
-                        {cat.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Post Title & Target Audience */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
-              <div className="sm:col-span-8">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                  Post Title / Headline *
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., Vesak Poya Medical Aid Drive / Emergency Pediatric ICU Fundraiser"
-                  maxLength={200}
-                  required
-                  className="w-full px-3.5 py-2.5 border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
-                />
-              </div>
-
-              <div className="sm:col-span-4">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                  In-App Audience
-                </label>
-                <select
-                  value={audience}
-                  onChange={(e) => setAudience(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
-                >
-                  <option value="ALL">All Registered Users</option>
-                  <option value="DONOR">Registered Donors Only</option>
-                  <option value="ORG_ADMIN">Organization Admins Only</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Image Uploader & URL Input with Instant Preview */}
-            <div className="border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-emerald-600" />
-                  Banner Image (Upload Poster or Paste Image URL)
-                </label>
-                {imagePreview && (
-                  <button
-                    type="button"
-                    onClick={clearImage}
-                    className="text-xs font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
-                  >
-                    Remove Image
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                <div className="sm:col-span-5">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    className="hidden"
-                    id="broadcast-image-upload"
-                  />
-                  <label
-                    htmlFor="broadcast-image-upload"
-                    className="w-full px-3.5 py-2.5 bg-white hover:bg-emerald-50 border border-dashed border-emerald-500/60 text-emerald-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  >
-                    <Upload className="w-4 h-4" />
-                    {imageFile ? imageFile.name : "Upload Banner Photo"}
-                  </label>
-                </div>
-
-                <div className="sm:col-span-7">
-                  <input
-                    type="url"
-                    value={imageUrl}
-                    onChange={(e) => {
-                      setImageFile(null);
-                      setFilePreviewUrl("");
-                      setImageUrl(e.target.value);
-                    }}
-                    placeholder="Or paste external image URL (https://...)"
-                    className="w-full px-3.5 py-2 bg-white border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
-                  />
-                </div>
-              </div>
-
-              {imagePreview && (
-                <div className="relative h-40 w-full overflow-hidden border border-slate-200 bg-slate-900">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imagePreview}
-                    alt="Broadcast Banner Preview"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute top-2.5 left-2.5 px-2.5 py-1 bg-slate-900/80 text-emerald-300 text-[10px] font-bold uppercase tracking-wider border border-emerald-400/30">
-                    {getCategoryMeta(category).label} Preview
-                  </span>
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+            {/* Scrollable Form Body */}
+            <div className="p-6 space-y-5 overflow-y-auto flex-1">
+              {error && (
+                <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-medium flex items-center gap-2.5">
+                  <AlertCircle size={17} className="shrink-0" />
+                  <span>{error}</span>
                 </div>
               )}
-            </div>
 
-            {/* News Content / Story Textarea */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                News Content / Campaign Story *
-              </label>
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={4}
-                required
-                placeholder="Write the special occasion message, fundraising goal, or urgent hospital requirement details..."
-                className="w-full px-3.5 py-2.5 border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600 resize-y"
-              />
-            </div>
+              {toastMessage && (
+                <div className="p-3.5 rounded-lg bg-teal-50 border border-slate-200 text-slate-800 text-xs sm:text-sm font-medium flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={17} className="text-primary shrink-0" />
+                    <span>{toastMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("history")}
+                    className="text-xs font-semibold text-primary hover:text-teal-700 shrink-0 cursor-pointer"
+                  >
+                    View History &rarr;
+                  </button>
+                </div>
+              )}
 
-            {/* Call-to-Action Button Label & Link */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Broadcast Category Selector */}
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                  CTA Button Label
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Broadcast Category *
                 </label>
-                <input
-                  type="text"
-                  value={ctaText}
-                  onChange={(e) => setCtaText(e.target.value)}
-                  placeholder="Support This Campaign"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
-                />
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {CATEGORIES.map((cat) => {
+                    const isSelected = category === cat.value;
+                    return (
+                      <button
+                        key={cat.value}
+                        type="button"
+                        onClick={() => setCategory(cat.value)}
+                        className={`px-3 py-2.5 rounded-lg border text-left transition-colors flex items-center gap-2 cursor-pointer ${
+                          isSelected
+                            ? "bg-teal-50 border-primary text-primary font-semibold"
+                            : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-medium"
+                        }`}
+                      >
+                        {cat.icon}
+                        <span className="text-xs truncate">{cat.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1">
-                  <LinkIcon className="w-3.5 h-3.5 text-slate-400" />
-                  CTA Destination Link
-                </label>
-                <input
-                  type="text"
-                  value={ctaLink}
-                  onChange={(e) => setCtaLink(e.target.value)}
-                  placeholder="/needs or /needs?priority=CRITICAL"
-                  className="w-full px-3.5 py-2.5 border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-emerald-600"
-                />
+              {/* Post Title & Target Audience */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                <div className="sm:col-span-8">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Post Title / Headline *
+                    </label>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      {title.length}/200
+                    </span>
+                  </div>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g., Vesak Poya Medical Aid Drive / Emergency Pediatric ICU Fundraiser"
+                    maxLength={200}
+                    required
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    In-App Audience
+                  </label>
+                  <select
+                    value={audience}
+                    onChange={(e) => setAudience(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                  >
+                    <option value="ALL">All Registered Users</option>
+                    <option value="DONOR">Registered Donors Only</option>
+                    <option value="ORG_ADMIN">Organization Admins Only</option>
+                  </select>
+                </div>
               </div>
-            </div>
 
-            {/* Delivery Checkboxes */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <label className="flex items-start gap-3 p-3.5 border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/40 cursor-pointer transition-colors">
-                <input
-                  type="checkbox"
-                  checked={sendEmail}
-                  onChange={(e) => setSendEmail(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-emerald-600"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Mail className="w-4 h-4 text-emerald-600" />
-                    Email to all registered donors
-                  </span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    Sends a branded HTML newsletter with banner &amp; CTA button
-                  </span>
+              {/* Banner Image Uploader & URL Input */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <ImageIcon className="w-3.5 h-3.5 text-slate-400" />
+                    Banner Image (Optional)
+                  </label>
+                  {imagePreview && (
+                    <button
+                      type="button"
+                      onClick={clearImage}
+                      className="text-xs font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                    >
+                      Remove Image
+                    </button>
+                  )}
                 </div>
-              </label>
 
-              <label className="flex items-start gap-3 p-3.5 border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/40 cursor-pointer transition-colors">
-                <input
-                  type="checkbox"
-                  checked={showPopup}
-                  onChange={(e) => setShowPopup(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-emerald-600"
-                />
-                <div>
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-teal-600" />
-                    Display as login pop-up modal
-                  </span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    Shows 3.5s after login with one-click cross (✕) dismiss
-                  </span>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <div className="sm:col-span-5">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                      id="broadcast-image-upload"
+                    />
+                    <label
+                      htmlFor="broadcast-image-upload"
+                      className="w-full px-3.5 py-2 rounded-lg bg-white hover:bg-slate-100 border border-dashed border-slate-300 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors truncate"
+                    >
+                      <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                      <span className="truncate">
+                        {imageFile ? imageFile.name : "Upload Banner Photo"}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="sm:col-span-7">
+                    <input
+                      type="url"
+                      value={imageUrl}
+                      onChange={(e) => {
+                        setImageFile(null);
+                        setFilePreviewUrl("");
+                        setImageUrl(e.target.value);
+                      }}
+                      placeholder="Or paste external image URL (https://...)"
+                      className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                    />
+                  </div>
                 </div>
-              </label>
-            </div>
 
-            {/* Footer Actions */}
-            <div className="pt-3 border-t border-slate-200 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={loading}
-                className="px-4 py-2.5 text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="submit"
-                disabled={loading || !title.trim() || !content.trim()}
-                className="px-6 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
-              >
-                {loading ? (
-                  <>Publishing &amp; Queuing Emails...</>
-                ) : (
-                  <>
-                    <Send size={16} /> Publish &amp; Broadcast
-                  </>
+                {imagePreview && (
+                  <div className="relative h-40 w-full rounded-lg overflow-hidden border border-slate-200 bg-slate-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={imagePreview}
+                      alt="Broadcast Banner Preview"
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-slate-900/80 text-white text-[10px] font-semibold uppercase tracking-wider">
+                      {getCategoryMeta(category).label} Preview
+                    </span>
+                  </div>
                 )}
-              </button>
+              </div>
+
+              {/* News Content / Story Textarea */}
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  News Content / Campaign Story *
+                </label>
+                <textarea
+                  value={content}
+                  onChange={(e) => setContent(e.target.value)}
+                  rows={4}
+                  required
+                  placeholder="Write the special occasion message, fundraising goal, or urgent hospital requirement details..."
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 resize-y transition-colors"
+                />
+              </div>
+
+              {/* Call-to-Action Button Label & Link */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                    CTA Button Label
+                  </label>
+                  <input
+                    type="text"
+                    value={ctaText}
+                    onChange={(e) => setCtaText(e.target.value)}
+                    placeholder="Support This Campaign"
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
+                    <LinkIcon className="w-3.5 h-3.5 text-slate-400" />
+                    CTA Destination Link
+                  </label>
+                  <input
+                    type="text"
+                    value={ctaLink}
+                    onChange={(e) => setCtaLink(e.target.value)}
+                    placeholder="/needs or /needs?priority=CRITICAL"
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                  />
+                </div>
+              </div>
+
+              {/* Delivery Channels */}
+              <div>
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                  Delivery Channels
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label
+                    className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                      sendEmail
+                        ? "border-slate-300 bg-white"
+                        : "border-slate-200 bg-slate-50 hover:bg-white"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={sendEmail}
+                      onChange={(e) => setSendEmail(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded accent-[var(--color-primary)]"
+                    />
+                    <div>
+                      <span className="text-xs sm:text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                        <Mail className="w-4 h-4 text-slate-500 shrink-0" />
+                        Email to all registered donors
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">
+                        Sends a branded HTML newsletter with banner &amp; CTA button
+                      </span>
+                    </div>
+                  </label>
+
+                  <label
+                    className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                      showPopup
+                        ? "border-slate-300 bg-white"
+                        : "border-slate-200 bg-slate-50 hover:bg-white"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={showPopup}
+                      onChange={(e) => setShowPopup(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded accent-[var(--color-primary)]"
+                    />
+                    <div>
+                      <span className="text-xs sm:text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-slate-500 shrink-0" />
+                        Display as login pop-up modal
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">
+                        Shows 3.5s after login with one-click cross (&times;) dismiss
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {/* Pinned Footer Actions */}
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <span className="text-xs text-slate-500">{deliverySummary}</span>
+
+              <div className="flex items-center gap-2.5 ml-auto">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={loading}
+                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading || !title.trim() || !content.trim()}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-primary hover:bg-teal-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {loading ? (
+                    <>Publishing &amp; Queuing Emails...</>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      Publish &amp; Broadcast
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </form>
         ) : (
           /* Sent Broadcasts History Tab */
-          <div className="p-6 max-h-[80vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Published Broadcasts History
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Toggle active status to control which broadcast appears as the login pop-up modal.
-                </p>
+          <div className="flex flex-col flex-1 min-h-0">
+            <div className="p-6 overflow-y-auto flex-1 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Published Broadcasts
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Toggle active status to control which broadcast appears as the login pop-up modal.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("compose")}
+                  className="px-3 py-1.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  New Broadcast
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab("compose")}
-                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                New Broadcast
-              </button>
-            </div>
 
-            {historyLoading ? (
-              <div className="py-12 text-center text-sm text-slate-500">
-                Loading broadcast history...
-              </div>
-            ) : broadcasts.length === 0 ? (
-              <div className="py-12 text-center border border-dashed border-slate-200 bg-slate-50">
-                <Megaphone className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <p className="text-sm font-bold text-slate-700">No broadcasts published yet</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  Use the Compose tab to publish your first special occasion or fundraising post.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-200 border border-slate-200">
-                {broadcasts.map((item) => {
-                  const active = item.isActive ?? item.is_active ?? true;
-                  const popup = item.showPopup ?? item.show_popup ?? true;
-                  const queued = item.emailsQueued ?? item.emails_queued ?? 0;
-                  const catMeta = getCategoryMeta(item.category);
-                  const banner = item.imageUrl || item.image_url;
+              {historyLoading ? (
+                <div className="py-12 text-center text-xs sm:text-sm text-slate-500">
+                  Loading broadcast history...
+                </div>
+              ) : broadcasts.length === 0 ? (
+                <div className="py-12 px-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50">
+                  <Megaphone className="w-7 h-7 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-slate-800">
+                    No broadcasts published yet
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Use the Compose tab to publish your first special occasion or fundraising post.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 divide-y divide-slate-200 overflow-hidden bg-white">
+                  {broadcasts.map((item) => {
+                    const active = item.isActive ?? item.is_active ?? true;
+                    const popup = item.showPopup ?? item.show_popup ?? true;
+                    const queued = item.emailsQueued ?? item.emails_queued ?? 0;
+                    const catMeta = getCategoryMeta(item.category);
+                    const banner = item.imageUrl || item.image_url;
 
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-4 bg-white hover:bg-slate-50/80 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        {banner ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={banner}
-                            alt={item.title}
-                            className="w-16 h-16 object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-16 h-16 bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-                            {catMeta.icon}
-                          </div>
-                        )}
+                    return (
+                      <div
+                        key={item.id}
+                        className="p-4 bg-white hover:bg-slate-50 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0">
+                          {banner ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={banner}
+                              alt={item.title}
+                              className="w-14 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-lg bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
+                              {catMeta.icon}
+                            </div>
+                          )}
 
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`px-2 py-0.5 text-[10px] font-bold uppercase border ${catMeta.badgeClass}`}
-                            >
-                              {catMeta.label}
-                            </span>
-                            {active && popup ? (
-                              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
-                                Active Login Pop-Up
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border ${catMeta.badgeClass}`}
+                              >
+                                {catMeta.label}
                               </span>
-                            ) : (
-                              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
-                                Inactive
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-white border-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    active && popup ? "bg-emerald-500" : "bg-slate-400"
+                                  }`}
+                                />
+                                {active && popup ? "Active Login Pop-Up" : "Inactive"}
                               </span>
-                            )}
-                            <span className="text-xs text-slate-400">
-                              {new Date(item.createdAt || item.created_at || "").toLocaleDateString()}
-                            </span>
-                          </div>
+                              <span className="text-xs text-slate-400 tabular-nums">
+                                {new Date(
+                                  item.createdAt || item.created_at || ""
+                                ).toLocaleDateString()}
+                              </span>
+                            </div>
 
-                          <h4 className="text-sm font-bold text-slate-900 truncate">
-                            {item.title}
-                          </h4>
-                          <p className="text-xs text-slate-600 line-clamp-2">
-                            {item.content}
-                          </p>
-                          <div className="text-[11px] text-slate-500 font-medium">
-                            Emails queued: <strong>{queued}</strong> • CTA:{" "}
-                            <code>{item.ctaLink || item.cta_link || "/needs"}</code>
+                            <h4 className="text-sm font-semibold text-slate-900 truncate">
+                              {item.title}
+                            </h4>
+                            <p className="text-xs text-slate-600 line-clamp-2">
+                              {item.content}
+                            </p>
+                            <div className="text-[11px] text-slate-500 font-medium">
+                              Emails queued: <strong className="tabular-nums">{queued}</strong> • CTA:{" "}
+                              <code>{item.ctaLink || item.cta_link || "/needs"}</code>
+                            </div>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActive(item)}
-                          title={active ? "Deactivate Pop-Up" : "Activate Pop-Up"}
-                          className={`px-3 py-1.5 text-xs font-bold border flex items-center gap-1.5 transition-colors cursor-pointer ${
-                            active
-                              ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
-                              : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
-                          }`}
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                          {active ? "Disable" : "Enable"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id)}
-                          title="Delete Broadcast"
-                          className="p-1.5 text-rose-600 hover:bg-rose-50 border border-rose-200 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleActive(item)}
+                            title={active ? "Deactivate Pop-Up" : "Activate Pop-Up"}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Power className="w-3.5 h-3.5 text-slate-500" />
+                            {active ? "Disable" : "Enable"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id)}
+                            title="Delete Broadcast"
+                            className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport
+from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport, PlatformTheme
 
 User = get_user_model()
 
@@ -701,6 +701,28 @@ class CommunityIssueReportSerializer(serializers.ModelSerializer):
         delta = obj.expires_at - timezone.now()
         hours = delta.total_seconds() / 3600.0
         return max(0, round(hours, 1))
+
+
+class PlatformThemeSerializer(serializers.ModelSerializer):
+    updated_by_username = serializers.CharField(
+        source='updated_by.username',
+        read_only=True,
+        default=None,
+    )
+
+    class Meta:
+        model = PlatformTheme
+        fields = ['palette_id', 'custom_hex', 'updated_at', 'updated_by_username']
+        read_only_fields = ['updated_at', 'updated_by_username']
+
+    def validate_custom_hex(self, value):
+        cleaned = (value or '').strip().lower()
+        import re
+        if not re.match(r'^#[0-9a-f]{6}$', cleaned):
+            raise serializers.ValidationError(
+                'Enter a valid 6-digit hex color code (e.g. #2563eb).'
+            )
+        return cleaned
 
 
 

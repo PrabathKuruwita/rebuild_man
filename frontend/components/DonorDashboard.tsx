@@ -39,6 +39,9 @@ import {
   List as ListIcon,
   MapPin,
   Heart,
+  ArrowRight,
+  Flame,
+  ShieldCheck,
 } from "lucide-react";
 import {
   PieChart,
@@ -593,48 +596,76 @@ export default function DonorDashboard() {
   const quickViewPastPledges = quickViewNeed
     ? donations.filter((d) => d.need_item === quickViewNeed.id)
     : [];
+  const topCriticalNeed = allDiscoveryNeeds.find(
+    (n) => n.priority === "CRITICAL" && n.quantity_required - n.quantity_confirmed > 0
+  );
+  const topCriticalOrg = topCriticalNeed?.section_detail?.organization
+    ? orgLookupMap.get(topCriticalNeed.section_detail.organization)
+    : undefined;
+  const hasActiveDiscoveryFilter =
+    needFilterPill !== "ALL" ||
+    hospitalFilter !== "ALL" ||
+    districtFilter !== "ALL" ||
+    Boolean(searchQuery.trim());
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12 font-sans">
-      {/* Argon Top Header Wrapper */}
+    <div className="min-h-screen bg-slate-50 pb-14 font-sans">
+      {/* Executive Donor Hero Banner */}
       <div
         id="donor-header"
-        className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white pb-16 pt-20 sm:pt-24 px-4 sm:px-6 lg:px-8"
+        className="dashboard-hero-banner relative overflow-hidden bg-gradient-to-br from-slate-900 via-teal-950 to-emerald-900 text-white pb-20 pt-22 sm:pt-26 px-3 sm:px-4 lg:px-5"
       >
-        <div className="w-full">
-          <div className="min-h-12 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-heading">
-                Welcome back, {user?.username}!
+        <div className="absolute inset-0 dashboard-hero-pattern opacity-40 pointer-events-none" />
+        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-teal-500/20 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-emerald-500/15 blur-3xl pointer-events-none" />
+
+        <div className="w-full relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-xs font-semibold text-emerald-200">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <span>Verified Donor Portal</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-heading">
+                Welcome back, {user?.username}
               </h1>
-              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-none bg-white/15 border border-white/25 text-white">
-                DONOR
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-none bg-emerald-950/35 border border-emerald-300/30 text-emerald-100">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
-                </span>
-                SYSTEM ONLINE
-              </span>
-              <span className="hidden md:inline-block text-xs sm:text-sm text-emerald-100/90 font-medium">
-                • Supporting {totalOrgsSupported} organizations
-              </span>
+              <p className="text-xs sm:text-sm text-slate-300 font-medium">
+                Supporting {totalOrgsSupported}{" "}
+                {totalOrgsSupported === 1 ? "organization" : "organizations"} ·{" "}
+                {totalPledges}{" "}
+                {totalPledges === 1 ? "contribution" : "contributions"} logged
+              </p>
             </div>
 
-            <Link
-              href="/needs"
-              className="bg-white text-teal-700 hover:bg-emerald-50 transition px-4 py-2 rounded-none text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center gap-1.5"
-            >
-              <HeartHandshake className="w-4 h-4" />
-              Explore New Needs
-            </Link>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab("pledges")}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+              >
+                <Clock className="w-4 h-4 text-emerald-300" />
+                <span>My Pledges</span>
+                {inFlightPledgesCount > 0 && (
+                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/25 text-emerald-100 tabular-nums">
+                    {inFlightPledgesCount}
+                  </span>
+                )}
+              </button>
+              <Link
+                href="/needs"
+                className="bg-white text-teal-700 hover:bg-teal-50 transition px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-md inline-flex items-center gap-2"
+              >
+                <HeartHandshake className="w-4 h-4" />
+                <span>Explore All Needs</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Main Container overlapping Header */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 -mt-12 space-y-5">
+      <div className="w-full px-3 sm:px-4 lg:px-5 -mt-12 relative z-10 space-y-6">
         {/* Banner Alert messages */}
         {message && (
           <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center gap-2.5 animate-fade-in shadow-sm">
@@ -649,265 +680,201 @@ export default function DonorDashboard() {
           </div>
         )}
 
-        {/* Top Row: 4 Argon Horizontal KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-stretch">
+        {/* Executive 4-Card KPI Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           {/* Card 1: My Total Donations */}
-          <div className="h-full px-3.5 py-3 rounded-none bg-white shadow-sm border border-slate-200 flex items-center justify-between gap-2.5 hover:shadow-md hover:border-slate-300 transition-all">
+          <div className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-slate-300/90 transition-all">
             <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 My Total Donations
               </p>
-              <p className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight">
+              <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
                 {totalPledges}
               </p>
               <p className="text-xs text-slate-500 font-medium truncate">
-                {totalOrgsSupported} organizations supported
+                {totalOrgsSupported}{" "}
+                {totalOrgsSupported === 1 ? "organization" : "organizations"} supported
               </p>
             </div>
-            <div className="w-9 h-9 rounded-none bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <HeartHandshake className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center shrink-0">
+              <HeartHandshake className="w-5 h-5" />
             </div>
           </div>
 
           {/* Card 2: Active Pledges */}
-          <div className="h-full px-3.5 py-3 rounded-none bg-white shadow-sm border border-slate-200 flex items-center justify-between gap-2.5 hover:shadow-md hover:border-slate-300 transition-all">
+          <button
+            type="button"
+            onClick={() => setActiveTab("pledges")}
+            className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-amber-300/80 transition-all text-left cursor-pointer group"
+          >
             <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
                 Active Pledges
               </p>
-              <p className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight">
+              <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
                 {inFlightPledgesCount}
               </p>
-              <p className="text-xs text-slate-500 font-medium truncate">
-                {successfulDeliveries} fulfilled deliveries
+              <p className="text-xs text-slate-500 font-medium truncate group-hover:text-amber-700 transition-colors">
+                {successfulDeliveries} fulfilled{" "}
+                {successfulDeliveries === 1 ? "delivery" : "deliveries"}
               </p>
             </div>
-            <div className="w-9 h-9 rounded-none bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <Clock className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Clock className="w-5 h-5" />
             </div>
-          </div>
+          </button>
 
           {/* Card 3: Urgent Hospital Needs */}
-          <div className="h-full px-3.5 py-3 rounded-none bg-white shadow-sm border border-slate-200 flex items-center justify-between gap-2.5 hover:shadow-md hover:border-slate-300 transition-all">
-            <div className="min-w-0">
-              <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
-                Urgent Hospital Needs
-              </p>
-              <p className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight">
-                {urgentHospitalNeedsCount}
-              </p>
-              <p className="text-xs text-rose-600 font-medium truncate">
-                Critical items needing support
-              </p>
-            </div>
-            <div className="w-9 h-9 rounded-none bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <AlertCircle className="w-4 h-4" />
-            </div>
-          </div>
-
-          {/* Card 4: Fulfilled Impact */}
-          <div className="h-full px-3.5 py-3 rounded-none bg-white shadow-sm border border-slate-200 flex items-center justify-between gap-2.5 hover:shadow-md hover:border-slate-300 transition-all">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("discover");
+              setNeedFilterPill("CRITICAL");
+            }}
+            className={`h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-rose-300/80 transition-all text-left cursor-pointer group ${
+              urgentHospitalNeedsCount > 0 ? "border-t-2 border-t-rose-500" : ""
+            }`}
+          >
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <p className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                  Urgent Hospital Needs
+                </p>
+                {urgentHospitalNeedsCount > 0 && (
+                  <span className="relative flex h-2 w-2 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+                  </span>
+                )}
+              </div>
+              <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
+                {urgentHospitalNeedsCount}
+              </p>
+              <p className="text-xs text-rose-600 font-semibold truncate">
+                {urgentHospitalNeedsCount > 0
+                  ? "Click to view critical items"
+                  : "All critical needs covered"}
+              </p>
+            </div>
+            <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+          </button>
+
+          {/* Card 4: Fulfilled Impact */}
+          <div className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-slate-300/90 transition-all">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
                   Fulfilled Impact
                 </p>
                 <div className="relative cursor-help text-slate-400 hover:text-slate-600 group/info flex items-center">
                   <Info className="w-3.5 h-3.5" />
-                  <div className="absolute bottom-full right-0 mb-2 w-60 bg-slate-900 text-white text-xs font-medium leading-relaxed p-2.5 rounded-none shadow-xl opacity-0 group-hover/info:opacity-100 pointer-events-none transition-opacity z-30">
+                  <div className="absolute bottom-full right-0 mb-2 w-60 bg-slate-900 text-white text-xs font-medium leading-relaxed p-2.5 rounded-lg shadow-xl opacity-0 group-hover/info:opacity-100 pointer-events-none transition-opacity z-30">
                     Calculated as Delivered / Relevant Completed Pledges. Auto-cancellations due to surplus are excluded.
                   </div>
                 </div>
               </div>
-              <p className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight">
+              <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
                 {deliverySuccessRate}%
               </p>
-              <p className="text-xs text-emerald-600 font-medium truncate">
-                Delivery success rating
-              </p>
+              <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1.5">
+                <div
+                  className="h-full bg-emerald-500 rounded-full transition-all duration-700"
+                  style={{ width: `${deliverySuccessRate}%` }}
+                />
+              </div>
             </div>
-            <div className="w-9 h-9 rounded-none bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-xs shrink-0">
-              <CheckCircle2 className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-5 h-5" />
             </div>
           </div>
         </div>
 
-        {/* Sticky Filter & Search Toolbar */}
-        <div className="sticky top-16 sm:top-20 z-20 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200/80 px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
-          {/* Primary Section Tabs */}
-          <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => setActiveTab("discover")}
-              className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                activeTab === "discover"
-                  ? "bg-white text-teal-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              Hospital Needs ({filteredDiscoveryNeeds.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("pledges")}
-              className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                activeTab === "pledges"
-                  ? "bg-white text-teal-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              My Pledges ({filteredHistory.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("issues")}
-              className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                activeTab === "issues"
-                  ? "bg-white text-teal-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              Community Issues
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("analytics")}
-              className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
-                activeTab === "analytics"
-                  ? "bg-white text-teal-700 shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              Analytics ({totalPledges})
-            </button>
-          </div>
-
-          {/* Instant Filter Pills & Search */}
-          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
-            {activeTab === "discover" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNeedFilterPill("ALL");
-                    setHospitalFilter("ALL");
-                    setDistrictFilter("ALL");
-                  }}
-                  className={`px-3 py-1.5 rounded-none text-xs font-semibold border transition cursor-pointer ${
-                    needFilterPill === "ALL" &&
-                    hospitalFilter === "ALL" &&
-                    districtFilter === "ALL"
-                      ? "bg-teal-600 text-white border-teal-600"
-                      : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+        {/* Two-Zone Control Bar */}
+        <div className="sticky top-16 sm:top-20 z-20 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+          {/* Top Zone: Tabs + Search */}
+          <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveTab("discover")}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                  activeTab === "discover"
+                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
+                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <HeartHandshake className="w-4 h-4" />
+                <span>Hospital Needs</span>
+                <span
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                    activeTab === "discover"
+                      ? "bg-white text-teal-700"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  All
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setNeedFilterPill((prev) =>
-                      prev === "CRITICAL" ? "ALL" : "CRITICAL"
-                    )
-                  }
-                  className={`px-3 py-1.5 rounded-none text-xs font-semibold border transition cursor-pointer ${
-                    needFilterPill === "CRITICAL"
-                      ? "bg-rose-600 text-white border-rose-600"
-                      : "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                  {filteredDiscoveryNeeds.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("pledges")}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                  activeTab === "pledges"
+                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
+                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <Clock className="w-4 h-4" />
+                <span>My Pledges</span>
+                <span
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                    activeTab === "pledges"
+                      ? "bg-white text-teal-700"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
-                  Critical Only
-                </button>
-                <select
-                  aria-label="Filter by Hospital"
-                  value={hospitalFilter}
-                  onChange={(e) => setHospitalFilter(e.target.value)}
-                  className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[165px]"
+                  {filteredHistory.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("issues")}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                  activeTab === "issues"
+                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
+                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <AlertCircle className="w-4 h-4" />
+                <span>Community Issues</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("analytics")}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                  activeTab === "analytics"
+                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
+                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Analytics</span>
+                <span
+                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                    activeTab === "analytics"
+                      ? "bg-white text-teal-700"
+                      : "bg-slate-100 text-slate-600"
+                  }`}
                 >
-                  <option value="ALL">By Hospital (All)</option>
-                  {hospitalOptions.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Filter by District"
-                  value={districtFilter}
-                  onChange={(e) => setDistrictFilter(e.target.value)}
-                  className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[145px]"
-                >
-                  <option value="ALL">By District (All)</option>
-                  {districtOptions.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-                <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("grid")}
-                    className={`p-2 transition cursor-pointer ${
-                      viewMode === "grid"
-                        ? "bg-white text-teal-700"
-                        : "text-slate-400 hover:text-slate-700"
-                    }`}
-                    title="Grid View"
-                    aria-label="Grid View"
-                  >
-                    <LayoutGrid className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode("table")}
-                    className={`p-2 transition cursor-pointer ${
-                      viewMode === "table"
-                        ? "bg-white text-teal-700"
-                        : "text-slate-400 hover:text-slate-700"
-                    }`}
-                    title="Dense Table View"
-                    aria-label="Dense Table View"
-                  >
-                    <ListIcon className="w-4 h-4" />
-                  </button>
-                </div>
-              </>
-            )}
-
-            {activeTab === "pledges" && (
-              <>
-                <select
-                  id="donor-type-filter"
-                  name="donor_type_filter"
-                  autoComplete="off"
-                  value={donorTypeFilter}
-                  onChange={(e) => setDonorTypeFilter(e.target.value)}
-                  className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
-                >
-                  <option value="ALL">All Types</option>
-                  <option value="private">Private</option>
-                  <option value="organization">Organization</option>
-                </select>
-                <select
-                  id="status-filter"
-                  name="status_filter"
-                  autoComplete="off"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
-                >
-                  <option value="ALL">All Statuses</option>
-                  <option value="PENDING">Pending</option>
-                  <option value="CONFIRMED">Confirmed</option>
-                  <option value="FULFILLED">Delivered</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-              </>
-            )}
+                  {totalPledges}
+                </span>
+              </button>
+            </div>
 
             {/* Search Input */}
-            <div className="relative min-w-[200px] max-w-xs flex-1 sm:flex-initial">
+            <div className="relative w-full lg:w-72 shrink-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
               <input
                 id="donor-pledge-search"
@@ -921,13 +888,13 @@ export default function DonorDashboard() {
                 }
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-8 pl-8 pr-7 border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-white text-slate-900 placeholder:text-slate-400"
+                className="w-full h-9 pl-9 pr-8 border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-400 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
                   title="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -935,6 +902,166 @@ export default function DonorDashboard() {
               )}
             </div>
           </div>
+
+          {/* Bottom Zone: Contextual Filter Strip */}
+          {(activeTab === "discover" || activeTab === "pledges") && (
+            <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+              {activeTab === "discover" && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNeedFilterPill("ALL");
+                        setHospitalFilter("ALL");
+                        setDistrictFilter("ALL");
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        needFilterPill === "ALL" &&
+                        hospitalFilter === "ALL" &&
+                        districtFilter === "ALL"
+                          ? "bg-primary text-white border-primary shadow-2xs"
+                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      All Needs
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNeedFilterPill((prev) =>
+                          prev === "CRITICAL" ? "ALL" : "CRITICAL"
+                        )
+                      }
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        needFilterPill === "CRITICAL"
+                          ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
+                          : "bg-white text-rose-700 border-rose-200 hover:bg-rose-50"
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          needFilterPill === "CRITICAL" ? "bg-white" : "bg-rose-500"
+                        }`}
+                      />
+                      Critical Only
+                    </button>
+
+                    <div className="h-4 w-px bg-slate-200 hidden sm:block mx-0.5" />
+
+                    <select
+                      aria-label="Filter by Hospital"
+                      value={hospitalFilter}
+                      onChange={(e) => setHospitalFilter(e.target.value)}
+                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[180px]"
+                    >
+                      <option value="ALL">All Hospitals</option>
+                      {hospitalOptions.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter by District"
+                      value={districtFilter}
+                      onChange={(e) => setDistrictFilter(e.target.value)}
+                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[155px]"
+                    >
+                      <option value="ALL">All Districts</option>
+                      {districtOptions.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+
+                    {hasActiveDiscoveryFilter && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNeedFilterPill("ALL");
+                          setHospitalFilter("ALL");
+                          setDistrictFilter("ALL");
+                          setSearchQuery("");
+                        }}
+                        className="text-xs font-semibold text-teal-700 hover:text-teal-800 px-2 py-1 cursor-pointer"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="inline-flex border border-slate-200 rounded-lg overflow-hidden bg-white p-0.5 gap-0.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grid")}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        viewMode === "grid"
+                          ? "bg-teal-50 text-teal-700"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                      title="Grid View"
+                      aria-label="Grid View"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Grid</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("table")}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                        viewMode === "table"
+                          ? "bg-teal-50 text-teal-700"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                      title="Dense Table View"
+                      aria-label="Dense Table View"
+                    >
+                      <ListIcon className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Table</span>
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {activeTab === "pledges" && (
+                <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      id="donor-type-filter"
+                      name="donor_type_filter"
+                      autoComplete="off"
+                      value={donorTypeFilter}
+                      onChange={(e) => setDonorTypeFilter(e.target.value)}
+                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
+                    >
+                      <option value="ALL">All Types</option>
+                      <option value="private">Private</option>
+                      <option value="organization">Organization</option>
+                    </select>
+                    <select
+                      id="status-filter"
+                      name="status_filter"
+                      autoComplete="off"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value)}
+                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
+                    >
+                      <option value="ALL">All Statuses</option>
+                      <option value="PENDING">Pending</option>
+                      <option value="CONFIRMED">Confirmed</option>
+                      <option value="FULFILLED">Delivered</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  </div>
+                  <span className="text-xs text-slate-500 font-medium">
+                    Showing {filteredHistory.length} of {donations.length} pledges
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* TAB 4: COMMUNITY REPORTED ISSUES */}
@@ -945,9 +1072,52 @@ export default function DonorDashboard() {
         {/* TAB 1: HIGH-DENSITY NEEDS DISCOVERY */}
         {activeTab === "discover" && (
           <div>
+            {/* Priority Spotlight Banner */}
+            {topCriticalNeed && needFilterPill !== "CRITICAL" && !searchQuery.trim() && (
+              <div className="mb-5 p-4 rounded-xl bg-gradient-to-r from-rose-50 via-white to-white border border-rose-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+                    <Flame className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
+                        Priority Spotlight
+                      </span>
+                      {topCriticalOrg?.district && (
+                        <span className="text-[11px] font-medium text-slate-500">
+                          · {topCriticalOrg.district}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                      {topCriticalNeed.name}{" "}
+                      <span className="font-medium text-slate-500 text-xs sm:text-sm">
+                        — {topCriticalNeed.section_detail?.organization_name} (
+                        {Math.max(
+                          0,
+                          topCriticalNeed.quantity_required -
+                            topCriticalNeed.quantity_confirmed
+                        )}{" "}
+                        {unitLabels[topCriticalNeed.unit]} still needed)
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDonateModalNeed(topCriticalNeed)}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Fulfill Urgent Need</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
             {filteredDiscoveryNeeds.length === 0 ? (
-              <div className="bg-white rounded-xl border border-dashed border-slate-200 p-8 text-center">
-                <Gift className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <div className="bg-white rounded-xl border border-dashed border-slate-200 p-10 text-center">
+                <Gift className="w-9 h-9 text-slate-300 mx-auto mb-2.5" />
                 <p className="text-sm sm:text-base font-semibold text-slate-800">
                   No matching hospital needs
                 </p>
@@ -956,7 +1126,7 @@ export default function DonorDashboard() {
                 </p>
               </div>
             ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                 {filteredDiscoveryNeeds.map((need) => {
                   const pct =
                     need.quantity_required > 0
@@ -975,6 +1145,12 @@ export default function DonorDashboard() {
                   const orgObj = need.section_detail?.organization
                     ? orgLookupMap.get(need.section_detail.organization)
                     : undefined;
+                  const topBarColor =
+                    need.priority === "CRITICAL"
+                      ? "bg-gradient-to-r from-rose-500 to-red-500"
+                      : need.priority === "ESSENTIAL"
+                        ? "bg-gradient-to-r from-amber-400 to-orange-400"
+                        : "bg-gradient-to-r from-teal-400 to-emerald-500";
                   return (
                     <div
                       key={need.id}
@@ -987,102 +1163,116 @@ export default function DonorDashboard() {
                           setQuickViewNeed(need);
                         }
                       }}
-                      className="p-4 rounded-xl bg-white shadow-sm border border-slate-100 hover:border-teal-300 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 group text-left"
+                      className="relative overflow-hidden rounded-xl bg-white shadow-xs border border-slate-200/80 hover:border-teal-300/80 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col justify-between group text-left"
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2 mb-1.5">
-                          <div className="min-w-0">
-                            <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate group-hover:text-teal-700 transition-colors">
+                      {/* Top Priority Accent Bar */}
+                      <div className={`h-1 w-full ${topBarColor}`} />
+
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        {/* Header Badges + Title */}
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-full border shrink-0 ${priorityColors[need.priority]}`}
+                            >
+                              {priorityLabels[need.priority]}
+                            </span>
+                            {orgObj?.district && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70 truncate max-w-[140px]">
+                                <MapPin className="w-3 h-3 text-teal-600 shrink-0" />
+                                <span className="truncate">{orgObj.district}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div>
+                            <h3 className="text-base sm:text-[17px] font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-teal-700 transition-colors">
                               {need.name}
                             </h3>
-                            <p className="text-xs sm:text-sm text-slate-500 truncate mt-0.5">
-                              {need.section_detail?.organization_name}
-                              {need.section_detail?.name
-                                ? ` • ${need.section_detail.name}`
-                                : ""}
+                            <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5 mt-1 truncate">
+                              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span className="truncate">
+                                {need.section_detail?.organization_name}
+                                {need.section_detail?.name
+                                  ? ` · ${need.section_detail.name}`
+                                  : ""}
+                              </span>
                             </p>
                           </div>
-                          <span
-                            className={`px-2.5 py-0.5 text-xs font-bold uppercase rounded-none border shrink-0 ${priorityColors[need.priority]}`}
-                          >
-                            {priorityLabels[need.priority]}
-                          </span>
                         </div>
 
-                        {orgObj?.district && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 px-2 py-0.5 rounded-none border border-slate-100 mt-1">
-                            <MapPin className="w-3 h-3 text-teal-600" />
-                            {orgObj.district}
-                          </span>
-                        )}
-                      </div>
+                        {/* Telemetry Progress Box */}
+                        <div className="rounded-lg bg-slate-50/90 border border-slate-100 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                              Fulfillment Progress
+                            </span>
+                            <span className="font-bold text-slate-900 tabular-nums">
+                              {pct}%
+                            </span>
+                          </div>
+                          <div className="h-2 bg-slate-200/80 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all duration-500 ${
+                                pct >= 100
+                                  ? "bg-emerald-500"
+                                  : need.priority === "CRITICAL"
+                                    ? "bg-rose-500"
+                                    : "bg-teal-500"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-xs pt-0.5">
+                            <span className="text-slate-600">
+                              Confirmed:{" "}
+                              <strong className="text-emerald-700 tabular-nums">
+                                {need.quantity_confirmed}
+                              </strong>{" "}
+                              {unitLabels[need.unit]}
+                            </span>
+                            <span className="text-slate-600">
+                              Needed:{" "}
+                              <strong
+                                className={`tabular-nums ${
+                                  rem > 0 ? "text-rose-600" : "text-emerald-600"
+                                }`}
+                              >
+                                {rem}
+                              </strong>{" "}
+                              {unitLabels[need.unit]}
+                            </span>
+                          </div>
+                        </div>
 
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-500 font-medium">
-                            Fulfillment
-                          </span>
-                          <span className="font-bold text-slate-800">{pct}%</span>
-                        </div>
-                        <div className="h-1.5 bg-slate-100 rounded-none overflow-hidden">
-                          <div
-                            className={`h-full rounded-none transition-all duration-500 ${
-                              pct >= 100
-                                ? "bg-emerald-500"
-                                : need.priority === "CRITICAL"
-                                  ? "bg-rose-500"
-                                  : "bg-teal-500"
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-xs sm:text-sm pt-0.5">
-                          <span className="text-slate-600">
-                            Confirmed:{" "}
-                            <strong className="text-emerald-700">
-                              {need.quantity_confirmed}
-                            </strong>{" "}
-                            {unitLabels[need.unit]}
-                          </span>
-                          <span className="text-slate-600">
-                            Needed:{" "}
-                            <strong
-                              className={
-                                rem > 0 ? "text-rose-600" : "text-emerald-600"
-                              }
-                            >
-                              {rem}
-                            </strong>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div
-                        className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setQuickViewNeed(need)}
-                          className="text-xs sm:text-sm font-semibold text-teal-700 hover:text-teal-800 inline-flex items-center gap-1.5 cursor-pointer"
+                        {/* Footer Actions */}
+                        <div
+                          className="pt-1 flex items-center justify-between gap-2.5"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Eye className="w-4 h-4" />
-                          Quick View
-                        </button>
-                        {rem > 0 ? (
                           <button
                             type="button"
-                            onClick={() => setDonateModalNeed(need)}
-                            className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold rounded-lg inline-flex items-center gap-1.5 transition cursor-pointer"
+                            onClick={() => setQuickViewNeed(need)}
+                            className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-teal-700 hover:bg-teal-50 border border-slate-200 hover:border-teal-200 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
-                            <Heart className="w-3.5 h-3.5" />
-                            Donate
+                            <Eye className="w-3.5 h-3.5" />
+                            Quick View
                           </button>
-                        ) : (
-                          <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">
-                            Fulfilled
-                          </span>
-                        )}
+                          {rem > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setDonateModalNeed(need)}
+                              className="px-4 py-2 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Heart className="w-3.5 h-3.5" />
+                              Donate Now
+                            </button>
+                          ) : (
+                            <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">
+                              Fulfilled
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -1134,16 +1324,16 @@ export default function DonorDashboard() {
                             </td>
                             <td className="py-3 px-4">
                               <span
-                                className={`px-2.5 py-0.5 text-xs font-bold uppercase rounded-none border ${priorityColors[need.priority]}`}
+                                className={`px-2.5 py-0.5 text-xs font-bold uppercase rounded-md border ${priorityColors[need.priority]}`}
                               >
                                 {priorityLabels[need.priority]}
                               </span>
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2 w-32">
-                                <div className="flex-1 h-1.5 bg-slate-100 rounded-none overflow-hidden">
+                                <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                   <div
-                                    className="h-full bg-teal-500 rounded-none"
+                                    className="h-full bg-teal-500 rounded-full"
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
@@ -1457,7 +1647,7 @@ export default function DonorDashboard() {
                           >
                             <td className="px-4 py-3">
                               <span
-                                className={`inline-block px-2.5 py-0.5 rounded-none text-xs font-bold uppercase tracking-wider ${
+                                className={`inline-block px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider ${
                                   donation.status === "FULFILLED"
                                     ? "bg-purple-100 text-purple-800"
                                     : donation.status === "CONFIRMED"
@@ -1474,12 +1664,12 @@ export default function DonorDashboard() {
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               {isOrg ? (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                                   <Building2 className="w-3.5 h-3.5" />
                                   Org
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-none text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/70">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/70">
                                   <UserIcon className="w-3.5 h-3.5" />
                                   Private
                                 </span>
@@ -1708,7 +1898,7 @@ export default function DonorDashboard() {
                               />
                               <Bar
                                 dataKey="value"
-                                fill="#0d9488"
+                                fill="var(--color-primary, #0d9488)"
                                 radius={[4, 4, 0, 0]}
                                 barSize={barChartData.length > 8 ? 20 : 26}
                               />
@@ -1751,7 +1941,7 @@ export default function DonorDashboard() {
             className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-slide-in-right"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-emerald-600 to-teal-700 text-white flex items-center justify-between shrink-0">
+            <div className="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-teal-950 to-emerald-900 text-white flex items-center justify-between shrink-0">
               <div className="min-w-0 pr-2">
                 <div className="flex items-center gap-2 mb-0.5">
                   <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20">

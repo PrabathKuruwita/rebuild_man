@@ -91,12 +91,12 @@
 - Automatic **Docker Hub image push** tagged with both `:latest` and commit SHA
 - **Rolling deployment** to k3s with zero-downtime strategy (`maxUnavailable: 0`)
 - **Kubernetes Secrets** injection — no credentials in manifests
-- Production URL: **`https://rebuild-app.duckdns.org`**
+- Production URL: **`https://needmap.rikili.org`**
 
 ### 📊 Monitoring & Observability
 - **Prometheus metrics** exposed at `/metrics` via `django-prometheus`
 - Metrics cover: HTTP request counts & latency, DB query performance, model events
-- **Grafana dashboard** at `https://grafana.rebuild-app.duckdns.org`
+- **Grafana dashboard** at `https://grafana.needmap.rikili.org`
 - Prometheus scrapes: Django backend, Kubernetes node exporter, kube-state-metrics
 
 ---
@@ -138,13 +138,13 @@
                    └───────────────────┘   └─────────────────────┘
 ```
 
-**Production (K8s — `rebuild-app.duckdns.org`):**
+**Production (K8s — `needmap.rikili.org`):**
 
 ```
 Internet → Traefik Ingress → frontend (svc:3000)
                            → /api/**  → backend (svc:8000)
                            → /metrics → backend (svc:8000)
-grafana.rebuild-app.duckdns.org → Grafana (monitoring ns)
+grafana.needmap.rikili.org → Grafana (monitoring ns)
 ```
 
 ---
@@ -225,8 +225,8 @@ rebuild_man/
 │   ├── backend.yaml                # Deployment + Service (reads K8s Secrets)
 │   ├── frontend.yaml               # Deployment + Service
 │   ├── postgres.yaml               # StatefulSet + PVC + Service
-│   ├── ingress.yaml                # Traefik Ingress (rebuild-app.duckdns.org)
-│   ├── grafana-ingress.yaml        # Grafana ingress (grafana.rebuild-app.duckdns.org)
+│   ├── ingress.yaml                # Traefik Ingress (needmap.rikili.org)
+│   ├── grafana-ingress.yaml        # Grafana ingress (grafana.needmap.rikili.org)
 │   └── prometheus-scrape-config.yaml # Prometheus ConfigMap (scrapes Django /metrics)
 │
 ├── backend/                        # Django REST API
@@ -571,7 +571,7 @@ Push / PR to main
 
 Production runs on a self-hosted **k3s** cluster under namespace `rikili001`.
 
-**Public URL:** `https://rebuild-app.duckdns.org`
+**Public URL:** `https://needmap.rikili.org`
 
 ### Manifests Overview
 
@@ -581,7 +581,7 @@ Production runs on a self-hosted **k3s** cluster under namespace `rikili001`.
 | `k8s/backend.yaml` | Deployment + Service | Django app, pulls secrets from K8s Secrets |
 | `k8s/frontend.yaml` | Deployment + Service | Next.js app, rolling update strategy |
 | `k8s/ingress.yaml` | Ingress (Traefik) | Routes `/api` → backend, `/` → frontend |
-| `k8s/grafana-ingress.yaml` | Ingress (Traefik) | Routes `grafana.rebuild-app.duckdns.org` → Grafana |
+| `k8s/grafana-ingress.yaml` | Ingress (Traefik) | Routes `grafana.needmap.rikili.org` → Grafana |
 | `k8s/prometheus-scrape-config.yaml` | ConfigMap | Prometheus scrape jobs for Django, node, kube-state |
 
 ### Manual Deployment
@@ -636,7 +636,7 @@ Prometheus metrics are exposed by `django-prometheus` and include:
 
 ### Grafana
 
-Grafana is available at: `https://grafana.rebuild-app.duckdns.org`
+Grafana is available at: `https://grafana.needmap.rikili.org`
 
 Dashboards can be built from the Prometheus data source to visualise:
 - Request throughput and error rates

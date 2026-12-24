@@ -6,12 +6,11 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  BarChart,
-  Bar,
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
 } from "recharts";
 import { BarChart3 } from "lucide-react";
+import { useTheme } from "@/lib/ThemeContext";
 
 interface DonationAnalytics {
   name: string;
@@ -35,12 +34,12 @@ interface CustomTooltipProps {
 const GraphTooltip = ({ active, payload, label }: CustomTooltipProps) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white p-3 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-slate-100 min-w-[160px]">
+      <div className="bg-white p-2.5 rounded-lg shadow-sm border border-slate-200 min-w-[155px]">
         <div className="flex items-center justify-between mb-1.5 border-b border-slate-100 pb-1">
-          <p className="font-label text-slate-500 text-xs font-bold uppercase">
+          <p className="font-label text-slate-500 text-[11px] font-semibold uppercase">
             {label}
           </p>
-          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/50 uppercase">
+          <span className="text-[10px] font-semibold text-primary bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/70 uppercase">
             Requests
           </span>
         </div>
@@ -56,7 +55,7 @@ const GraphTooltip = ({ active, payload, label }: CustomTooltipProps) => {
               />
               {entry.name}
             </span>
-            <span className="font-heading font-bold text-xs text-slate-900 ml-3 whitespace-nowrap">
+            <span className="font-semibold text-xs text-slate-900 ml-3 whitespace-nowrap tabular-nums">
               {typeof entry.value === "number"
                 ? `${entry.value.toLocaleString()} requests`
                 : entry.value}
@@ -82,6 +81,9 @@ export default function GraphsView({
   mode = "both",
   compact = false,
 }: GraphsViewProps) {
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
+
   const isMonthlyEmpty = monthlyData.every(
     (d) => d.donations === 0 && d.confirmed === 0 && d.fulfilled === 0
   );
@@ -102,46 +104,150 @@ export default function GraphsView({
       className={`flex items-center gap-3 ${
         compactMode
           ? "text-[11px] font-semibold text-slate-600"
-          : "bg-slate-50 px-3.5 py-2 rounded-lg border border-slate-100 shrink-0"
+          : "bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0 text-[11px] font-semibold text-slate-600"
       }`}
     >
       <div className="flex items-center gap-1.5">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#f59e0b] inline-block" />
-        <span
-          className={
-            compactMode
-              ? "text-[11px] font-semibold text-slate-600"
-              : "font-label text-xs font-bold text-slate-600 uppercase tracking-wider"
-          }
-        >
-          Pledges
-        </span>
+        <span className="w-3.5 h-[2.5px] rounded-full bg-[#f59e0b] inline-block" />
+        <span>Pledges</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] inline-block" />
         <span
-          className={
-            compactMode
-              ? "text-[11px] font-semibold text-slate-600"
-              : "font-label text-xs font-bold text-slate-600 uppercase tracking-wider"
-          }
-        >
-          Confirmed
-        </span>
+          className="w-3.5 h-[2.5px] rounded-full inline-block"
+          style={{ backgroundColor: "var(--color-primary, #0d9488)" }}
+        />
+        <span>Confirmed</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <span className="w-2.5 h-2.5 rounded-full bg-[#a855f7] inline-block" />
-        <span
-          className={
-            compactMode
-              ? "text-[11px] font-semibold text-slate-600"
-              : "font-label text-xs font-bold text-slate-600 uppercase tracking-wider"
-          }
-        >
-          Fulfilled
-        </span>
+        <span className="w-3.5 h-[2.5px] rounded-full bg-[#6366f1] inline-block" />
+        <span>Fulfilled</span>
       </div>
     </div>
+  );
+
+  const renderLineChart = (data: DonationAnalytics[], xLabel: string) => (
+    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
+      <LineChart
+        data={data}
+        margin={{ top: 10, right: 16, left: 10, bottom: 20 }}
+      >
+        <CartesianGrid
+          vertical={false}
+          stroke={isDark ? "#1e293b" : "#e2e8f0"}
+        />
+        <XAxis
+          dataKey="name"
+          axisLine={{ stroke: isDark ? "#475569" : "#94a3b8", strokeWidth: 1.25 }}
+          tickLine={false}
+          tick={{
+            fill: isDark ? "#94a3b8" : "#64748b",
+            fontSize: 11,
+            fontWeight: 500,
+          }}
+          dy={6}
+          label={{
+            value: xLabel,
+            position: "insideBottom",
+            offset: -12,
+            style: {
+              fill: isDark ? "#94a3b8" : "#475569",
+              fontSize: 11,
+              fontWeight: 600,
+            },
+          }}
+        />
+        <YAxis
+          allowDecimals={false}
+          axisLine={{ stroke: isDark ? "#475569" : "#94a3b8", strokeWidth: 1.25 }}
+          tickLine={false}
+          tick={{
+            fill: isDark ? "#94a3b8" : "#64748b",
+            fontSize: 11,
+            fontWeight: 500,
+          }}
+          tickFormatter={(val) =>
+            val >= 1000 ? `${(val / 1000).toFixed(1)}k` : String(val)
+          }
+          label={{
+            value: "Requests",
+            angle: -90,
+            position: "insideLeft",
+            offset: 2,
+            style: {
+              textAnchor: "middle",
+              fill: isDark ? "#94a3b8" : "#475569",
+              fontSize: 11,
+              fontWeight: 600,
+            },
+          }}
+        />
+        <Tooltip
+          content={<GraphTooltip />}
+          cursor={{
+            stroke: isDark ? "#334155" : "#cbd5e1",
+            strokeWidth: 1,
+            strokeDasharray: "4 4",
+          }}
+        />
+        <Line
+          type="linear"
+          dataKey="donations"
+          name="Pledges"
+          stroke="#f59e0b"
+          strokeWidth={2}
+          dot={{
+            r: 3,
+            fill: "#f59e0b",
+            strokeWidth: 0,
+          }}
+          activeDot={{
+            r: 4.5,
+            fill: "#f59e0b",
+            stroke: isDark ? "#0f172a" : "#ffffff",
+            strokeWidth: 2,
+          }}
+          isAnimationActive={false}
+        />
+        <Line
+          type="linear"
+          dataKey="confirmed"
+          name="Confirmed"
+          stroke="var(--color-primary, #0d9488)"
+          strokeWidth={2}
+          dot={{
+            r: 3,
+            fill: "var(--color-primary, #0d9488)",
+            strokeWidth: 0,
+          }}
+          activeDot={{
+            r: 4.5,
+            fill: "var(--color-primary, #0d9488)",
+            stroke: isDark ? "#0f172a" : "#ffffff",
+            strokeWidth: 2,
+          }}
+          isAnimationActive={false}
+        />
+        <Line
+          type="linear"
+          dataKey="fulfilled"
+          name="Fulfilled"
+          stroke="#6366f1"
+          strokeWidth={2}
+          dot={{
+            r: 3,
+            fill: "#6366f1",
+            strokeWidth: 0,
+          }}
+          activeDot={{
+            r: 4.5,
+            fill: "#6366f1",
+            stroke: isDark ? "#0f172a" : "#ffffff",
+            strokeWidth: 2,
+          }}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ResponsiveContainer>
   );
 
   const monthlyChart = (
@@ -149,32 +255,32 @@ export default function GraphsView({
       className={
         compact
           ? "w-full"
-          : "bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300 hover:shadow-md hover:border-slate-300/80"
+          : "bg-white p-5 rounded-xl border border-slate-200"
       }
     >
       {compact ? (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5">
-            <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded border border-indigo-200/60 uppercase tracking-wide">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
               Last 6 Months
             </span>
           </div>
           {renderLegend(true)}
         </div>
       ) : (
-        <div className="mb-6">
-          <h3 className="font-heading font-bold text-slate-900 text-lg sm:text-xl whitespace-nowrap">
+        <div className="mb-4">
+          <h3 className="font-semibold text-slate-900 text-base whitespace-nowrap">
             Monthly Donation Trends
           </h3>
-          <div className="mt-2.5 flex items-end justify-between gap-4">
-            <div className="flex flex-col items-start gap-1.5">
-              <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[11px] font-bold rounded-md border border-indigo-200/60 uppercase tracking-wide">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
                 Metric: Requests
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
                 Last 6 Months
               </span>
             </div>
@@ -183,10 +289,10 @@ export default function GraphsView({
         </div>
       )}
 
-      <div className={`${compact ? "h-60" : "h-[300px]"} w-full`}>
+      <div className={`${compact ? "h-60" : "h-[280px]"} w-full`}>
         {isMonthlyEmpty ? (
           <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            <BarChart3 className="w-8 h-8 text-slate-300 mb-2" />
+            <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />
             <p className="text-xs font-semibold text-slate-600">
               No donation activity yet
             </p>
@@ -195,91 +301,7 @@ export default function GraphsView({
             </p>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <AreaChart
-              data={monthlyData}
-              margin={{ top: 8, right: 10, left: -22, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient id="colorPledges" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#f59e0b" stopOpacity={0.18} />
-                  <stop offset="95%" stopColor="#f59e0b" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorConfirmed" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.18} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="colorFulfilledReq" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#a855f7" stopOpacity={0.18} />
-                  <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="#e2e8f0"
-              />
-              <XAxis
-                dataKey="name"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#64748b", fontSize: 11, fontWeight: 500 }}
-                dy={8}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#64748b", fontSize: 11, fontWeight: 500 }}
-                tickFormatter={(val) =>
-                  val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val
-                }
-              />
-              <Tooltip
-                content={<GraphTooltip />}
-                cursor={{
-                  stroke: "#cbd5e1",
-                  strokeWidth: 1,
-                  strokeDasharray: "4 4",
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="donations"
-                name="Pledges"
-                stroke="#f59e0b"
-                strokeWidth={2.5}
-                fillOpacity={1}
-                fill="url(#colorPledges)"
-                animationBegin={0}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-              <Area
-                type="monotone"
-                dataKey="confirmed"
-                name="Confirmed"
-                stroke="#10b981"
-                strokeWidth={2.5}
-                fillOpacity={1}
-                fill="url(#colorConfirmed)"
-                animationBegin={150}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-              <Area
-                type="monotone"
-                dataKey="fulfilled"
-                name="Fulfilled"
-                stroke="#a855f7"
-                strokeWidth={2.5}
-                fillOpacity={1}
-                fill="url(#colorFulfilledReq)"
-                animationBegin={300}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          renderLineChart(monthlyData, "Month")
         )}
       </div>
     </div>
@@ -290,32 +312,32 @@ export default function GraphsView({
       className={
         compact
           ? "w-full"
-          : "bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-all duration-300 hover:shadow-md hover:border-slate-300/80"
+          : "bg-white p-5 rounded-xl border border-slate-200"
       }
     >
       {compact ? (
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-1.5">
-            <span className="px-2 py-0.5 bg-indigo-50 text-indigo-700 text-[10px] font-bold rounded border border-indigo-200/60 uppercase tracking-wide">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
               Last 3 Years
             </span>
           </div>
           {renderLegend(true)}
         </div>
       ) : (
-        <div className="mb-6">
-          <h3 className="font-heading font-bold text-slate-900 text-lg sm:text-xl whitespace-nowrap">
+        <div className="mb-4">
+          <h3 className="font-semibold text-slate-900 text-base whitespace-nowrap">
             Yearly Fulfillment Analysis
           </h3>
-          <div className="mt-2.5 flex items-end justify-between gap-4">
-            <div className="flex flex-col items-start gap-1.5">
-              <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-[11px] font-bold rounded-md border border-indigo-200/60 uppercase tracking-wide">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5">
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
                 Metric: Requests
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-bold rounded uppercase tracking-wider">
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
                 Last 3 Years
               </span>
             </div>
@@ -324,10 +346,10 @@ export default function GraphsView({
         </div>
       )}
 
-      <div className={`${compact ? "h-60" : "h-[300px]"} w-full`}>
+      <div className={`${compact ? "h-60" : "h-[280px]"} w-full`}>
         {isYearlyEmpty ? (
           <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            <BarChart3 className="w-8 h-8 text-slate-300 mb-2" />
+            <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />
             <p className="text-xs font-semibold text-slate-600">
               No donation activity yet
             </p>
@@ -336,67 +358,7 @@ export default function GraphsView({
             </p>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
-            <BarChart
-              data={yearlyData}
-              margin={{ top: 8, right: 10, left: -22, bottom: 0 }}
-            >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                stroke="#e2e8f0"
-              />
-              <XAxis
-                dataKey="name"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#64748b", fontSize: 11, fontWeight: 500 }}
-                dy={8}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: "#64748b", fontSize: 11, fontWeight: 500 }}
-                tickFormatter={(val) =>
-                  val >= 1000 ? `${(val / 1000).toFixed(1)}k` : val
-                }
-              />
-              <Tooltip
-                content={<GraphTooltip />}
-                cursor={{ fill: "#f8fafc" }}
-              />
-              <Bar
-                dataKey="donations"
-                name="Pledges"
-                fill="#f59e0b"
-                radius={[4, 4, 0, 0]}
-                barSize={22}
-                animationBegin={0}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-              <Bar
-                dataKey="confirmed"
-                name="Confirmed"
-                fill="#10b981"
-                radius={[4, 4, 0, 0]}
-                barSize={22}
-                animationBegin={150}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-              <Bar
-                dataKey="fulfilled"
-                name="Fulfilled"
-                fill="#a855f7"
-                radius={[4, 4, 0, 0]}
-                barSize={22}
-                animationBegin={300}
-                animationDuration={1000}
-                animationEasing="ease-out"
-              />
-            </BarChart>
-          </ResponsiveContainer>
+          renderLineChart(yearlyData, "Year")
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
-from .models import User, Organization, Section, NeedItem, DocumentUpload, NewsBroadcast, CommunityIssueReport
+from .models import User, Organization, Section, NeedItem, DocumentUpload, NewsBroadcast, CommunityIssueReport, PlatformTheme
 
 # 1. Register the Custom User Model
 @admin.register(User)
@@ -71,5 +71,18 @@ class CommunityIssueReportAdmin(admin.ModelAdmin):
     list_filter = ('status', 'category', 'organization')
     search_fields = ('reference_code', 'title', 'message', 'reporter_name', 'reporter_contact', 'organization__name')
     readonly_fields = ('reference_code', 'reporter_ip_hash', 'created_at', 'updated_at')
+
+
+# 8. Register PlatformTheme
+@admin.register(PlatformTheme)
+class PlatformThemeAdmin(admin.ModelAdmin):
+    list_display = ('palette_id', 'custom_hex', 'updated_by', 'updated_at')
+    readonly_fields = ('updated_by', 'updated_at')
+
+    def has_add_permission(self, request):
+        return not PlatformTheme.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 

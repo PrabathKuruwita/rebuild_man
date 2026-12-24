@@ -17,7 +17,7 @@ import sys
 import time
 import threading
 import uuid
-from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport
+from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport, PlatformTheme
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.tokens import default_token_generator
@@ -45,6 +45,7 @@ from .serializers import (
     NotificationSerializer,
     NewsBroadcastSerializer,
     CommunityIssueReportSerializer,
+    PlatformThemeSerializer,
 )
 from .serializers_jwt import get_tokens_for_user
 from .email_service import send_broadcast_emails_async
@@ -2690,6 +2691,45 @@ class CommunityIssueReportViewSet(viewsets.ModelViewSet):
             if not (report.reported_by_id == request.user.id and report.status == 'PENDING_REVIEW'):
                 return Response({'error': 'You do not have permission to delete this report.'}, status=status.HTTP_403_FORBIDDEN)
         return super().destroy(request, *args, **kwargs)
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@permission_classes([AllowAny])
+def platform_theme(request):
+    """
+    Global platform color palette endpoint.
+    - GET: Publicly readable by all visitors/roles so everyone receives the Admin-selected theme.
+    - PATCH/PUT: Strictly restricted to authenticated System Admins (role == 'ADMIN').
+    """
+    theme = PlatformTheme.get_current()
+
+    if request.method == 'GET':
+        serializer = PlatformThemeSerializer(theme)
+        response = Response(serializer.data, status=status.HTTP_200_OK)
+        response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        return response
+
+    if not request.user or not request.user.is_authenticated:
+        return Response(
+            {'detail': 'Authentication credentials were not provided.'},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )
+    if getattr(request.user, 'role', None) != 'ADMIN':
+        return Response(
+            {'detail': 'Only System Admins can update the platform color palette.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    serializer = PlatformThemeSerializer(
+        theme,
+        data=request.data,
+        partial=(request.method == 'PATCH'),
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save(updated_by=request.user)
+    response = Response(serializer.data, status=status.HTTP_200_OK)
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
 
 
 

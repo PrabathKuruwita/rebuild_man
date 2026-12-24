@@ -35,7 +35,7 @@ TESTING = 'test' in sys.argv or 'pytest' in os.path.basename(sys.argv[0])
 
 ALLOWED_HOSTS = config(
     'ALLOWED_HOSTS',
-    default='localhost,127.0.0.1,62.171.171.71,rebuild-app.duckdns.org,backend,backend.rikili001,backend.rikili001.svc.cluster.local',
+    default='localhost,127.0.0.1,62.171.171.71,needmap.rikili.org,backend,backend.rikili001,backend.rikili001.svc.cluster.local',
     cast=Csv()
 )
 
@@ -50,7 +50,7 @@ SECURE_SSL_REDIRECT = False  # Traefik handles SSL, not Django
 GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
 
 # Frontend Configuration
-FRONTEND_URL = config('FRONTEND_URL', default='https://rebuild-app.duckdns.org')
+FRONTEND_URL = config('FRONTEND_URL', default='https://needmap.rikili.org')
 
 
 # Application definition
@@ -88,7 +88,7 @@ MIDDLEWARE = [
 # CORS Configuration
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
-    default='http://localhost:3000,http://127.0.0.1:3000,https://rebuild-app.duckdns.org',
+    default='http://localhost:3000,http://127.0.0.1:3000,https://needmap.rikili.org',
     cast=Csv()
 )
 
@@ -99,7 +99,7 @@ CORS_ALLOW_ALL_ORIGINS = False
 
 CSRF_TRUSTED_ORIGINS = config(
     'CSRF_TRUSTED_ORIGINS',
-    default='http://localhost:3000,http://127.0.0.1:3000,https://rebuild-app.duckdns.org',
+    default='http://localhost:3000,http://127.0.0.1:3000,https://needmap.rikili.org',
     cast=Csv()
 )
 

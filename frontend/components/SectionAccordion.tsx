@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Section } from "@/lib/api";
 import NeedCard from "./NeedCard";
+import { Layers, ChevronDown, Plus, Pencil, Trash2, Inbox } from "lucide-react";
 
 interface SectionAccordionProps {
   section: Section;
@@ -41,151 +42,101 @@ export default function SectionAccordion({
     section.needs?.filter((n) => n.priority === "NICE").length || 0;
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden">
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-6 py-4 flex items-center justify-between hover:bg-gray-50 transition-colors"
+        className="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer"
       >
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center">
-            <svg
-              className="w-5 h-5 text-purple-600"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-              />
-            </svg>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
           </div>
-          <div className="text-left">
-            <h3 className="font-semibold text-gray-900">{section.name}</h3>
+          <div className="text-left min-w-0">
+            <h3 className="text-sm font-semibold text-slate-900 truncate">
+              {section.name}
+            </h3>
             {section.head_of_section && (
-              <p className="text-sm text-gray-500">
+              <p className="text-xs text-slate-500 truncate">
                 Head: {section.head_of_section}
               </p>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 shrink-0">
           {/* Priority badges */}
-          <div className="hidden sm:flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1.5">
             {criticalCount > 0 && (
-              <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">
+              <span className="px-2 py-0.5 text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded-md">
                 {criticalCount} Critical
               </span>
             )}
             {essentialCount > 0 && (
-              <span className="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-700 rounded-full">
+              <span className="px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-md">
                 {essentialCount} Essential
               </span>
             )}
             {niceCount > 0 && (
-              <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-700 rounded-full">
+              <span className="px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
                 {niceCount} Nice
               </span>
             )}
           </div>
 
-          <span className="text-sm text-gray-500">
+          <span className="text-xs text-slate-500 font-medium tabular-nums">
             {section.needs?.length || 0} items
           </span>
 
-          <svg
-            className={`w-5 h-5 text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M19 9l-7 7-7-7"
-            />
-          </svg>
+          <ChevronDown
+            className={`w-4 h-4 text-slate-400 transition-transform ${
+              isOpen ? "rotate-180" : ""
+            }`}
+          />
         </div>
       </button>
 
       {isOpen && (
-        <div className="px-6 pb-6 border-t border-gray-100">
-          <div className="flex items-center justify-between mb-4 pt-4">
+        <div className="px-4 pb-4 border-t border-slate-200">
+          <div className="flex items-center justify-between mb-3 pt-3">
             {onAddNeed && (
               <button
+                type="button"
                 onClick={onAddNeed}
-                className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors cursor-pointer"
               >
-                <svg
-                  className="w-4 h-4"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 4v16m8-8H4"
-                  />
-                </svg>
+                <Plus className="w-3.5 h-3.5" />
                 Add Need
               </button>
             )}
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="flex items-center gap-1.5 ml-auto">
               {onEditSection && (
                 <button
+                  type="button"
                   onClick={onEditSection}
                   title="Edit section"
                   aria-label="Edit section"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-sm font-medium text-gray-600 bg-gray-100 rounded hover:bg-gray-200 transition-colors"
+                  className="p-1.5 text-slate-500 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                    />
-                  </svg>
+                  <Pencil className="w-3.5 h-3.5" />
                 </button>
               )}
               {onDeleteSection && (
                 <button
+                  type="button"
                   onClick={onDeleteSection}
                   title="Delete section"
                   aria-label="Delete section"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-sm font-medium text-red-600 bg-red-50 rounded hover:bg-red-100 transition-colors"
+                  className="p-1.5 text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer"
                 >
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                    />
-                  </svg>
+                  <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
           </div>
 
           {section.needs && section.needs.length > 0 ? (
-            <div className="grid gap-4 mt-4 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 mt-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
               {section.needs.map((need) => (
                 <NeedCard
                   key={need.id}
@@ -200,21 +151,11 @@ export default function SectionAccordion({
               ))}
             </div>
           ) : (
-            <div className="py-8 text-center text-gray-500">
-              <svg
-                className="w-12 h-12 mx-auto text-gray-300 mb-3"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-                />
-              </svg>
-              <p>No needs registered for this section</p>
+            <div className="py-6 text-center text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+              <Inbox className="w-7 h-7 mx-auto text-slate-300 mb-1.5" />
+              <p className="text-xs font-medium">
+                No needs registered for this section
+              </p>
             </div>
           )}
         </div>

@@ -292,7 +292,7 @@ export default function CommunityIssuesTable({
 
   const defaultTitle =
     roleView === "ADMIN"
-      ? "All Community Issue Reports (Platform-Wide)"
+      ? "All Community Issue Reports"
       : roleView === "ORG_ADMIN"
         ? "Reported Organization Issues & Improvements"
         : "Community Reported Issues";
@@ -305,26 +305,34 @@ export default function CommunityIssuesTable({
         : "Browse verified issues spotted at organizations across Sri Lanka to offer help, or submit a new issue you noticed.";
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
       {/* Section Header */}
-      <div className="p-5 sm:p-6 border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div className="p-4 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
-              <Camera className="w-3.5 h-3.5" />
-              Community Sightings
-            </span>
-            {roleView === "ADMIN" && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+          {roleView === "ADMIN" ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base font-semibold text-slate-900">
+                {title || defaultTitle}
+              </h2>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
                 <Timer className="w-3 h-3" />
-                Auto-TTL Storage Protection
+                Auto-TTL Storage
               </span>
-            )}
-          </div>
-          <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-            {title || defaultTitle}
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                  <Camera className="w-3.5 h-3.5" />
+                  Community Sightings
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900">
+                {title || defaultTitle}
+              </h2>
+            </>
+          )}
+          <p className="text-xs text-slate-500 mt-1">
             {subtitle || defaultSubtitle}
           </p>
         </div>
@@ -333,9 +341,9 @@ export default function CommunityIssuesTable({
           <button
             type="button"
             onClick={() => setIsReportModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             Report an Issue
           </button>
 
@@ -344,10 +352,10 @@ export default function CommunityIssuesTable({
               type="button"
               onClick={handlePurgeExpired}
               disabled={actionLoadingId === "purge-all"}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               title="Immediately delete all resolved/rejected issues past their retention timer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
+              <Trash2 className="w-3.5 h-3.5 text-slate-500" />
               Purge Expired
             </button>
           )}
@@ -355,7 +363,7 @@ export default function CommunityIssuesTable({
           <button
             type="button"
             onClick={() => void loadReports()}
-            className="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
             title="Refresh reports"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -364,17 +372,17 @@ export default function CommunityIssuesTable({
       </div>
 
       {/* Donor Sub-Tabs + Filters Bar */}
-      <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-200/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {roleView === "DONOR" && (
-            <div className="inline-flex rounded-xl bg-white p-1 border border-slate-200 shadow-2xs">
+            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
               <button
                 type="button"
                 onClick={() => setDonorScope("verified")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
                   donorScope === "verified"
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-slate-900 font-semibold"
+                    : "text-slate-600 hover:text-slate-900 font-medium"
                 }`}
               >
                 Verified Issues to Support
@@ -382,10 +390,10 @@ export default function CommunityIssuesTable({
               <button
                 type="button"
                 onClick={() => setDonorScope("mine")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
                   donorScope === "mine"
-                    ? "bg-emerald-600 text-white"
-                    : "text-slate-600 hover:text-slate-900"
+                    ? "bg-white text-slate-900 font-semibold"
+                    : "text-slate-600 hover:text-slate-900 font-medium"
                 }`}
               >
                 My Reported Issues
@@ -394,19 +402,22 @@ export default function CommunityIssuesTable({
           )}
 
           {/* Quick Status Counters */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
-            <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+            <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               Total: {stats.total}
             </span>
             {roleView !== "DONOR" && (
-              <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800">
+              <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                 Pending: {stats.pending}
               </span>
             )}
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800">
+            <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               Verified Open: {stats.verified}
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-800">
+            <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
               Donor Pledged: {stats.inProgress}
             </span>
           </div>
@@ -421,7 +432,7 @@ export default function CommunityIssuesTable({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search issue, reporter, org..."
-              className="w-full sm:w-52 pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full sm:w-52 pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-slate-400"
             />
           </div>
 
@@ -429,7 +440,7 @@ export default function CommunityIssuesTable({
             <select
               value={orgFilter}
               onChange={(e) => setOrgFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-slate-400"
             >
               <option value="ALL">All Organizations</option>
               {organizations.map((org) => (
@@ -444,7 +455,7 @@ export default function CommunityIssuesTable({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-slate-400"
             >
               <option value="ALL">All Statuses</option>
               <option value="PENDING_REVIEW">Pending Review</option>
@@ -499,15 +510,15 @@ export default function CommunityIssuesTable({
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Photo &amp; Issue</th>
-                <th className="py-3 px-4">Organization</th>
-                <th className="py-3 px-4">Posted By (Reporter)</th>
-                <th className="py-3 px-4">Status &amp; Auto-Clean</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2.5 px-3.5">Photo &amp; Issue</th>
+                <th className="py-2.5 px-3.5">Organization</th>
+                <th className="py-2.5 px-3.5">Posted By (Reporter)</th>
+                <th className="py-2.5 px-3.5">Status &amp; Auto-Clean</th>
+                <th className="py-2.5 px-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
+            <tbody className="divide-y divide-slate-100 text-xs">
               {reports.map((report) => {
                 const countdown = formatCountdown(report.expires_in_hours);
                 const isBusy = actionLoadingId === report.id;
@@ -517,14 +528,14 @@ export default function CommunityIssuesTable({
                   report.status === "PENDING_REVIEW";
 
                 return (
-                  <tr key={report.id} className="hover:bg-slate-50/70 transition-colors align-top">
+                  <tr key={report.id} className="hover:bg-slate-50 transition-colors align-top">
                     {/* Col 1: Photo Thumbnail + Issue Summary */}
-                    <td className="py-3.5 px-4 max-w-sm">
-                      <div className="flex items-start gap-3">
+                    <td className="py-2.5 px-3.5 max-w-sm">
+                      <div className="flex items-start gap-2.5">
                         <button
                           type="button"
                           onClick={() => setLightboxReport(report)}
-                          className="w-16 h-16 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center hover:ring-2 hover:ring-emerald-500 transition-all cursor-pointer"
+                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center hover:border-slate-400 transition-colors cursor-pointer"
                           title="Click to inspect full photo"
                         >
                           {report.photo_url ? (
@@ -540,14 +551,14 @@ export default function CommunityIssuesTable({
                         </button>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                            <span className="font-mono text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                            <span className="font-mono text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                               {report.reference_code}
                             </span>
-                            <span className="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
                               {issueCategoryLabels[report.category] || report.category}
                             </span>
                           </div>
-                          <p className="font-bold text-slate-900 leading-snug">{report.title}</p>
+                          <p className="font-semibold text-slate-900 leading-snug">{report.title}</p>
                           <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
                             {report.message}
                           </p>
@@ -558,13 +569,13 @@ export default function CommunityIssuesTable({
                             </p>
                           )}
                           {report.pledged_by_name && (
-                            <div className="mt-1.5 p-2 rounded-lg bg-blue-50/80 border border-blue-200 text-[11px] text-blue-900">
+                            <div className="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
                               <strong>Donor Support ({report.pledged_by_name}):</strong>{" "}
                               {report.pledge_note}
                             </div>
                           )}
                           {report.converted_need_name && (
-                            <p className="mt-1 text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1">
+                            <p className="mt-1 text-[11px] font-medium text-primary inline-flex items-center gap-1">
                               <Sparkles className="w-3 h-3" />
                               Converted to Need: {report.converted_need_name}
                             </p>
@@ -574,11 +585,11 @@ export default function CommunityIssuesTable({
                     </td>
 
                     {/* Col 2: Organization */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 whitespace-nowrap">
                       <div className="flex items-start gap-2">
-                        <Building2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                         <div>
-                          <p className="font-bold text-slate-900 text-xs sm:text-sm">
+                          <p className="font-semibold text-slate-900 text-xs">
                             {report.organization_name}
                           </p>
                           <p className="text-[11px] text-slate-500">
@@ -589,16 +600,16 @@ export default function CommunityIssuesTable({
                     </td>
 
                     {/* Col 3: Posted User Details */}
-                    <td className="py-3.5 px-4">
+                    <td className="py-2.5 px-3.5">
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           {report.is_verified_donor_report ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                               <UserCheck className="w-3 h-3" />
                               Verified Donor
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                               <UserIcon className="w-3 h-3" />
                               Guest Reporter
                             </span>
@@ -617,10 +628,10 @@ export default function CommunityIssuesTable({
                     </td>
 
                     {/* Col 4: Status & Auto-Delete Timer */}
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 whitespace-nowrap">
                       <div className="space-y-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                             STATUS_BADGE_CLASSES[report.status]
                           }`}
                         >
@@ -634,8 +645,8 @@ export default function CommunityIssuesTable({
                           {issueStatusLabels[report.status] || report.status}
                         </span>
                         {countdown && (
-                          <div className="text-[10px] font-semibold text-slate-500 flex items-center gap-1">
-                            <Timer className="w-3 h-3 text-amber-600" />
+                          <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1">
+                            <Timer className="w-3 h-3 text-slate-400" />
                             <span>{countdown}</span>
                           </div>
                         )}
@@ -643,7 +654,7 @@ export default function CommunityIssuesTable({
                     </td>
 
                     {/* Col 5: Role-Scoped Actions */}
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         {/* DONOR ACTIONS */}
                         {roleView === "DONOR" &&
@@ -656,7 +667,7 @@ export default function CommunityIssuesTable({
                                 setContributeTarget(report);
                                 setPledgeNote("");
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium transition-colors cursor-pointer"
                             >
                               <HeartHandshake className="w-3.5 h-3.5" />
                               Contribute / Help Fix
@@ -668,7 +679,7 @@ export default function CommunityIssuesTable({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleDelete(report)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Withdraw
@@ -683,7 +694,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleVerify(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium transition-colors cursor-pointer"
                                 title="Verify & publish so Donors can contribute"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -698,10 +709,10 @@ export default function CommunityIssuesTable({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleConvertToNeed(report)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                                   title="Convert this report into an official trackable Need Item"
                                 >
-                                  <ArrowUpRight className="w-3.5 h-3.5" />
+                                  <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
                                   Convert to Need
                                 </button>
                               )}
@@ -714,7 +725,7 @@ export default function CommunityIssuesTable({
                                   setResolveTarget(report);
                                   setRetentionDays(7);
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium transition-colors cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 Mark Solved
@@ -726,7 +737,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReject(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
                                 title="Reject spam/invalid report (auto-deletes in 24h)"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -739,7 +750,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleDelete(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-semibold cursor-pointer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
                                 title="Delete immediately from DB and disk"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />

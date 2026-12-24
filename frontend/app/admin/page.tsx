@@ -13,7 +13,6 @@ import {
   unitLabels,
 } from "@/lib/api";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import StatsCard from "@/components/StatsCard";
 import {
   Building2,
   Layers,
@@ -21,7 +20,6 @@ import {
   AlertTriangle,
   Users,
   ArrowRight,
-  Activity,
   Map as MapIcon,
   Send,
   CheckCircle2,
@@ -32,17 +30,32 @@ import {
   TrendingUp,
   Eye,
   X,
+  Palette,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+} from "recharts";
+import { useTheme } from "@/lib/ThemeContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
+import AdminPaletteModal from "@/components/AdminPaletteModal";
 
 export default function AdminDashboard() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
+  const { theme } = useTheme();
+  const isDark = theme === "dark";
 
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
+  const [isPaletteModalOpen, setIsPaletteModalOpen] = useState(false);
   const [activeAnalyticsTab, setActiveAnalyticsTab] = useState<"trend" | "regional">("trend");
   const [activeImpactTab, setActiveImpactTab] = useState<"donors" | "stories">("donors");
   const [quickViewNeed, setQuickViewNeed] = useState<NeedItem | null>(null);
@@ -347,144 +360,242 @@ export default function AdminDashboard() {
       : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-10">
-      {/* Argon Top Header Wrapper */}
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-700 pb-16 pt-5 px-4 sm:px-6 lg:px-8 text-white font-sans">
-        <div className="w-full">
-          <div className="min-h-12 flex flex-wrap items-center justify-between gap-3">
-            {/* Title, Role Pill & System Online Badge */}
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-heading">
+    <div className="admin-flat min-h-screen bg-slate-50 pb-10 font-sans">
+      {/* Enterprise Page Header */}
+      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
                 Admin Dashboard
               </h1>
-              <span className="text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-none bg-white/15 border border-white/25 text-white">
-                SYSTEM ADMIN
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-none bg-emerald-950/35 border border-emerald-300/30 text-emerald-100">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
-                </span>
-                SYSTEM ONLINE
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                System Admin
               </span>
             </div>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+              Platform-wide overview of registered facilities, hospital needs, and fulfillment activity.
+            </p>
+          </div>
 
-            {/* Inline Critical Needs Alert Pill + Primary CTA */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              {stats.criticalNeeds > 0 && (
-                <Link
-                  href="/needs?priority=CRITICAL"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-none bg-rose-500/90 hover:bg-rose-500 border border-rose-300/40 text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors"
-                >
-                  <AlertTriangle className="w-4 h-4 shrink-0 animate-pulse" />
-                  <span>
-                    {stats.unfulfilledCriticalNeeds} Critical Needs Attention
-                  </span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </Link>
-              )}
-              <button
-                onClick={() => setIsBroadcastModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white text-teal-700 hover:bg-emerald-50 text-xs sm:text-sm font-semibold rounded-none shadow-sm transition-colors cursor-pointer"
+          <div className="flex flex-wrap items-center gap-2">
+            {stats.criticalNeeds > 0 && (
+              <Link
+                href="/needs?priority=CRITICAL"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-xs font-semibold transition-colors"
               >
-                <Send className="w-4 h-4" />
-                Broadcast Notification
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{stats.unfulfilledCriticalNeeds} Critical Needs</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </Link>
+            )}
+            {user?.role === "ADMIN" && (
+              <button
+                type="button"
+                onClick={() => setIsPaletteModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+              >
+                <Palette className="w-3.5 h-3.5 text-slate-500" />
+                Color Palette
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsBroadcastModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              Broadcast Notification
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Main Dashboard Container overlapping Header */}
-      <div className="w-full px-4 sm:px-6 lg:px-8 -mt-12 space-y-5 font-sans">
-        {/* Unified KPI Stat Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3.5 items-stretch">
-          <StatsCard
-            label="Organizations"
-            value={stats.organizations}
-            subtext="Registered facilities"
-            icon={<Building2 />}
-            color="blue"
-          />
-          <StatsCard
-            label="Sections"
-            value={stats.sections}
-            subtext="Departments tracked"
-            icon={<Layers />}
-            color="amber"
-          />
-          <StatsCard
-            label="Total Needs"
-            value={stats.totalNeeds}
-            subtext={`${stats.activeNeeds} active`}
-            icon={<ClipboardList />}
-            color="emerald"
-          />
-          <StatsCard
-            label="Total Pledges"
-            value={impactStats.totalDonations.toLocaleString()}
-            subtext={`${impactStats.totalSuccessfulDonations} fulfilled`}
-            icon={<HeartHandshake />}
-            color="indigo"
-          />
-          <StatsCard
-            label="Supplies Delivered"
-            value={impactStats.totalReceived.toLocaleString()}
-            subtext={`of ${impactStats.totalRequired.toLocaleString()} units`}
-            icon={<PackageCheck />}
-            color="teal"
-          />
-          <StatsCard
-            label="Fulfillment Rate"
-            value={`${impactStats.fulfillmentRate}%`}
-            subtext={`${impactStats.fulfilledNeedsCount}/${impactStats.totalNeedsCount} needs`}
-            icon={<TrendingUp />}
-            color="purple"
-          />
-          <StatsCard
-            label="Active Donors"
-            value={impactStats.uniqueDonors.toLocaleString()}
-            subtext={`Across ${impactStats.totalOrganizations} orgs`}
-            icon={<Users />}
-            color="rose"
-          />
-        </div>
-
-        {/* First Content Row: Critical Needs List (8 Cols) + Network Activity Overview (4 Cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Critical Needs List */}
-          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-4 h-4" />
+      {/* Main Workspace Container */}
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Structured KPI Section */}
+        <div className="space-y-4">
+          {/* Row A: 4 Primary Operational KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Total Needs
+                </span>
+                <ClipboardList className="w-4 h-4 text-slate-400 shrink-0" />
+              </div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
+                  {stats.totalNeeds.toLocaleString()}
                 </div>
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                    Critical Needs Requiring Attention
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500">
-                    {stats.unfulfilledCriticalNeeds} urgent items remaining
+                <p className="text-xs text-slate-500 mt-1">
+                  {stats.activeNeeds.toLocaleString()} active
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Supplies Delivered
+                </span>
+                <PackageCheck className="w-4 h-4 text-slate-400 shrink-0" />
+              </div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
+                  {impactStats.totalReceived.toLocaleString()}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  of {impactStats.totalRequired.toLocaleString()} units
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Fulfillment Rate
+                  </span>
+                  <TrendingUp className="w-4 h-4 text-slate-400 shrink-0" />
+                </div>
+                <div className="mt-2">
+                  <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
+                    {impactStats.fulfillmentRate}%
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {impactStats.fulfilledNeedsCount}/{impactStats.totalNeedsCount} needs
                   </p>
                 </div>
               </div>
+              <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: `${Math.min(100, impactStats.fulfillmentRate)}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  Total Pledges
+                </span>
+                <HeartHandshake className="w-4 h-4 text-slate-400 shrink-0" />
+              </div>
+              <div className="mt-2">
+                <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
+                  {impactStats.totalDonations.toLocaleString()}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  {impactStats.totalSuccessfulDonations.toLocaleString()} fulfilled
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Row B: 3 Infrastructure & Network Metrics Strip */}
+          <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+            <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  Organizations
+                </span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {stats.organizations.toLocaleString()}
+                  </span>
+                  <span className="text-xs text-slate-500">Registered facilities</span>
+                </div>
+              </div>
+              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4 text-slate-400" />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  Sections
+                </span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {stats.sections.toLocaleString()}
+                  </span>
+                  <span className="text-xs text-slate-500">Departments tracked</span>
+                </div>
+              </div>
+              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4 text-slate-400" />
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 flex items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  Active Donors
+                </span>
+                <div className="flex items-baseline gap-2 mt-0.5">
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {impactStats.uniqueDonors.toLocaleString()}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Across {impactStats.totalOrganizations} orgs
+                  </span>
+                </div>
+              </div>
+              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 text-slate-400" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* First Content Row: Critical Needs List (8 Cols) + Network Activity Overview (4 Cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Critical Needs List */}
+          <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 flex flex-col">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Critical Needs Requiring Attention
+                </h2>
+                <span
+                  className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                    stats.unfulfilledCriticalNeeds > 0
+                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                      : "bg-slate-100 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  {stats.unfulfilledCriticalNeeds} remaining
+                </span>
+              </div>
               <Link
                 href="/needs?priority=CRITICAL"
-                className="text-xs sm:text-sm font-semibold text-teal-700 hover:text-teal-800 flex items-center gap-1"
+                className="text-xs font-semibold text-primary hover:text-teal-700 flex items-center gap-1 shrink-0"
               >
-                View All ({stats.unfulfilledCriticalNeeds})
-                <ArrowRight className="w-4 h-4" />
+                View all ({stats.unfulfilledCriticalNeeds})
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
-            <div className="p-3 max-h-72 overflow-y-auto divide-y divide-slate-100 flex-1">
+            {criticalNeeds.length > 0 && (
+              <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="sm:col-span-5">Need &amp; Facility</div>
+                <div className="sm:col-span-3">Fulfillment</div>
+                <div className="sm:col-span-2">Remaining</div>
+                <div className="sm:col-span-2 text-right">Action</div>
+              </div>
+            )}
+
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 flex-1">
               {criticalNeeds.length === 0 ? (
-                <div className="py-8 px-4 flex flex-col items-center justify-center text-center bg-slate-50/60 rounded-lg border border-dashed border-slate-200 m-2">
-                  <Inbox className="w-8 h-8 text-slate-300 mb-2" />
+                <div className="py-10 px-4 flex flex-col items-center justify-center text-center">
+                  <Inbox className="w-7 h-7 text-slate-300 mb-2" />
                   <h4 className="font-semibold text-slate-800 text-sm">
                     No Critical Needs Reported
                   </h4>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     All emergency and critical needs across organizations are satisfied.
                   </p>
                 </div>
@@ -501,60 +612,64 @@ export default function AdminDashboard() {
           </div>
 
           {/* Network Activity Overview */}
-          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                <Activity className="w-4 h-4 text-teal-600" />
-                Network Activity Overview
+          <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col justify-between">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Network Activity
               </h2>
-              <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-none bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                Live Sync
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live sync
               </span>
             </div>
 
-            <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
+            <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
               <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-none bg-slate-50/80 border border-slate-100">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
                     Total Donors
                   </span>
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-2xl font-bold text-slate-900">{stats.activeDonors}</span>
-                    <Users className="w-5 h-5 text-sky-600" />
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-xl font-bold text-slate-900 tabular-nums">
+                      {stats.activeDonors.toLocaleString()}
+                    </span>
+                    <Users className="w-4 h-4 text-slate-400" />
                   </div>
                 </div>
-                <div className="p-3 rounded-none bg-slate-50/80 border border-slate-100">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
                     Transactions
                   </span>
-                  <div className="flex items-center justify-between mt-1">
-                    <span className="text-2xl font-bold text-slate-900">{impactStats.totalDonations}</span>
-                    <Activity className="w-5 h-5 text-amber-600" />
+                  <div className="flex items-center justify-between mt-1.5">
+                    <span className="text-xl font-bold text-slate-900 tabular-nums">
+                      {impactStats.totalDonations.toLocaleString()}
+                    </span>
+                    <HeartHandshake className="w-4 h-4 text-slate-400" />
                   </div>
                 </div>
               </div>
 
-              <div className="divide-y divide-slate-100 border-t border-slate-100">
-                <div className="py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+              <div className="divide-y divide-slate-100 border-t border-slate-200 pt-1">
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <span className="text-slate-600 font-medium">Delivery Success Rate</span>
                   <div className="flex items-center gap-2">
-                    <div className="w-24 h-1.5 bg-slate-100 rounded-none overflow-hidden">
+                    <div className="w-24 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-emerald-500 rounded-none"
+                        className="h-full bg-primary rounded-full"
                         style={{ width: `${stats.successfulDeliveriesRate}%` }}
                       />
                     </div>
-                    <span className="font-bold text-slate-900 tabular-nums">
+                    <span className="font-semibold text-slate-900 tabular-nums">
                       {stats.successfulDeliveriesRate}%
                     </span>
                   </div>
                 </div>
-                <div className="py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+                <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <span className="text-slate-600 font-medium flex items-center gap-1.5">
-                    <MapIcon className="w-4 h-4 text-indigo-500" />
+                    <MapIcon className="w-3.5 h-3.5 text-slate-400" />
                     Provinces Monitored
                   </span>
-                  <span className="font-semibold text-slate-800">
+                  <span className="font-semibold text-slate-800 tabular-nums">
                     {stats.provincesCount} {stats.provincesCount === 1 ? "Province" : "Provinces"}
                   </span>
                 </div>
@@ -564,25 +679,22 @@ export default function AdminDashboard() {
         </div>
 
         {/* Second Content Row: Tabbed Analytics (Left 7 Cols) + Tabbed Community Impact (Right 5 Cols) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left 7 Columns: Tabbed Trend / Regional Distribution + Coverage Footer */}
-          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-teal-600" />
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                  Donation Impact Analytics
-                </h2>
-              </div>
+          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 flex flex-col justify-between">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Donation Impact Analytics
+              </h2>
 
-              <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setActiveAnalyticsTab("trend")}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
                     activeAnalyticsTab === "trend"
-                      ? "bg-white text-teal-700 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-slate-900 font-semibold"
+                      : "text-slate-500 hover:text-slate-800 font-medium"
                   }`}
                 >
                   Donation Trend
@@ -590,10 +702,10 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveAnalyticsTab("regional")}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
                     activeAnalyticsTab === "regional"
-                      ? "bg-white text-teal-700 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-slate-900 font-semibold"
+                      : "text-slate-500 hover:text-slate-800 font-medium"
                   }`}
                 >
                   Regional Distribution
@@ -604,46 +716,123 @@ export default function AdminDashboard() {
             <div className="p-5 flex-1">
               {activeAnalyticsTab === "trend" ? (
                 monthlyImpact.length === 0 || monthlyImpact.every((m) => m.value === 0) ? (
-                  <div className="h-48 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
-                    <BarChart3 className="w-8 h-8 text-slate-300 mb-2" />
+                  <div className="h-52 flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                    <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-800 text-sm">No Donation Trends Yet</p>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-1">
                       Monthly trend bars appear once units are fulfilled.
                     </p>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-6 items-end gap-3 h-48 pt-4">
-                    {monthlyImpact.map((month) => {
-                      const maxVal = Math.max(...monthlyImpact.map((m) => m.value), 1);
-                      const height = Math.max(8, Math.round((month.value / maxVal) * 120));
-                      return (
-                        <div key={month.label} className="flex flex-col items-center group">
-                          <div className="mb-1.5 text-xs font-semibold text-slate-600 group-hover:text-teal-700 transition-colors">
-                            {month.value.toLocaleString()}
-                          </div>
-                          <div
-                            className="w-full max-w-[48px] rounded-t-md bg-gradient-to-t from-teal-600 to-emerald-400 group-hover:from-teal-700 group-hover:to-emerald-500 transition-all duration-300"
-                            style={{ height: `${height}px` }}
-                          />
-                          <div className="mt-2 text-xs sm:text-sm font-medium text-slate-600">
-                            {month.label}
-                          </div>
-                        </div>
-                      );
-                    })}
+                  <div className="h-52 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart
+                        data={monthlyImpact}
+                        margin={{ top: 10, right: 16, left: 10, bottom: 20 }}
+                      >
+                        <CartesianGrid
+                          vertical={false}
+                          stroke={isDark ? "#1e293b" : "#e2e8f0"}
+                        />
+                        <XAxis
+                          dataKey="label"
+                          axisLine={{
+                            stroke: isDark ? "#475569" : "#94a3b8",
+                            strokeWidth: 1.25,
+                          }}
+                          tickLine={false}
+                          tick={{
+                            fill: isDark ? "#94a3b8" : "#64748b",
+                            fontSize: 11,
+                          }}
+                          dy={6}
+                          label={{
+                            value: "Month",
+                            position: "insideBottom",
+                            offset: -12,
+                            style: {
+                              fill: isDark ? "#94a3b8" : "#475569",
+                              fontSize: 11,
+                              fontWeight: 600,
+                            },
+                          }}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          axisLine={{
+                            stroke: isDark ? "#475569" : "#94a3b8",
+                            strokeWidth: 1.25,
+                          }}
+                          tickLine={false}
+                          tick={{
+                            fill: isDark ? "#94a3b8" : "#64748b",
+                            fontSize: 11,
+                          }}
+                          label={{
+                            value: "Units",
+                            angle: -90,
+                            position: "insideLeft",
+                            offset: 2,
+                            style: {
+                              textAnchor: "middle",
+                              fill: isDark ? "#94a3b8" : "#475569",
+                              fontSize: 11,
+                              fontWeight: 600,
+                            },
+                          }}
+                        />
+                        <Tooltip
+                          cursor={{
+                            stroke: isDark ? "#334155" : "#cbd5e1",
+                            strokeWidth: 1,
+                            strokeDasharray: "4 4",
+                          }}
+                          contentStyle={{
+                            backgroundColor: isDark ? "#0f172a" : "#ffffff",
+                            borderColor: isDark ? "#1e293b" : "#e2e8f0",
+                            borderRadius: "8px",
+                            boxShadow: "none",
+                            fontSize: "12px",
+                            color: isDark ? "#f8fafc" : "#0f172a",
+                          }}
+                          formatter={(val: unknown) => [
+                            `${Number(val ?? 0).toLocaleString()} units`,
+                            "Fulfilled",
+                          ]}
+                        />
+                        <Line
+                          type="linear"
+                          dataKey="value"
+                          stroke="var(--color-primary, #0d9488)"
+                          strokeWidth={2}
+                          dot={{
+                            r: 3,
+                            fill: "var(--color-primary, #0d9488)",
+                            strokeWidth: 0,
+                          }}
+                          activeDot={{
+                            r: 4.5,
+                            fill: "var(--color-primary, #0d9488)",
+                            stroke: isDark ? "#0f172a" : "#ffffff",
+                            strokeWidth: 2,
+                          }}
+                          isAnimationActive={false}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
                   </div>
                 )
               ) : districtImpact.length === 0 ||
                 districtImpact.every((d) => d.received === 0 && d.requested === 0) ? (
-                <div className="h-48 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
-                  <MapIcon className="w-8 h-8 text-slate-300 mb-2" />
+                <div className="h-52 flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  <MapIcon className="w-7 h-7 text-slate-300 mb-2" />
                   <p className="font-semibold text-slate-800 text-sm">No Regional Distribution Data</p>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     District-level impact appears as donations increase.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3 max-h-48 overflow-y-auto pr-1">
+                <div className="space-y-3.5 max-h-52 overflow-y-auto pr-1">
                   {districtImpact.map((item) => {
                     const width =
                       item.requested > 0
@@ -651,15 +840,15 @@ export default function AdminDashboard() {
                         : 0;
                     return (
                       <div key={item.district}>
-                        <div className="mb-1 flex items-center justify-between text-xs sm:text-sm">
-                          <span className="font-semibold text-slate-700">{item.district}</span>
-                          <span className="text-slate-500 text-xs font-medium">
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <span className="font-medium text-slate-700">{item.district}</span>
+                          <span className="text-slate-500 font-medium tabular-nums">
                             {item.received.toLocaleString()} / {item.requested.toLocaleString()} units ({width}%)
                           </span>
                         </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                            className="h-full rounded-full bg-primary"
                             style={{ width: `${width}%` }}
                           />
                         </div>
@@ -671,17 +860,17 @@ export default function AdminDashboard() {
             </div>
 
             {/* Overall Platform Needs Coverage Compact Footer Bar */}
-            <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-100 rounded-b-xl">
+            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 rounded-b-xl">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-600 whitespace-nowrap">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                     Overall Platform Needs Coverage
                   </span>
                   <span
-                    className={`text-sm font-bold ${
+                    className={`text-xs font-bold tabular-nums ${
                       impactStats.totalReceived > impactStats.totalRequired
-                        ? "text-rose-600"
-                        : "text-emerald-600"
+                        ? "text-rose-700"
+                        : "text-slate-900"
                     }`}
                   >
                     {coveragePercentage}%
@@ -690,10 +879,10 @@ export default function AdminDashboard() {
 
                 {impactStats.totalRequired > 0 && coverageDenominator > 0 ? (
                   <div className="flex items-center gap-3 flex-1 min-w-[180px] max-w-md">
-                    <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden flex">
+                    <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden flex">
                       {impactStats.baseReceived > 0 && (
                         <div
-                          className="h-full bg-emerald-500 transition-all duration-700"
+                          className="h-full bg-primary"
                           style={{
                             width: `${(impactStats.baseReceived / coverageDenominator) * 100}%`,
                           }}
@@ -701,7 +890,7 @@ export default function AdminDashboard() {
                       )}
                       {impactStats.totalRemaining > 0 && (
                         <div
-                          className="h-full bg-slate-300 transition-all duration-700"
+                          className="h-full bg-slate-200"
                           style={{
                             width: `${(impactStats.totalRemaining / coverageDenominator) * 100}%`,
                           }}
@@ -709,42 +898,39 @@ export default function AdminDashboard() {
                       )}
                       {impactStats.totalOverAllocated > 0 && (
                         <div
-                          className="h-full bg-rose-500 transition-all duration-700"
+                          className="h-full bg-rose-500"
                           style={{
                             width: `${(impactStats.totalOverAllocated / coverageDenominator) * 100}%`,
                           }}
                         />
                       )}
                     </div>
-                    <span className="text-xs text-slate-600 font-semibold whitespace-nowrap">
-                      {impactStats.totalReceived.toLocaleString()}/{impactStats.totalRequired.toLocaleString()}
+                    <span className="text-xs text-slate-600 font-semibold whitespace-nowrap tabular-nums">
+                      {impactStats.totalReceived.toLocaleString()} / {impactStats.totalRequired.toLocaleString()}
                     </span>
                   </div>
                 ) : (
-                  <span className="text-xs sm:text-sm text-slate-400">No requirements registered</span>
+                  <span className="text-xs text-slate-400">No requirements registered</span>
                 )}
               </div>
             </div>
           </div>
 
           {/* Right 5 Columns: Tabbed Recent Top Donors / Success Stories */}
-          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-100 shadow-sm flex flex-col">
-            <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                  Impact & Donors
-                </h2>
-              </div>
+          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 flex flex-col">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Impact &amp; Donors
+              </h2>
 
-              <div className="inline-flex bg-slate-100 p-1 rounded-lg border border-slate-200/70">
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                 <button
                   type="button"
                   onClick={() => setActiveImpactTab("donors")}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
                     activeImpactTab === "donors"
-                      ? "bg-white text-teal-700 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-slate-900 font-semibold"
+                      : "text-slate-500 hover:text-slate-800 font-medium"
                   }`}
                 >
                   Recent Top Donors
@@ -752,10 +938,10 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveImpactTab("stories")}
-                  className={`px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
                     activeImpactTab === "stories"
-                      ? "bg-white text-teal-700 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-slate-900 font-semibold"
+                      : "text-slate-500 hover:text-slate-800 font-medium"
                   }`}
                 >
                   Success Stories
@@ -766,41 +952,52 @@ export default function AdminDashboard() {
             <div className="p-4 max-h-72 overflow-y-auto flex-1">
               {activeImpactTab === "donors" ? (
                 latestSuccessfulDonations.length === 0 ? (
-                  <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
-                    <p className="text-xs sm:text-sm font-medium text-slate-500">
+                  <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+                    <p className="text-xs font-medium text-slate-500">
                       No fulfilled donations yet.
                     </p>
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
-                    {latestSuccessfulDonations.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className="py-2.5 px-2 flex items-center justify-between gap-2 hover:bg-slate-50 rounded-lg transition-colors"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-slate-900 truncate">
-                            {entry.donor_type === "private"
-                              ? entry.donor_name || "Private Donor"
-                              : entry.organization_name || entry.government_department || "Organization Donor"}
-                          </p>
-                          <p className="text-xs text-slate-500 truncate mt-0.5">
-                            {entry.need_item_detail?.name || `Need #${entry.need_item}`} •{" "}
-                            {new Date(entry.created_at).toLocaleDateString()}
-                          </p>
+                    {latestSuccessfulDonations.map((entry) => {
+                      const displayName =
+                        entry.donor_type === "private"
+                          ? entry.donor_name || "Private Donor"
+                          : entry.organization_name || entry.government_department || "Organization Donor";
+                      const initial = displayName.charAt(0).toUpperCase() || "D";
+
+                      return (
+                        <div
+                          key={entry.id}
+                          className="py-2.5 px-2 flex items-center justify-between gap-3 hover:bg-slate-50 rounded-lg transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold flex items-center justify-center shrink-0">
+                              {initial}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-slate-900 truncate">
+                                {displayName}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                                {entry.need_item_detail?.name || `Need #${entry.need_item}`} •{" "}
+                                {new Date(entry.created_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded-md text-xs font-semibold shrink-0 tabular-nums">
+                            {entry.quantity} units
+                          </span>
                         </div>
-                        <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-none text-xs font-semibold shrink-0">
-                          {entry.quantity} units
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )
               ) : stories.length === 0 ? (
-                <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 p-4 text-center">
-                  <CheckCircle2 className="w-8 h-8 text-slate-300 mb-2" />
+                <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
+                  <CheckCircle2 className="w-7 h-7 text-slate-300 mb-2" />
                   <p className="text-sm font-semibold text-slate-800">No Success Stories Yet</p>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1">
                     Success stories populate once needs receive donations.
                   </p>
                 </div>
@@ -809,20 +1006,20 @@ export default function AdminDashboard() {
                   {stories.map((story) => (
                     <div
                       key={story.title}
-                      className="rounded-lg border border-amber-100 bg-gradient-to-r from-amber-50/60 to-white p-3"
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <h4 className="font-semibold text-slate-900 text-sm">{story.title}</h4>
-                        <span className="text-xs font-bold text-amber-700">
+                        <span className="text-xs font-semibold text-slate-700 tabular-nums">
                           {story.progress}%
                         </span>
                       </div>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-snug mb-2">
+                      <p className="text-xs text-slate-600 leading-snug mb-2.5">
                         {story.body}
                       </p>
-                      <div className="h-2 overflow-hidden rounded-full bg-amber-100">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-500"
+                          className="h-full rounded-full bg-primary"
                           style={{ width: `${story.progress}%` }}
                         />
                       </div>
@@ -835,7 +1032,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Platform-Wide Community Issue Reports Table (All Organizations) */}
-        <div id="community-issues" className="mt-6">
+        <div id="community-issues">
           <CommunityIssuesTable roleView="ADMIN" />
         </div>
       </div>
@@ -843,19 +1040,19 @@ export default function AdminDashboard() {
       {/* Quick-View Need Modal */}
       {quickViewNeed && (
         <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1200] flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 bg-slate-900/40 z-[1200] flex items-center justify-center p-4"
           onClick={() => setQuickViewNeed(null)}
         >
           <div
-            className="bg-white rounded-xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden animate-scale-up"
+            className="bg-white rounded-xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900">
                   {quickViewNeed.name}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-500">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {quickViewNeed.section_detail?.organization_name}
                   {quickViewNeed.section_detail?.name ? ` • ${quickViewNeed.section_detail.name}` : ""}
                 </p>
@@ -863,57 +1060,57 @@ export default function AdminDashboard() {
               <button
                 type="button"
                 onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 rounded-lg transition cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3.5 text-sm">
+            <div className="p-5 space-y-4 text-sm">
               {quickViewNeed.description && (
-                <p className="text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
                   {quickViewNeed.description}
                 </p>
               )}
               <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
                     Required
                   </span>
-                  <span className="text-base font-bold text-slate-900">
+                  <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
                     {quickViewNeed.quantity_required} {unitLabels[quickViewNeed.unit]}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
-                  <span className="text-xs uppercase tracking-wider text-emerald-600 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
                     Confirmed
                   </span>
-                  <span className="text-base font-bold text-emerald-700">
+                  <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
                     {quickViewNeed.quantity_confirmed}
                   </span>
                 </div>
-                <div className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-100">
-                  <span className="text-xs uppercase tracking-wider text-rose-600 font-semibold block">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
                     Remaining
                   </span>
-                  <span className="text-base font-bold text-rose-700">
+                  <span className="text-sm font-bold text-rose-700 tabular-nums mt-0.5 block">
                     {Math.max(0, quickViewNeed.quantity_required - quickViewNeed.quantity_confirmed)}
                   </span>
                 </div>
               </div>
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-1 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setQuickViewNeed(null)}
-                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
                 >
                   Close
                 </button>
                 <Link
                   href="/needs?priority=CRITICAL"
-                  className="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg inline-flex items-center gap-1"
+                  className="px-3.5 py-2 text-xs font-semibold text-white bg-primary hover:bg-teal-700 rounded-lg inline-flex items-center gap-1 transition-colors"
                 >
-                  Manage in Needs <ArrowRight className="w-4 h-4" />
+                  Manage in Needs <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>
@@ -925,6 +1122,12 @@ export default function AdminDashboard() {
         isOpen={isBroadcastModalOpen}
         onClose={() => setIsBroadcastModalOpen(false)}
       />
+      {user?.role === "ADMIN" && (
+        <AdminPaletteModal
+          isOpen={isPaletteModalOpen}
+          onClose={() => setIsPaletteModalOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -943,48 +1146,52 @@ function CriticalNeedRow({
   const remaining = Math.max(0, need.quantity_required - need.quantity_confirmed);
 
   return (
-    <div className="py-3 px-3.5 hover:bg-slate-50/90 transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 rounded-lg">
-      {/* Title & Hospital/Dept Badge */}
-      <div className="min-w-0 flex-1">
+    <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 px-5 py-3.5 hover:bg-slate-50 transition-colors">
+      {/* Title & Facility */}
+      <div className="sm:col-span-5 min-w-0">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-slate-900 text-sm truncate">
             {need.name}
           </span>
-          <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-rose-50 text-rose-700 rounded text-xs font-bold uppercase border border-rose-200/70 shrink-0">
+          <span className="inline-flex items-center px-1.5 py-0.5 bg-rose-50 text-rose-700 rounded text-[10px] font-semibold uppercase border border-rose-200 shrink-0">
             Critical
           </span>
         </div>
-        <p className="text-xs sm:text-sm text-slate-500 truncate mt-0.5">
+        <p className="text-xs text-slate-500 truncate mt-0.5">
           {need.section_detail?.organization_name}
           {need.section_detail?.name ? ` • ${need.section_detail.name}` : ""}
         </p>
       </div>
 
       {/* Slim Progress Bar */}
-      <div className="flex items-center gap-2 shrink-0 w-36">
-        <div className="h-1.5 w-full bg-slate-100 rounded-none overflow-hidden">
+      <div className="sm:col-span-3 flex items-center gap-2">
+        <div className="h-1.5 flex-1 bg-slate-100 rounded-full overflow-hidden">
           <div
-            className="h-full bg-rose-500 rounded-none transition-all duration-700"
+            className="h-full bg-rose-500 rounded-full"
             style={{ width: `${percent}%` }}
           />
         </div>
-        <span className="text-xs font-semibold text-slate-700 tabular-nums w-9 text-right">
+        <span className="text-xs font-medium text-slate-600 tabular-nums w-8 text-right shrink-0">
           {percent}%
         </span>
       </div>
 
-      {/* Confirmed vs Needed Pill + Action */}
-      <div className="flex items-center gap-2 shrink-0">
-        <span className="px-2.5 py-1 rounded-none bg-rose-50 text-rose-700 border border-rose-200/70 text-xs font-semibold whitespace-nowrap">
+      {/* Remaining Text */}
+      <div className="sm:col-span-2">
+        <span className="text-xs font-medium text-slate-600 tabular-nums whitespace-nowrap">
           {need.quantity_confirmed} / {remaining} left
         </span>
+      </div>
+
+      {/* Action */}
+      <div className="sm:col-span-2 flex sm:justify-end">
         <button
           type="button"
           onClick={onInspect}
-          className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-teal-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/70 rounded-lg transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
           title="Quick Inspect"
         >
-          <Eye className="w-3.5 h-3.5" />
+          <Eye className="w-3.5 h-3.5 text-slate-500" />
           View
         </button>
       </div>

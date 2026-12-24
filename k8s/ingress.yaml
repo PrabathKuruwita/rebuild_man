@@ -7,7 +7,7 @@ metadata:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
 spec:
   rules:
-  - host: rebuild-app.duckdns.org
+  - host: needmap.rikili.org
     http:
       paths:
       - path: /metrics

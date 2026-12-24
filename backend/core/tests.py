@@ -811,5 +811,76 @@ class AdminApprovalTests(APITestCase):
         self.assertEqual(created_donation.organization_email, '')
 
 
+class PlatformThemeTests(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username='theme_admin',
+            email='theme_admin@example.com',
+            password='testpassword123',
+            role='ADMIN',
+        )
+        self.org_admin = User.objects.create_user(
+            username='theme_org_admin',
+            email='theme_org_admin@example.com',
+            password='testpassword123',
+            role='ORG_ADMIN',
+        )
+        self.donor = User.objects.create_user(
+            username='theme_donor',
+            email='theme_donor@example.com',
+            password='testpassword123',
+            role='DONOR',
+        )
+
+    def test_public_get_returns_default_theme(self):
+        res = self.client.get('/api/theme/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['palette_id'], 'emerald')
+        self.assertEqual(res.data['custom_hex'], '#2563eb')
+        self.assertIn('no-store', res.headers.get('Cache-Control', ''))
+
+    def test_non_admins_cannot_update_theme(self):
+        # Anonymous
+        anon_res = self.client.patch('/api/theme/', {'palette_id': 'blue'}, format='json')
+        self.assertEqual(anon_res.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Donor
+        self.client.force_authenticate(user=self.donor)
+        donor_res = self.client.patch('/api/theme/', {'palette_id': 'blue'}, format='json')
+        self.assertEqual(donor_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Org Admin
+        self.client.force_authenticate(user=self.org_admin)
+        org_res = self.client.patch('/api/theme/', {'palette_id': 'purple'}, format='json')
+        self.assertEqual(org_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_can_broadcast_theme_and_all_users_receive_it(self):
+        self.client.force_authenticate(user=self.admin)
+        update_res = self.client.patch(
+            '/api/theme/',
+            {'palette_id': 'custom', 'custom_hex': '#1D4ED8'},
+            format='json',
+        )
+        self.assertEqual(update_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(update_res.data['palette_id'], 'custom')
+        self.assertEqual(update_res.data['custom_hex'], '#1d4ed8')
+        self.assertEqual(update_res.data['updated_by_username'], 'theme_admin')
+
+        # Another anonymous browser immediately sees the updated theme
+        self.client.force_authenticate(user=None)
+        read_res = self.client.get('/api/theme/')
+        self.assertEqual(read_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(read_res.data['palette_id'], 'custom')
+        self.assertEqual(read_res.data['custom_hex'], '#1d4ed8')
+
+    def test_admin_invalid_palette_or_hex_rejected(self):
+        self.client.force_authenticate(user=self.admin)
+        bad_palette = self.client.patch('/api/theme/', {'palette_id': 'invalid'}, format='json')
+        self.assertEqual(bad_palette.status_code, status.HTTP_400_BAD_REQUEST)
+
+        bad_hex = self.client.patch('/api/theme/', {'palette_id': 'custom', 'custom_hex': 'red'}, format='json')
+        self.assertEqual(bad_hex.status_code, status.HTTP_400_BAD_REQUEST)
+
+
 
 

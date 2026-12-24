@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useState, useRef } from 'react';
-import StandardLoader from '@/components/StandardLoader';
+import { useState, useRef } from "react";
+import { UploadCloud, CheckCircle2, Loader2 } from "lucide-react";
 
 interface DocumentUploadFormProps {
   onUpload: (file: File) => Promise<void>;
@@ -28,50 +28,52 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
     e.preventDefault();
     setIsDragging(false);
     const droppedFile = e.dataTransfer.files[0];
-    if (droppedFile && droppedFile.type === 'application/pdf') {
+    if (droppedFile && droppedFile.type === "application/pdf") {
       setFile(droppedFile);
       setError(null);
     } else {
-      setError('Please upload a PDF file');
+      setError("Please upload a PDF file");
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
-      if (selectedFile.type === 'application/pdf') {
+      if (selectedFile.type === "application/pdf") {
         setFile(selectedFile);
         setError(null);
       } else {
-        setError('Please upload a PDF file');
+        setError("Please upload a PDF file");
       }
     }
   };
 
   const handleSubmit = async () => {
     if (!file) return;
-    
+
     setIsUploading(true);
     setError(null);
-    
+
     try {
       await onUpload(file);
       setFile(null);
       if (inputRef.current) {
-        inputRef.current.value = '';
+        inputRef.current.value = "";
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setIsUploading(false);
     }
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-      <h3 className="font-semibold text-gray-900 mb-4">Upload Needs Document</h3>
-      <p className="text-sm text-gray-500 mb-4">
-        Upload a PDF document containing your organization&apos;s needs. Our AI will extract and categorize the items automatically.
+    <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <h3 className="text-sm font-semibold text-slate-900 mb-1">
+        Upload Needs Document
+      </h3>
+      <p className="text-xs text-slate-500 mb-3">
+        Upload a PDF document containing your organization&apos;s needs. Our AI will extract and categorize items automatically.
       </p>
 
       <div
@@ -79,12 +81,12 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
+        className={`border border-dashed rounded-xl p-5 text-center cursor-pointer transition-colors ${
           isDragging
-            ? 'border-primary bg-teal-50'
+            ? "border-primary bg-teal-50"
             : file
-            ? 'border-green-500 bg-green-50'
-            : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
+              ? "border-emerald-500 bg-emerald-50"
+              : "border-slate-300 hover:border-slate-400 hover:bg-slate-50"
         }`}
       >
         <input
@@ -95,52 +97,56 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
           className="hidden"
           aria-label="Upload PDF document"
         />
-        
+
         {file ? (
-          <div className="flex flex-col items-center gap-2">
-            <svg className="w-12 h-12 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p className="font-medium text-gray-900">{file.name}</p>
-            <p className="text-sm text-gray-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
+          <div className="flex flex-col items-center gap-1.5">
+            <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+            <p className="text-xs font-semibold text-slate-900">{file.name}</p>
+            <p className="text-[11px] text-slate-500 tabular-nums">
+              {(file.size / 1024 / 1024).toFixed(2)} MB
+            </p>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-2">
-            <svg className="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-            </svg>
-            <p className="font-medium text-gray-900">Drop your PDF here or click to browse</p>
-            <p className="text-sm text-gray-500">Only PDF files are supported</p>
+          <div className="flex flex-col items-center gap-1.5">
+            <UploadCloud className="w-8 h-8 text-slate-400" />
+            <p className="text-xs font-semibold text-slate-800">
+              Drop your PDF here or click to browse
+            </p>
+            <p className="text-[11px] text-slate-500">
+              Only PDF files are supported
+            </p>
           </div>
         )}
       </div>
 
       {error && (
-        <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+        <div className="mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
           {error}
         </div>
       )}
 
       {file && (
-        <div className="mt-4 flex gap-3">
+        <div className="mt-3 flex gap-2">
           <button
+            type="button"
             onClick={handleSubmit}
             disabled={isUploading}
-            className="flex-1 px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-teal-700 disabled:bg-teal-300 disabled:cursor-not-allowed transition-colors"
+            className="flex-1 px-3 py-1.5 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             {isUploading ? (
-              <span className="flex items-center justify-center gap-2">
-                <StandardLoader variant="inline" className="w-5 h-5" />
+              <span className="flex items-center justify-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Processing...
               </span>
             ) : (
-              'Upload & Process'
+              "Upload & Process"
             )}
           </button>
           <button
+            type="button"
             onClick={() => setFile(null)}
             disabled={isUploading}
-            className="px-4 py-2 border border-gray-300 rounded-lg font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+            className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
           >
             Cancel
           </button>

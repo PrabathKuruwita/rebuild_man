@@ -2,17 +2,51 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { getSystemStats, SystemStats, getNeeds, getOrganizations, Organization } from "@/lib/api";
-import { HeartHandshake, MapPin, Building2, TrendingUp, CheckCircle2, ArrowRight } from "lucide-react";
+import {
+  getSystemStats,
+  SystemStats,
+  getNeeds,
+  getOrganizations,
+  Organization,
+} from "@/lib/api";
+import {
+  HeartHandshake,
+  MapPin,
+  Building2,
+  TrendingUp,
+  CheckCircle2,
+  ArrowRight,
+  BarChart3,
+  ClipboardList,
+  AlertTriangle,
+  Activity,
+} from "lucide-react";
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import AnimatedStat from "@/components/AnimatedStat";
 import StandardLoader from "@/components/StandardLoader";
 import AnalyticsLineChart from "@/components/AnalyticsLineChart";
+import PublicPageFooter from "@/components/PublicPageFooter";
+
+interface ImpactStory {
+  title: string;
+  body: string;
+  progress: number;
+  orgName?: string;
+  received: number;
+  required: number;
+  unit: string;
+}
 
 export default function ImpactPage() {
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
-  const [successStories, setSuccessStories] = useState<{ title: string; body: string; progress: number }[]>([]);
+  const [successStories, setSuccessStories] = useState<ImpactStory[]>([]);
+  const [snapshot, setSnapshot] = useState({
+    activeNeeds: 0,
+    itemsWithProgress: 0,
+    criticalOpen: 0,
+    districts: 0,
+  });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,34 +61,77 @@ export default function ImpactPage() {
         setStats(statsData);
         setOrganizations(orgsData);
 
+        const activeNeeds = needsData.length;
+        const itemsWithProgress = needsData.filter(
+          (n) => (n.quantity_received || 0) > 0 || (n.quantity_confirmed || 0) > 0,
+        ).length;
+        const criticalOpen = needsData.filter((n) => {
+          const filled = Math.max(n.quantity_received || 0, n.quantity_confirmed || 0);
+          return n.priority === "CRITICAL" && filled < n.quantity_required;
+        }).length;
+        const districts = new Set(
+          orgsData.map((o) => o.district).filter(Boolean),
+        ).size;
+
+        setSnapshot({
+          activeNeeds,
+          itemsWithProgress,
+          criticalOpen,
+          districts,
+        });
+
         // Find fulfilled or highest progressed needs across all organizations for success stories (only real progress)
         const storiesSource = needsData
-          .filter((need) => need.quantity_required > 0 && ((need.quantity_received || 0) > 0 || (need.quantity_confirmed || 0) > 0))
+          .filter(
+            (need) =>
+              need.quantity_required > 0 &&
+              ((need.quantity_received || 0) > 0 ||
+                (need.quantity_confirmed || 0) > 0),
+          )
           .map((item) => {
-            const receivedOrConfirmed = Math.max(item.quantity_received || 0, item.quantity_confirmed || 0);
-            const progress = Math.min(100, Math.round((receivedOrConfirmed / item.quantity_required) * 100));
+            const receivedOrConfirmed = Math.max(
+              item.quantity_received || 0,
+              item.quantity_confirmed || 0,
+            );
+            const progress = Math.min(
+              100,
+              Math.round((receivedOrConfirmed / item.quantity_required) * 100),
+            );
             return {
               item,
               progress,
+              receivedOrConfirmed,
             };
           })
-          .sort((a, b) => b.progress - a.progress || (b.item.quantity_received || 0) - (a.item.quantity_received || 0));
+          .sort(
+            (a, b) =>
+              b.progress - a.progress ||
+              (b.item.quantity_received || 0) - (a.item.quantity_received || 0),
+          );
 
-        const topProgressed = storiesSource.filter((s) => s.progress >= 20).slice(0, 3);
-        const selectedForStories = topProgressed.length > 0 ? topProgressed : storiesSource.slice(0, 3);
+        const topProgressed = storiesSource
+          .filter((s) => s.progress >= 20)
+          .slice(0, 3);
+        const selectedForStories =
+          topProgressed.length > 0 ? topProgressed : storiesSource.slice(0, 3);
 
-        const storiesList = selectedForStories.map(({ item, progress }, index) => {
-          const orgName = item.section_detail?.organization_name;
-          const facilityText = orgName ? ` for ${orgName}` : "";
-          return {
-            title: `Success Story ${index + 1}: ${item.name}`,
-            body: `Thanks to our donors, the requirement for ${item.name}${facilityText} reached ${progress}% coverage, significantly improving local healthcare delivery.`,
-            progress,
-          };
-        });
+        const storiesList: ImpactStory[] = selectedForStories.map(
+          ({ item, progress, receivedOrConfirmed }, index) => {
+            const orgName = item.section_detail?.organization_name;
+            const facilityText = orgName ? ` for ${orgName}` : "";
+            return {
+              title: `Success Story ${index + 1}: ${item.name}`,
+              body: `Thanks to our donors, the requirement for ${item.name}${facilityText} reached ${progress}% coverage, significantly improving local healthcare delivery.`,
+              progress,
+              orgName,
+              received: receivedOrConfirmed,
+              required: item.quantity_required,
+              unit: item.unit,
+            };
+          },
+        );
 
         setSuccessStories(storiesList);
-
       } catch (error) {
         console.error("Failed to load impact data", error);
       } finally {
@@ -72,147 +149,359 @@ export default function ImpactPage() {
   const donorsOnboarded = stats ? stats.donors_onboarded.toLocaleString() : "0";
   const deliverySuccess = stats ? `${stats.delivery_success_rate}%` : "100%";
 
-  // Organizations are passed directly to the map
+  const kpiCards = [
+    {
+      label: "Provinces Reached",
+      value: provinces,
+      suffix: "",
+      subtitle: "Regions receiving active support",
+      icon: MapPin,
+      badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
+    },
+    {
+      label: "Hospitals Supported",
+      value: totalOrgs,
+      suffix: "",
+      subtitle: "Verified healthcare facilities",
+      icon: Building2,
+      badgeClass: "bg-indigo-50 text-indigo-600 border-indigo-200/70",
+    },
+    {
+      label: "Active Donors",
+      value: donorsOnboarded,
+      suffix: "",
+      subtitle: "Registered contributors onboarded",
+      icon: HeartHandshake,
+      badgeClass: "bg-rose-50 text-rose-600 border-rose-200/70",
+    },
+    {
+      label: "Delivery Success",
+      value: deliverySuccess,
+      suffix: deliverySuccess.includes("%") ? "%" : "",
+      subtitle: "Confirmed supply completion rate",
+      icon: TrendingUp,
+      badgeClass: "bg-teal-50 text-primary border-teal-200/70",
+    },
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans">
-      {/* Hero Section */}
-      <div id="impact-header" className="bg-gradient-to-br from-teal-800 via-emerald-900 to-teal-950 text-white pt-32 pb-24 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-5 mix-blend-overlay"></div>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
-          <div className="inline-block px-4 py-1.5 bg-emerald-500/20 text-emerald-300 rounded-full text-xs font-bold tracking-widest uppercase mb-6 border border-emerald-500/30">
-            Our Nationwide Impact
+    <div className="admin-flat min-h-screen bg-slate-50 flex flex-col font-sans">
+      {/* Executive Hero Banner */}
+      <section
+        id="impact-header"
+        className="dashboard-hero-banner relative overflow-hidden bg-slate-900 dashboard-hero-pattern border-b border-slate-800 px-4 sm:px-6 lg:px-8 py-12 sm:py-16"
+      >
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+          <div className="max-w-3xl">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold tracking-wider uppercase text-emerald-300">
+              <Activity className="w-3.5 h-3.5" />
+              Our Nationwide Impact
+            </span>
+            <h1 className="mt-4 text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
+              Driving Change Across{" "}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
+                Sri Lanka
+              </span>
+            </h1>
+            <p className="mt-4 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+              See how community generosity and coordinated efforts are actively
+              equipping our healthcare system and saving lives.
+            </p>
           </div>
-          <h1 className="text-4xl md:text-6xl font-black tracking-tight mb-6 leading-tight">
-            Driving Change Across <br className="hidden md:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-300">Sri Lanka</span>
-          </h1>
-          <p className="text-lg md:text-xl text-teal-100 max-w-2xl mx-auto leading-relaxed">
-            See how community generosity and coordinated efforts are actively equipping our healthcare system and saving lives.
-          </p>
-        </div>
-      </div>
 
-      {/* Core Metrics Grid */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-12 relative z-20">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { label: "Provinces Reached", value: provinces, icon: <MapPin className="text-emerald-500" size={24} /> },
-            { label: "Hospitals Supported", value: totalOrgs, icon: <Building2 className="text-blue-500" size={24} /> },
-            { label: "Active Donors", value: donorsOnboarded, icon: <HeartHandshake className="text-rose-500" size={24} /> },
-            { label: "Delivery Success", value: deliverySuccess, icon: <TrendingUp className="text-teal-500" size={24} /> },
-          ].map((stat, i) => (
-            <div key={i} className="bg-white rounded-none shadow-xl shadow-slate-200/50 p-3.5 sm:p-6 flex flex-col items-center text-center border border-slate-100 transform transition-all hover:-translate-y-1 hover:shadow-2xl">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-slate-50 rounded-none flex items-center justify-center mb-3 sm:mb-4">
-                {stat.icon}
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <a
+              href="#regional-map"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors"
+            >
+              <MapPin className="w-4 h-4" />
+              Explore Live Map
+            </a>
+            <Link
+              href="/needs"
+              className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-xs sm:text-sm font-semibold text-teal-700 hover:bg-slate-50 transition-colors"
+            >
+              View Current Needs
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content */}
+      <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Core Metrics Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {kpiCards.map((stat) => {
+            const Icon = stat.icon;
+            const numericVal =
+              typeof stat.value === "number"
+                ? stat.value
+                : parseInt(stat.value.toString().replace(/,/g, ""), 10) || 0;
+            return (
+              <div
+                key={stat.label}
+                className="bg-white rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    {stat.label}
+                  </span>
+                  <div className="mt-1.5 text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
+                    <AnimatedStat value={numericVal} />
+                    {stat.suffix}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">{stat.subtitle}</p>
+                </div>
+                <span
+                  className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${stat.badgeClass}`}
+                >
+                  <Icon className="w-5 h-5" />
+                </span>
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-slate-800 mb-1">
-                <AnimatedStat value={typeof stat.value === 'number' ? stat.value : parseInt(stat.value.toString().replace(/,/g, ''))} />
-                {typeof stat.value === 'string' && stat.value.includes('%') && '%'}
-                {typeof stat.value === 'string' && stat.value.includes('+') && '+'}
+            );
+          })}
+        </div>
+
+        {/* Live Fulfillment Snapshot Strip */}
+        <div className="bg-white rounded-xl border border-slate-200 px-5 py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-100">
+          <div className="flex items-center gap-3 pt-1 sm:pt-0">
+            <ClipboardList className="w-4 h-4 text-primary shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500">
+                Active Needs Tracked
+              </p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {snapshot.activeNeeds.toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500">
+                Needs Receiving Support
+              </p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {snapshot.itemsWithProgress.toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500">
+                Open Critical Items
+              </p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {snapshot.criticalOpen.toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+            <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500">
+                Districts Represented
+              </p>
+              <p className="text-sm font-bold text-slate-900 tabular-nums">
+                {snapshot.districts.toLocaleString()}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Analytics Chart Section */}
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
               </div>
-              <div className="text-xs sm:text-sm font-semibold text-slate-500 uppercase tracking-wide">
-                {stat.label}
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Donation &amp; Fulfillment Analytics
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Monthly verified contributions and completed request volume
+                </p>
               </div>
             </div>
-          ))}
+            <span className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+              Live Platform Data
+            </span>
+          </div>
+          <div className="p-5 sm:p-6">
+            <AnalyticsLineChart data={stats?.monthly_trends} />
+          </div>
         </div>
-      </div>
 
-      {/* Analytics Chart Section */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 mt-8">
-        <div className="bg-white rounded-none shadow-xl shadow-slate-200/50 p-6 sm:p-10 border border-slate-100">
-          <AnalyticsLineChart data={stats?.monthly_trends} />
-        </div>
-      </div>
-
-      {/* Map and Success Stories Section */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 pt-10">
-        <div className="grid lg:grid-cols-2 gap-12 items-center">
-          
+        {/* Regional Map & Success Stories */}
+        <div
+          id="regional-map"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch"
+        >
           {/* Left Column: Geographical Impact */}
-          <div className="order-2 lg:order-1 bg-white p-8 rounded-none shadow-lg border border-slate-100 h-[600px] flex flex-col">
-            <h2 className="text-2xl font-bold text-slate-800 mb-2">Needs Distributed Across Regions</h2>
-            <p className="text-slate-500 text-sm mb-6">A live visualization of where organizations are currently receiving support.</p>
-            <div className="flex-1 bg-slate-50 rounded-none overflow-hidden relative border border-slate-100">
-              <AdvancedSriLankaMap organizations={organizations} />
+          <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-semibold text-slate-900">
+                  Needs Distributed Across Regions
+                </h2>
+                <p className="text-xs text-slate-500">
+                  A live visualization of where organizations are currently
+                  receiving support.
+                </p>
+              </div>
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0 tabular-nums">
+                {organizations.length} Facilities
+              </span>
+            </div>
+            <div className="p-4 flex-1 min-h-[500px]">
+              <div className="w-full h-full min-h-[470px] bg-slate-50 rounded-lg overflow-hidden relative border border-slate-200">
+                <AdvancedSriLankaMap organizations={organizations} />
+              </div>
             </div>
           </div>
 
           {/* Right Column: Success Stories */}
-          <div className="order-1 lg:order-2 space-y-8">
-            <div>
-              <h2 className="text-3xl font-black text-slate-900 tracking-tight mb-4">Real Impact, Real Stories</h2>
-              <p className="text-slate-600 leading-relaxed text-lg">
-                Every donation translates into direct support for healthcare facilities. Here are some of our most recent milestones achieved through your contributions.
+          <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+                Verified Milestones
+              </span>
+              <h2 className="text-sm sm:text-base font-semibold text-slate-900 mt-0.5">
+                Real Impact, Real Stories
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Every donation translates into direct support for healthcare
+                facilities. Here are some of our most recent milestones achieved
+                through your contributions.
               </p>
             </div>
 
-            {successStories.length > 0 ? (
-              <div className="space-y-6">
-                {successStories.map((story, i) => (
-                  <div key={i} className="bg-white rounded-none p-6 shadow-sm border border-slate-200 hover:border-emerald-300 transition-colors group">
-                    <div className="flex items-start gap-4">
-                      <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
-                        <CheckCircle2 size={20} className="text-emerald-600" />
-                      </div>
-                      <div>
-                        <h3 className="font-bold text-slate-800 text-lg mb-2">{story.title}</h3>
-                        <p className="text-slate-600 text-sm leading-relaxed mb-4">
-                          {story.body}
-                        </p>
-                        
-                        <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                          <div 
-                            className="bg-emerald-500 h-2.5 rounded-full transition-all duration-1000 ease-out" 
-                            style={{ width: `${story.progress}%` }}
-                          ></div>
+            <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+              {successStories.length > 0 ? (
+                <div className="space-y-4">
+                  {successStories.map((story, i) => (
+                    <article
+                      key={i}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center shrink-0 mt-0.5">
+                          <CheckCircle2 className="w-4 h-4" />
                         </div>
-                        <div className="mt-2 text-xs font-bold text-emerald-700 text-right">
-                          {story.progress}% FULFILLED
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="p-12 text-center bg-white rounded-2xl border border-dashed border-slate-200 flex flex-col items-center justify-center shadow-xs">
-                <CheckCircle2 className="w-10 h-10 text-emerald-400 mb-3" />
-                <h3 className="font-bold text-slate-800 text-base mb-1">No Impact Stories Yet</h3>
-                <p className="text-sm text-slate-500 max-w-md">Real stories and milestone updates will appear here as ongoing needs are fulfilled.</p>
-              </div>
-            )}
-          </div>
-          
-        </div>
-      </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-semibold text-slate-900 text-sm leading-snug">
+                              {story.title}
+                            </h3>
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 tabular-nums shrink-0">
+                              {story.progress}%
+                            </span>
+                          </div>
+                          {story.orgName && (
+                            <p className="text-[11px] font-medium text-primary mt-0.5">
+                              {story.orgName}
+                            </p>
+                          )}
+                          <p className="text-slate-600 text-xs leading-relaxed mt-2 mb-3">
+                            {story.body}
+                          </p>
 
-      {/* Call To Action */}
-      <div className="bg-white border-t border-slate-100 py-20">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <h2 className="text-3xl md:text-5xl font-black text-slate-900 tracking-tight mb-6">
-            Ready to make your impact?
-          </h2>
-          <p className="text-lg text-slate-600 mb-10 max-w-2xl mx-auto">
-            Join thousands of donors already making a difference in the national healthcare system. Every contribution counts.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Link 
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1 tabular-nums">
+                            <span>
+                              {story.received.toLocaleString()} /{" "}
+                              {story.required.toLocaleString()} {story.unit}
+                            </span>
+                            <span className="font-semibold text-emerald-700">
+                              {story.progress}% FULFILLED
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-emerald-500 h-1.5 rounded-full transition-all duration-700 ease-out"
+                              style={{ width: `${story.progress}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex-1 p-8 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center">
+                  <CheckCircle2 className="w-9 h-9 text-emerald-500 mb-2.5" />
+                  <h3 className="font-semibold text-slate-900 text-sm mb-1">
+                    No Impact Stories Yet
+                  </h3>
+                  <p className="text-xs text-slate-500 max-w-xs leading-relaxed">
+                    Real stories and milestone updates will appear here as
+                    ongoing needs are fulfilled.
+                  </p>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span className="text-slate-500">
+                  Want to support an active hospital need?
+                </span>
+                <Link
+                  href="/needs"
+                  className="font-semibold text-primary hover:text-teal-700 inline-flex items-center gap-1 transition-colors shrink-0"
+                >
+                  Browse all
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Call To Action Card */}
+        <section className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+          <div className="max-w-2xl">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+              Get Involved
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mt-1">
+              Ready to make your impact?
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 mt-2 leading-relaxed">
+              Join thousands of donors already making a difference in the
+              national healthcare system. Every contribution counts.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
               href="/login?tab=register"
-              className="w-full sm:w-auto px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full font-bold text-lg transition-all transform hover:-translate-y-1 hover:shadow-xl hover:shadow-emerald-200 flex items-center justify-center gap-2"
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary hover:bg-teal-700 text-white rounded-lg font-semibold text-sm transition-colors"
             >
-              Become a Donor <ArrowRight size={20} />
+              Become a Donor
+              <ArrowRight className="w-4 h-4" />
             </Link>
-            <Link 
+            <Link
               href="/needs"
-              className="w-full sm:w-auto px-8 py-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full font-bold text-lg transition-colors flex items-center justify-center"
+              className="inline-flex items-center justify-center px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-sm transition-colors"
             >
               View Current Needs
             </Link>
+            <Link
+              href="/about"
+              className="inline-flex items-center justify-center px-4 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg font-semibold text-sm transition-colors"
+            >
+              About NeedMap
+            </Link>
           </div>
-        </div>
+        </section>
       </div>
+
+      <PublicPageFooter />
     </div>
   );
 }

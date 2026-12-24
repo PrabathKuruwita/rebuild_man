@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import dynamic from "next/dynamic";
 import {
   Organization,
   getOrganizations,
@@ -13,13 +13,39 @@ import {
   getPublicRecentDonations,
   PublicDonation,
 } from "@/lib/api";
-import StandardLoader from "@/components/StandardLoader";
-import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
+import { PageLoading } from "@/components/LoadingSpinner";
 import { useAuth } from "@/lib/AuthContext";
-import { useTheme } from "@/lib/ThemeContext";
-import DonorDashboard from "@/components/DonorDashboard";
 import AnimatedStat from "@/components/AnimatedStat";
-import AnalyticsLineChart from "@/components/AnalyticsLineChart";
+import NeedMapLogo from "@/components/NeedMapLogo";
+
+const DonorDashboard = dynamic(() => import("@/components/DonorDashboard"), {
+  ssr: false,
+  loading: () => <PageLoading />,
+});
+
+const AdvancedSriLankaMap = dynamic(
+  () => import("@/components/AdvancedSriLankaMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full bg-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
+        Loading map...
+      </div>
+    ),
+  },
+);
+
+const AnalyticsLineChart = dynamic(
+  () => import("@/components/AnalyticsLineChart"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-[280px] rounded-lg bg-slate-50 border border-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
+        Loading analytics...
+      </div>
+    ),
+  },
+);
 import {
   ShieldCheck,
   Eye,
@@ -36,82 +62,11 @@ import {
   ChevronRight,
   Sparkles,
   Pause,
+  Mail,
+  Phone,
+  MapPin,
 } from "lucide-react";
-import { FaFacebook, FaTwitter, FaLinkedin, FaInstagram } from "react-icons/fa";
-import {
-  FieldError,
-  getFieldAriaProps,
-  getFieldBorderClass,
-  isValidEmail,
-} from "@/components/FormPrimitives";
 
-function NewsletterSubscribeForm() {
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [subscribed, setSubscribed] = useState(false);
-
-  const validateEmail = (val: string): string | null => {
-    if (!val.trim()) return "Email address is required.";
-    if (!isValidEmail(val)) return "Please enter a valid email address.";
-    return null;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const err = validateEmail(email);
-    setError(err);
-    if (err) {
-      setSubscribed(false);
-      return;
-    }
-    setSubscribed(true);
-    setEmail("");
-  };
-
-  return (
-    <div>
-      <form noValidate className="flex gap-2" onSubmit={handleSubmit}>
-        <input
-          id="newsletter-email"
-          name="email"
-          autoComplete="email"
-          type="email"
-          value={email}
-          {...getFieldAriaProps(error, "newsletter-email-error", false)}
-          onChange={(e) => {
-            const val = e.target.value;
-            setEmail(val);
-            if (subscribed) setSubscribed(false);
-            if (error) setError(validateEmail(val));
-          }}
-          onBlur={() => {
-            if (email.trim() && !isValidEmail(email)) {
-              setError("Please enter a valid email address.");
-            }
-          }}
-          placeholder="Enter your email address"
-          aria-label="Email address for newsletter"
-          className={`bg-slate-800/50 border rounded-none px-4 py-3 text-sm w-full focus:outline-none text-white transition-all ${getFieldBorderClass(
-            error,
-            "border-slate-700 focus:border-primary focus:ring-1 focus:ring-primary"
-          )}`}
-        />
-        <button
-          type="submit"
-          className="bg-primary hover:bg-teal-700 text-white px-6 py-3 rounded-full text-sm font-bold transition-all shadow-lg shadow-primary/20 shrink-0"
-        >
-          Subscribe
-        </button>
-      </form>
-      <FieldError id="newsletter-email-error" error={error} />
-      {subscribed && !error && (
-        <p className="mt-1.5 text-xs font-medium text-emerald-400">
-          Thank you for subscribing!
-        </p>
-      )}
-    </div>
-  );
-}
 
 interface SuccessStory {
   id?: number;
@@ -201,8 +156,6 @@ export default function Home() {
   const [recentDonations, setRecentDonations] = useState<PublicDonation[]>([]);
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const { user, loading: authLoading } = useAuth();
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
   const [statsVisible, setStatsVisible] = useState(false);
   const [storiesVisible, setStoriesVisible] = useState(false);
   const statsSectionRef = useRef<HTMLElement | null>(null);
@@ -222,6 +175,8 @@ export default function Home() {
   const [carouselPage, setCarouselPage] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [cardsPerPage, setCardsPerPage] = useState(3);
+  const [newsletterEmail, setNewsletterEmail] = useState("");
+  const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
 
   // Responsive cards per page
   useEffect(() => {
@@ -267,7 +222,7 @@ export default function Home() {
   };
 
   useEffect(() => {
-    if (loading) return;
+    if (authLoading || user?.role === "DONOR") return;
     const node = statsSectionRef.current;
     if (!node) return;
 
@@ -297,10 +252,10 @@ export default function Home() {
       window.addEventListener("scroll", handleScroll, { passive: true });
       return () => window.removeEventListener("scroll", handleScroll);
     }
-  }, [loading]);
+  }, [authLoading, user?.role]);
 
   useEffect(() => {
-    if (loading || stories.length === 0) return;
+    if (authLoading || user?.role === "DONOR" || stories.length === 0) return;
     const node = cardsTrackRef.current || storiesSectionRef.current;
     if (!node) return;
 
@@ -334,10 +289,10 @@ export default function Home() {
       window.addEventListener("scroll", handleScroll, { passive: true });
       return () => window.removeEventListener("scroll", handleScroll);
     }
-  }, [loading, stories.length]);
+  }, [authLoading, user?.role, stories.length]);
 
   useEffect(() => {
-    if (loading) return;
+    if (authLoading || user?.role === "DONOR") return;
     const node = testimonialRef.current;
     if (!node) return;
 
@@ -367,11 +322,11 @@ export default function Home() {
       window.addEventListener("scroll", handleScroll, { passive: true });
       return () => window.removeEventListener("scroll", handleScroll);
     }
-  }, [loading]);
+  }, [authLoading, user?.role]);
 
   // Observer for How It Works section entrance on first scroll
   useEffect(() => {
-    if (loading) return;
+    if (authLoading || user?.role === "DONOR") return;
     const node = howItWorksSectionRef.current;
     if (!node) return;
 
@@ -401,7 +356,7 @@ export default function Home() {
       window.addEventListener("scroll", handleScroll, { passive: true });
       return () => window.removeEventListener("scroll", handleScroll);
     }
-  }, [loading]);
+  }, [authLoading, user?.role]);
 
   // Auto-advance testimonial every 6.5 seconds when visible and not paused by user
   useEffect(() => {
@@ -425,53 +380,82 @@ export default function Home() {
   };
 
   const [currentContentIndex, setCurrentContentIndex] = useState(0);
-  const heroContents = [
+  const heroScenes = [
     {
-      prefix: "The trusted platform to donate directly to ",
-      highlight: "Organizations",
-      suffix: " that need it most.",
-      subtext:
-        "NeedMap connects generous donors with verified organizations across Sri Lanka. Browse real, urgent needs, and contribute in minutes.",
+      id: "donations",
+      step: "01",
+      label: "Direct Hospital Donations",
+      caption: "Equipping verified wards with urgent supplies",
+      image: "/images/hero-donation-relief-light.jpg",
+      alt: "Healthcare staff and community coordinators organizing essential medical supplies in a bright hospital hall",
     },
     {
-      prefix: "Empowering verified ",
-      highlight: "Organizations",
-      suffix: " to reach generous donors.",
-      subtext:
-        "We ensure transparency at every step. See exactly where your contributions go and the direct impact they make in communities.",
-    },
-    {
-      prefix: "Join a community making ",
-      highlight: "real impact",
-      suffix: " where it matters most.",
-      subtext:
-        "From critical needs supplies to community rebuilding, your donations provide immediate relief to those who desperately need it.",
-    },
-    {
-      prefix: "Transforming urgent community needs into ",
-      highlight: "fulfilled promises",
-      suffix: ", together.",
-      subtext:
-        "Our verified network guarantees that your help reaches the right hands. Start your journey of giving and transform lives today.",
+      id: "management",
+      step: "02",
+      label: "Organization Management",
+      caption: "Coordinating wards, inventory & live tracking",
+      image: "/images/hero-org-management-light.jpg",
+      alt: "Hospital administrators managing departmental needs and donation logistics in a bright coordination center",
     },
   ];
+  const heroContents = [
+    {
+      sceneIndex: 0,
+      prefix: "The trusted platform to donate directly to ",
+      highlight: "Hospitals & Relief",
+      suffix: " that need it most.",
+      subtext:
+        "NeedMap connects generous donors with verified hospitals across Sri Lanka. Browse real, urgent ward needs and contribute in minutes.",
+    },
+    {
+      sceneIndex: 1,
+      prefix: "End-to-end management for ",
+      highlight: "Hospital Teams",
+      suffix: " behind every donation.",
+      subtext:
+        "Organizations manage internal wards, upload AI-extracted need lists, track live inventory coverage, and verify every incoming delivery.",
+    },
+    {
+      sceneIndex: 0,
+      prefix: "Turning community generosity into ",
+      highlight: "Verified Care",
+      suffix: " where it saves lives.",
+      subtext:
+        "See exact unit targets, confirm real hospital requests, and watch your medical supplies reach the right wards with full accountability.",
+    },
+    {
+      sceneIndex: 1,
+      prefix: "Coordinating sections, pledges, and ",
+      highlight: "Real-Time Relief",
+      suffix: " in one system.",
+      subtext:
+        "From departmental coordination maps to nationwide analytics, NeedMap powers every operational step behind each contribution.",
+    },
+  ];
+  const activeSceneIndex = heroContents[currentContentIndex]?.sceneIndex ?? 0;
 
   useEffect(() => {
     const interval = setInterval(() => {
       setCurrentContentIndex((prev) => (prev + 1) % heroContents.length);
-    }, 5000);
+    }, 5500);
     return () => clearInterval(interval);
-  }, [heroContents.length]);
+  }, [currentContentIndex, heroContents.length]);
 
-  const fetchData = useCallback(async (isBackground = false) => {
-    try {
-      const [orgsRes, needsRes, statsRes, donationsRes] =
-        await Promise.allSettled([
-          getOrganizations(true),
-          getNeeds(undefined, undefined, true),
-          getSystemStats(),
-          getPublicRecentDonations(),
-        ]);
+  const fetchData = useCallback(
+    async (
+      isBackground = false,
+      shouldApply: () => boolean = () => true,
+    ) => {
+      try {
+        const [orgsRes, needsRes, statsRes, donationsRes] =
+          await Promise.allSettled([
+            getOrganizations(true),
+            getNeeds(undefined, undefined, true),
+            getSystemStats(),
+            getPublicRecentDonations(),
+          ]);
+
+        if (!shouldApply()) return;
 
       const orgs = orgsRes.status === "fulfilled" ? orgsRes.value : [];
       const allNeeds = needsRes.status === "fulfilled" ? needsRes.value : [];
@@ -668,31 +652,41 @@ export default function Home() {
         err instanceof Error ? err.message : "Failed to load data",
       );
     } finally {
-      if (!isBackground) {
+      if (!isBackground && shouldApply()) {
         setLoading(false);
       }
     }
   }, []);
 
   useEffect(() => {
+    if (authLoading || user?.role === "DONOR") return;
+
     let isMounted = true;
+    let latestRequestId = 0;
+
+    const runFetch = (isBackground: boolean) => {
+      if (!isMounted) return;
+      const requestId = ++latestRequestId;
+      void fetchData(
+        isBackground,
+        () => isMounted && requestId === latestRequestId,
+      );
+    };
 
     // Initial fetch
     queueMicrotask(() => {
-      void fetchData(false);
+      runFetch(false);
     });
 
     // Auto-refresh data every 30 seconds for real-time synchronization
     const pollInterval = setInterval(() => {
-      if (isMounted) {
-        fetchData(true);
-      }
+      runFetch(true);
     }, 30000);
 
     // Refresh immediately when window/tab regains visibility
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible" && isMounted) {
-        fetchData(true);
+      if (document.visibilityState === "visible") {
+        runFetch(true);
       }
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -702,9 +696,9 @@ export default function Home() {
       clearInterval(pollInterval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [fetchData]);
+  }, [fetchData, authLoading, user?.role]);
 
-  if (loading || authLoading) return <StandardLoader />;
+  if (authLoading) return <PageLoading />;
 
   if (user?.role === "DONOR") {
     return <DonorDashboard />;
@@ -725,32 +719,25 @@ export default function Home() {
       {/* Hero Section */}
       <section
         id="hero-section"
-        className="relative bg-[#030B1C] overflow-hidden flex flex-col justify-center min-h-[680px] lg:min-h-screen pt-24 sm:pt-28 pb-24 sm:pb-28 lg:pt-20 lg:pb-24"
+        className="relative bg-[#030B1C] overflow-hidden flex flex-col justify-center min-h-[680px] lg:min-h-screen pt-24 sm:pt-28 pb-20 sm:pb-24 lg:pt-20 lg:pb-16"
       >
-        {/* Background Image & Overlay */}
+        {/* Dual-Scene Transitioning Background Images & Balanced Scrim */}
         <div className="absolute inset-0 z-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/hero-hospital-impact-light.jpg"
-            alt="Donor delivering essential hospital medical supplies to healthcare staff"
-            loading="eager"
-            fetchPriority="high"
-            className={`absolute inset-0 w-full h-full object-cover object-center animate-slow-zoom transition-opacity duration-500 ${
-              isDark ? "opacity-0" : "opacity-80"
-            }`}
-          />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/images/hero-hospital-impact.jpg"
-            alt="Donor delivering essential hospital medical supplies to healthcare staff"
-            loading="eager"
-            fetchPriority="high"
-            className={`absolute inset-0 w-full h-full object-cover object-center animate-slow-zoom transition-opacity duration-500 ${
-              isDark ? "opacity-80" : "opacity-0"
-            }`}
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#030B1C]/90 via-[#030B1C]/65 to-[#030B1C]/40"></div>
-          <div className="absolute inset-0 bg-gradient-to-b from-[#030B1C]/60 via-transparent to-[#030B1C]/80"></div>
+          {heroScenes.map((scene, idx) => (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              key={scene.id}
+              src={scene.image}
+              alt={scene.alt}
+              loading="eager"
+              fetchPriority={idx === 0 ? "high" : "auto"}
+              className={`absolute inset-0 w-full h-full object-cover object-center animate-slow-zoom transition-opacity duration-1000 ease-in-out ${
+                activeSceneIndex === idx ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          ))}
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/76 via-slate-900/40 to-slate-900/15"></div>
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-950/50 via-transparent to-slate-950/70"></div>
         </div>
 
         {/* Marquee (Live Feed) - Positioned at bottom of hero */}
@@ -799,10 +786,10 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full mb-8 lg:mb-0">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 xl:gap-12 items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full flex-1 flex flex-col justify-center mb-4 lg:mb-0">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 xl:gap-12 items-end">
             {/* Left Column */}
-            <div className="lg:col-span-7 space-y-6 sm:space-y-7 xl:space-y-8 animate-fade-in-up flex flex-col items-start text-left w-full mt-4 lg:mt-0">
+            <div className="lg:col-span-7 lg:self-center space-y-5 sm:space-y-6 xl:space-y-7 animate-fade-in-up flex flex-col items-start text-left w-full mt-4 lg:mt-0">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/5 backdrop-blur-md rounded-sm border border-white/10 shadow-lg">
                 <span className="w-2 h-2 bg-success rounded-sm animate-pulse-ring"></span>
                 <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">
@@ -812,11 +799,11 @@ export default function Home() {
 
               <div
                 key={currentContentIndex}
-                className="animate-fade-in space-y-4 sm:space-y-6 xl:space-y-8 w-full min-h-[180px] sm:min-h-[200px] md:min-h-[220px] lg:min-h-[200px] xl:min-h-[250px]"
+                className="animate-fade-in space-y-4 sm:space-y-5 xl:space-y-6 w-full min-h-[170px] sm:min-h-[190px] md:min-h-[205px] lg:min-h-[190px] xl:min-h-[230px]"
               >
                 <h1 className="text-left font-heading text-2xl sm:text-3xl md:text-4xl lg:text-3xl xl:text-5xl font-bold leading-tight tracking-tight text-white max-w-3xl uppercase">
                   {heroContents[currentContentIndex].prefix}
-                  <span className="text-primary">
+                  <span className="text-teal-300">
                     {heroContents[currentContentIndex].highlight}
                   </span>
                   {heroContents[currentContentIndex].suffix}
@@ -827,41 +814,48 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-4 pt-1 pb-3 lg:pb-0 w-full justify-start items-start">
+              <div className="flex flex-wrap gap-3 pt-1 pb-3 lg:pb-0 w-full justify-start items-center">
                 <Link
                   href="/needs"
-                  className="px-6 sm:px-8 py-3.5 sm:py-4 bg-primary hover:bg-teal-700 text-white text-sm sm:text-base font-bold rounded-full shadow-lg shadow-teal-900/20 transition-all flex items-center justify-center gap-2"
+                  className="px-6 sm:px-7 py-3 sm:py-3.5 bg-primary hover:bg-teal-700 text-white text-sm sm:text-base font-bold rounded-full shadow-lg shadow-teal-900/20 transition-all inline-flex items-center justify-center gap-2"
                 >
-                  <Heart className="w-5 h-5" />
+                  <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
                   Donate Now
+                </Link>
+                <Link
+                  href="/login?tab=org-admin"
+                  className="px-5 sm:px-6 py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm sm:text-base font-semibold rounded-full backdrop-blur-sm transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <Building className="w-4 h-4 sm:w-5 sm:h-5" />
+                  Manage an Organization
                 </Link>
               </div>
             </div>
 
-            {/* Right Column: Most Urgent Need Widget */}
+            {/* Right Column: Compact Lower-Right Most Urgent Need Widget (keeps background faces clear) */}
             <div
-              className="lg:col-span-5 relative animate-fade-in-up w-full"
+              className="lg:col-span-5 lg:self-end lg:mt-36 xl:mt-44 relative animate-fade-in-up w-full"
               style={{ animationDelay: "0.2s" }}
             >
-              <div className="bg-white/5 backdrop-blur-1xl border border-white/10 rounded-none p-5 sm:p-6 md:p-8 lg:p-6 xl:p-8 shadow-2xl relative overflow-hidden group">
+              <div className="bg-slate-950/60 backdrop-blur-md border border-white/15 rounded-xl p-4 sm:p-5 shadow-2xl relative overflow-hidden group">
                 <div className="absolute -inset-20 bg-red-700/15 blur-3xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-700 pointer-events-none"></div>
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-800 to-red-600"></div>
-                <div className="flex items-center justify-between mb-4 sm:mb-6 relative z-10">
+                <div className="flex items-center justify-between mb-3 relative z-10">
                   <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 sm:w-5 sm:h-5 text-red-500 animate-pulse" />
-                    <span className="font-label text-xs font-bold text-red-500 uppercase tracking-widest">
+                    <Activity className="w-4 h-4 text-red-400 animate-pulse" />
+                    <span className="font-label text-[11px] font-bold text-red-400 uppercase tracking-widest">
                       Most Urgent Need
                     </span>
                   </div>
                 </div>
                 {urgentNeed ? (
-                  <div className="space-y-5 sm:space-y-6 xl:space-y-8 relative z-10">
+                  <div className="space-y-3.5 relative z-10">
                     <div>
-                      <h3 className="font-heading text-xl sm:text-2xl lg:text-xl xl:text-2xl font-bold text-white mb-1.5 sm:mb-2 leading-tight">
+                      <h3 className="font-heading text-lg sm:text-xl font-bold text-white mb-1 leading-tight">
                         {urgentNeed.name}
                       </h3>
-                      <p className="font-body text-slate-300 font-medium flex items-center gap-2 sm:gap-3 text-xs sm:text-sm">
-                        <Building className="w-4 h-4 text-red-500 shrink-0" />
+                      <p className="font-body text-slate-300 font-medium flex items-center gap-2 text-xs sm:text-sm">
+                        <Building className="w-3.5 h-3.5 text-red-400 shrink-0" />
                         <span className="truncate">
                           {urgentNeed.section_detail?.organization_name ||
                             organizations.find(
@@ -879,8 +873,8 @@ export default function Home() {
                         </span>
                       </p>
                     </div>
-                    <div className="space-y-2 sm:space-y-3">
-                      <div className="flex justify-between text-xs sm:text-sm font-bold font-label tracking-wide">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs font-bold font-label tracking-wide">
                         <span className="text-slate-300">
                           <AnimatedStat
                             value={urgentNeed.quantity_received || 0}
@@ -891,12 +885,12 @@ export default function Home() {
                             }
                           />
                         </span>
-                        <span className="text-red-500">
+                        <span className="text-red-400">
                           Target: {urgentNeed.quantity_required}{" "}
                           {urgentNeed.unit}
                         </span>
                       </div>
-                      <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden shadow-inner">
+                      <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden shadow-inner">
                         <div
                           className="h-full bg-gradient-to-r from-red-800 to-red-600 rounded-full transition-all duration-1000 relative"
                           style={{
@@ -909,18 +903,32 @@ export default function Home() {
                     </div>
                     <Link
                       href={`/needs`}
-                      className="w-full flex items-center justify-center gap-2 px-6 sm:px-8 py-3 sm:py-3.5 bg-red-700 hover:bg-red-800 text-white text-sm sm:text-base font-bold rounded-full transition-all shadow-lg transform hover:-translate-y-1"
+                      className="w-full flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold rounded-full transition-all shadow-lg"
                     >
                       Fulfill this need{" "}
-                      <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
+                      <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
+                ) : loading ? (
+                  <div className="text-center py-6">
+                    <p className="text-slate-300 text-sm mb-3">
+                      Finding critical needs...
+                    </p>
+                    <div className="animate-spin w-7 h-7 border-4 border-white/20 border-t-white rounded-full mx-auto"></div>
+                  </div>
                 ) : (
-                  <StandardLoader
-                    variant="section"
-                    tone="light"
-                    className="py-8"
-                  />
+                  <div className="text-center py-6 space-y-3">
+                    <p className="text-slate-300 text-sm">
+                      All critical needs are currently covered or in progress.
+                    </p>
+                    <Link
+                      href="/needs"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold rounded-full transition-colors"
+                    >
+                      Browse All Needs
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
                 )}
               </div>
             </div>
@@ -1152,29 +1160,29 @@ export default function Home() {
       <section
         id="stats-banner"
         ref={statsSectionRef}
-        className="bg-slate-950 py-6 sm:py-8 border-y border-white/5 relative z-20"
+        className="bg-slate-950 py-3 sm:py-4 border-y border-white/5 relative z-20"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 md:gap-8 md:divide-x divide-white/10">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6 md:divide-x divide-white/10">
             {/* Stat 1: Provinces Covered */}
             <div
               style={{ transitionDelay: statsVisible ? "0ms" : "0ms" }}
-              className={`group text-center px-2 sm:px-4 py-2 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
+              className={`group text-center px-2 sm:px-4 py-1 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
                 statsVisible
                   ? "opacity-100 translate-y-0"
                   : "opacity-0 translate-y-6"
               }`}
             >
-              <div className="flex justify-center mb-2 sm:mb-3">
-                <Navigation className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 transition-all duration-300 group-hover:text-cyan-400 group-hover:-translate-y-1 group-hover:translate-x-0.5 group-hover:-rotate-12 group-hover:scale-115 group-hover:drop-shadow-[0_0_10px_rgba(34,211,238,0.75)]" />
+              <div className="flex justify-center mb-1">
+                <Navigation className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-slate-500 transition-all duration-300 group-hover:text-cyan-400 group-hover:-translate-y-1 group-hover:translate-x-0.5 group-hover:-rotate-12 group-hover:scale-115 group-hover:drop-shadow-[0_0_10px_rgba(34,211,238,0.75)]" />
               </div>
-              <div className="font-body text-3xl sm:text-4xl md:text-5xl font-black text-cyan-400 tabular-nums mb-1 transition-all duration-300 group-hover:text-cyan-300 group-hover:drop-shadow-[0_0_12px_rgba(34,211,238,0.4)]">
+              <div className="font-body text-2xl sm:text-3xl md:text-[34px] leading-none font-black text-cyan-400 tabular-nums mb-0.5 transition-all duration-300 group-hover:text-cyan-300 group-hover:drop-shadow-[0_0_12px_rgba(34,211,238,0.4)]">
                 <AnimatedStat
                   value={statsVisible ? provinces : 0}
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-xs font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
                 Provinces Covered
               </div>
             </div>
@@ -1182,22 +1190,22 @@ export default function Home() {
             {/* Stat 2: Verified Organizations */}
             <div
               style={{ transitionDelay: statsVisible ? "120ms" : "0ms" }}
-              className={`group text-center px-2 sm:px-4 py-2 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
+              className={`group text-center px-2 sm:px-4 py-1 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
                 statsVisible
                   ? "opacity-100 translate-y-0"
                   : "opacity-0 translate-y-6"
               }`}
             >
-              <div className="flex justify-center mb-2 sm:mb-3">
-                <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 transition-all duration-300 group-hover:text-emerald-400 group-hover:scale-120 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
+              <div className="flex justify-center mb-1">
+                <ShieldCheck className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-slate-500 transition-all duration-300 group-hover:text-emerald-400 group-hover:scale-120 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(52,211,153,0.75)]" />
               </div>
-              <div className="font-body text-3xl sm:text-4xl md:text-5xl font-black text-cyan-400 tabular-nums mb-1 transition-all duration-300 group-hover:text-emerald-300 group-hover:drop-shadow-[0_0_12px_rgba(52,211,153,0.4)]">
+              <div className="font-body text-2xl sm:text-3xl md:text-[34px] leading-none font-black text-cyan-400 tabular-nums mb-0.5 transition-all duration-300 group-hover:text-emerald-300 group-hover:drop-shadow-[0_0_12px_rgba(52,211,153,0.4)]">
                 <AnimatedStat
                   value={statsVisible ? totalOrgs : 0}
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-xs font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
                 Verified Organizations
               </div>
             </div>
@@ -1205,22 +1213,22 @@ export default function Home() {
             {/* Stat 3: Donors Onboarded */}
             <div
               style={{ transitionDelay: statsVisible ? "240ms" : "0ms" }}
-              className={`group text-center px-2 sm:px-4 py-2 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
+              className={`group text-center px-2 sm:px-4 py-1 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
                 statsVisible
                   ? "opacity-100 translate-y-0"
                   : "opacity-0 translate-y-6"
               }`}
             >
-              <div className="flex justify-center mb-2 sm:mb-3">
-                <Heart className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 transition-all duration-300 group-hover:text-rose-400 group-hover:scale-125 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(251,113,133,0.75)] group-hover:fill-rose-500/20" />
+              <div className="flex justify-center mb-1">
+                <Heart className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-slate-500 transition-all duration-300 group-hover:text-rose-400 group-hover:scale-125 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(251,113,133,0.75)] group-hover:fill-rose-500/20" />
               </div>
-              <div className="font-body text-3xl sm:text-4xl md:text-5xl font-black text-cyan-400 tabular-nums mb-1 transition-all duration-300 group-hover:text-rose-300 group-hover:drop-shadow-[0_0_12px_rgba(251,113,133,0.4)]">
+              <div className="font-body text-2xl sm:text-3xl md:text-[34px] leading-none font-black text-cyan-400 tabular-nums mb-0.5 transition-all duration-300 group-hover:text-rose-300 group-hover:drop-shadow-[0_0_12px_rgba(251,113,133,0.4)]">
                 <AnimatedStat
                   value={statsVisible ? donorsOnboarded : 0}
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-xs font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
                 Donors Onboarded
               </div>
             </div>
@@ -1228,23 +1236,23 @@ export default function Home() {
             {/* Stat 4: Delivery Success Rate */}
             <div
               style={{ transitionDelay: statsVisible ? "360ms" : "0ms" }}
-              className={`group text-center px-2 sm:px-4 py-2 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
+              className={`group text-center px-2 sm:px-4 py-1 rounded-xl transition-all duration-300 ease-out cursor-default hover:scale-105 hover:bg-white/[0.03] ${
                 statsVisible
                   ? "opacity-100 translate-y-0"
                   : "opacity-0 translate-y-6"
               }`}
             >
-              <div className="flex justify-center mb-2 sm:mb-3">
-                <CheckCircle2 className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 transition-all duration-300 group-hover:text-teal-300 group-hover:scale-120 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(45,212,191,0.75)]" />
+              <div className="flex justify-center mb-1">
+                <CheckCircle2 className="w-4 h-4 sm:w-[18px] sm:h-[18px] text-slate-500 transition-all duration-300 group-hover:text-teal-300 group-hover:scale-120 group-hover:-translate-y-0.5 group-hover:drop-shadow-[0_0_10px_rgba(45,212,191,0.75)]" />
               </div>
-              <div className="font-body text-3xl sm:text-4xl md:text-5xl font-black text-cyan-400 tabular-nums mb-1 transition-all duration-300 group-hover:text-teal-200 group-hover:drop-shadow-[0_0_12px_rgba(45,212,191,0.4)]">
+              <div className="font-body text-2xl sm:text-3xl md:text-[34px] leading-none font-black text-cyan-400 tabular-nums mb-0.5 transition-all duration-300 group-hover:text-teal-200 group-hover:drop-shadow-[0_0_12px_rgba(45,212,191,0.4)]">
                 <AnimatedStat
                   value={statsVisible ? deliverySuccessRate : 0}
                   suffix="%"
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-xs font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
                 Delivery Success Rate
               </div>
             </div>
@@ -1485,7 +1493,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="bg-white rounded-none shadow-xl shadow-slate-200/50 p-4 sm:p-6 md:p-8 lg:p-10 border border-slate-100 overflow-hidden">
+          <div className="bg-white rounded-lg shadow-xl shadow-slate-200/50 p-4 sm:p-6 md:p-8 lg:p-10 border border-slate-100 overflow-hidden">
             <AnalyticsLineChart data={stats?.monthly_trends} />
           </div>
         </div>
@@ -1784,7 +1792,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* Donor CTA */}
-            <div className="bg-slate-900 rounded-sm p-10 md:p-14 relative overflow-hidden group hover:shadow-2xl hover:shadow-slate-900/20 transition-all duration-300 transform hover:-translate-y-1">
+            <div className="bg-slate-900 rounded-xl p-10 md:p-14 relative overflow-hidden group hover:shadow-2xl hover:shadow-slate-900/20 transition-all duration-300 transform hover:-translate-y-1">
               <div className="absolute -bottom-24 -right-24 w-80 h-80 bg-success/20 rounded-full blur-3xl transition-colors pointer-events-none"></div>
               <div className="relative z-10 flex flex-col h-full justify-between items-start space-y-10">
                 <Heart className="w-12 h-12 text-primary mb-4" />
@@ -1820,9 +1828,9 @@ export default function Home() {
             </div>
 
             {/* Hospital/Org CTA */}
-            <div className="bg-white rounded-sm p-[2px] relative overflow-hidden group hover:shadow-2xl hover:shadow-primary/20 transition-all duration-300 transform hover:-translate-y-1">
+            <div className="bg-white rounded-xl p-[2px] relative overflow-hidden group hover:shadow-2xl hover:shadow-primary/20 transition-all duration-300 transform hover:-translate-y-1">
               <div className="absolute inset-0 bg-gradient-to-br from-accent to-secondary opacity-100 transition-opacity"></div>
-              <div className="bg-white rounded-[2px] p-10 md:p-14 h-full relative z-10 flex flex-col justify-between items-start space-y-10">
+              <div className="bg-white rounded-[10px] p-10 md:p-14 h-full relative z-10 flex flex-col justify-between items-start space-y-10">
                 <Building className="w-12 h-12 text-primary mb-4" />
                 <div>
                   <h2 className="font-heading text-2xl font-bold text-slate-900 mb-4 tracking-tight">
@@ -1865,70 +1873,175 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="bg-slate-900 pt-20 pb-10 border-t border-slate-800 text-slate-400">
+      <footer className="bg-slate-950 border-t border-slate-800 text-slate-400">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-12 mb-16">
-            {/* Col 1 */}
-            <div className="md:col-span-5 space-y-6">
-              <Link href="/" className="flex items-center gap-3 inline-block">
-                <div className="w-10 h-10 rounded-none flex items-center justify-center shrink-0 overflow-hidden">
-                  <Image
-                    src="/images/NeedMap_Logo.png"
-                    alt="NeedMap Logo"
-                    width={40}
-                    height={40}
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div className="flex flex-col">
-                  <span className="font-heading text-lg font-semibold text-white">
-                    NeedMap
-                  </span>
-                  <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">
-                    Donation Platform
-                  </span>
-                </div>
+          {/* Pre-Footer Trust & Quick Action Strip */}
+          <div className="py-7 border-b border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                Direct accountability for Sri Lanka&rsquo;s healthcare network.
+              </h3>
+              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  Verified Facilities
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <HandHeart className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                  Zero Platform Fees
+                </span>
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  {provinces} Provinces &middot; {totalOrgs} Organizations
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Link
+                href="/login?tab=register"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Become a Donor
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
-              <p className="text-sm leading-relaxed max-w-sm mt-4">
+              <Link
+                href="/login?tab=org-admin"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs sm:text-sm font-semibold transition-colors"
+              >
+                Register Organization
+              </Link>
+            </div>
+          </div>
+
+          {/* Main 4-Column Directory */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 py-12">
+            {/* Col 1: Brand, Mission & Social */}
+            <div className="lg:col-span-4 space-y-5">
+              <Link href="/" className="inline-flex items-center">
+                <NeedMapLogo
+                  variant="inverse"
+                  size="md"
+                  subtitle="Hospital Donation Platform"
+                />
+              </Link>
+
+              <p className="text-sm leading-relaxed text-slate-400 max-w-sm">
                 A transparent, secure platform connecting verified organizations
                 with willing donors to fulfill critical needs across Sri Lanka.
               </p>
-              <div className="flex items-center gap-4 pt-2">
+
+              <div className="flex items-center gap-2.5 pt-1">
                 <a
-                  href="#"
-                  className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-primary hover:text-white transition-colors hover:border-primary"
+                  href="#facebook"
+                  onClick={(e) => e.preventDefault()}
+                  aria-label="NeedMap on Facebook"
+                  className="w-9 h-9 rounded-lg bg-[#1877F2] flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
                 >
-                  <FaFacebook size={18} />
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-[18px] h-[18px]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.5 21v-7.6h2.55l.38-2.96H13.5V8.55c0-.86.24-1.44 1.47-1.44h1.57V4.46c-.27-.04-1.2-.12-2.29-.12-2.26 0-3.81 1.38-3.81 3.92v2.18H7.88v2.96h2.56V21h3.06Z" />
+                  </svg>
                 </a>
                 <a
-                  href="#"
-                  className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-primary hover:text-white transition-colors hover:border-primary"
+                  href="#x"
+                  onClick={(e) => e.preventDefault()}
+                  aria-label="NeedMap on X"
+                  className="w-9 h-9 rounded-lg bg-black border border-white/20 flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
                 >
-                  <FaTwitter size={18} />
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-4 h-4"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                  </svg>
                 </a>
                 <a
-                  href="#"
-                  className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-primary hover:text-white transition-colors hover:border-primary"
+                  href="#linkedin"
+                  onClick={(e) => e.preventDefault()}
+                  aria-label="NeedMap on LinkedIn"
+                  className="w-9 h-9 rounded-lg bg-[#0A66C2] flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
                 >
-                  <FaLinkedin size={18} />
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-[17px] h-[17px]"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.37 8.22 13.48 9.2 13.02 9.93V8.5H9.65C9.7 9.48 9.65 19.5 9.65 19.5H13.02V13.36C13.02 13.02 13.05 12.69 13.15 12.45C13.42 11.78 14.03 11.09 15.07 11.09C16.41 11.09 17.06 12.11 17.06 13.6V19.5H20.44V13.02Z" />
+                  </svg>
                 </a>
                 <a
-                  href="#"
-                  className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center hover:bg-primary hover:text-white transition-colors hover:border-primary"
+                  href="#instagram"
+                  onClick={(e) => e.preventDefault()}
+                  aria-label="NeedMap on Instagram"
+                  className="w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center hover:opacity-90 transition-opacity shadow-xs"
                 >
-                  <FaInstagram size={18} />
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-9 h-9"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <radialGradient
+                        id="needmap-ig-grad"
+                        cx="30%"
+                        cy="107%"
+                        r="150%"
+                      >
+                        <stop offset="0%" stopColor="#fdf497" />
+                        <stop offset="5%" stopColor="#fdf497" />
+                        <stop offset="45%" stopColor="#fd5949" />
+                        <stop offset="60%" stopColor="#d6249f" />
+                        <stop offset="90%" stopColor="#285AEB" />
+                      </radialGradient>
+                    </defs>
+                    <rect
+                      width="24"
+                      height="24"
+                      rx="5"
+                      fill="url(#needmap-ig-grad)"
+                    />
+                    <rect
+                      x="6"
+                      y="6"
+                      width="12"
+                      height="12"
+                      rx="3.4"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="1.65"
+                    />
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="2.8"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="1.65"
+                    />
+                    <circle cx="15.35" cy="8.65" r="0.9" fill="#ffffff" />
+                  </svg>
                 </a>
               </div>
             </div>
 
-            {/* Col 2 */}
-            <div className="md:col-span-3 lg:ml-8">
-              <h4 className="text-white font-bold mb-6 text-lg">Quick Links</h4>
-              <ul className="space-y-3 text-sm font-medium">
+            {/* Col 2: Platform Links */}
+            <div className="lg:col-span-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+                Platform
+              </h4>
+              <ul className="space-y-2.5 text-sm">
                 <li>
                   <Link
                     href="/"
-                    className="hover:text-primary transition-colors block"
+                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
                   >
                     Home
                   </Link>
@@ -1936,75 +2049,192 @@ export default function Home() {
                 <li>
                   <Link
                     href="/needs"
-                    className="hover:text-primary transition-colors block"
+                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
                   >
                     Current Needs
                   </Link>
                 </li>
                 <li>
                   <Link
-                    href="/about"
-                    className="hover:text-primary transition-colors block"
-                  >
-                    About Us
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/#impact"
-                    className="hover:text-primary transition-colors block"
+                    href="/impact"
+                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
                   >
                     Our Impact
                   </Link>
                 </li>
                 <li>
                   <Link
-                    href="/login?tab=register"
-                    className="hover:text-primary transition-colors block"
+                    href="/about"
+                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
                   >
-                    Become a Donor
+                    About Us
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/contact"
+                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
+                  >
+                    Contact Us
                   </Link>
                 </li>
               </ul>
             </div>
 
-            {/* Col 3 */}
-            <div className="md:col-span-4 space-y-6">
-              <h4 className="text-white font-bold mb-6 text-lg">
+            {/* Col 3: Get Involved & Support Contact */}
+            <div className="lg:col-span-3 space-y-5">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
+                  Get Involved
+                </h4>
+                <ul className="space-y-2.5 text-sm">
+                  <li>
+                    <Link
+                      href="/login?tab=register"
+                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
+                    >
+                      Become a Donor
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/login?tab=org-admin"
+                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
+                    >
+                      Register Organization
+                    </Link>
+                  </li>
+                  <li>
+                    <Link
+                      href="/login"
+                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
+                    >
+                      Sign In
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="pt-4 border-t border-slate-800/80 space-y-2 text-xs text-slate-400">
+                <a
+                  href="mailto:support@parithyaga.lk"
+                  className="flex items-center gap-2 hover:text-teal-300 transition-colors"
+                >
+                  <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>support@parithyaga.lk</span>
+                </a>
+                <a
+                  href="tel:+94112345678"
+                  className="flex items-center gap-2 hover:text-teal-300 transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>+94 11 234 5678</span>
+                </a>
+                <div className="flex items-center gap-2 text-slate-500">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>Colombo, Sri Lanka &middot; Mon&ndash;Fri</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Col 4: Newsletter */}
+            <div className="lg:col-span-3 space-y-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-white">
                 Stay Updated
               </h4>
-              <p className="text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed text-slate-400">
                 Subscribe to our newsletter for the latest updates on critical
                 needs and success stories.
               </p>
-              <NewsletterSubscribeForm />
+              {newsletterSubscribed ? (
+                <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Subscribed to NeedMap alerts</span>
+                  </div>
+                  <p className="text-[11px] text-emerald-200/80 leading-relaxed">
+                    Updates will be sent to{" "}
+                    <span className="font-semibold text-white">
+                      {newsletterEmail}
+                    </span>
+                    .
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewsletterSubscribed(false);
+                      setNewsletterEmail("");
+                    }}
+                    className="text-[11px] font-semibold text-teal-300 hover:text-white underline cursor-pointer"
+                  >
+                    Use a different email
+                  </button>
+                </div>
+              ) : (
+                <form
+                  className="space-y-2.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (newsletterEmail.trim()) {
+                      setNewsletterSubscribed(true);
+                    }
+                  }}
+                >
+                  <input
+                    id="newsletter-email"
+                    name="email"
+                    autoComplete="email"
+                    type="email"
+                    required
+                    value={newsletterEmail}
+                    onChange={(e) => setNewsletterEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    aria-label="Email address for newsletter"
+                    className="w-full h-10 bg-slate-900 border border-slate-700 rounded-lg px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full h-10 bg-primary hover:bg-teal-700 text-white px-5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  >
+                    Subscribe
+                  </button>
+                </form>
+              )}
               <p className="text-xs text-slate-500 font-medium">
                 We respect your privacy. No spam.
               </p>
             </div>
           </div>
 
-          <div className="pt-8 pb-8 md:pb-0 border-t border-slate-800 flex flex-col md:flex-row justify-between items-center gap-6 font-label text-sm text-slate-400">
-            <p className="text-center md:text-left">
-              © {new Date().getFullYear()} NeedMap Sri Lanka. All rights
-              reserved.
-            </p>
-            <div className="flex flex-wrap justify-center gap-6">
+          {/* Bottom Legal & Operational Status Bar */}
+          <div className="py-6 border-t border-slate-800/80 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400 lg:pr-60 pb-16 sm:pb-6">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
+              <p>
+                &copy; {new Date().getFullYear()} NeedMap Sri Lanka. All rights
+                reserved.
+              </p>
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                System Operational
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-6 font-medium">
               <Link
                 href="/privacy"
-                className="hover:text-primary transition-colors"
+                className="hover:text-teal-300 transition-colors"
               >
                 Privacy Policy
               </Link>
               <Link
                 href="/terms"
-                className="hover:text-primary transition-colors"
+                className="hover:text-teal-300 transition-colors"
               >
                 Terms of Service
               </Link>
               <Link
                 href="/contact"
-                className="hover:text-primary transition-colors"
+                className="hover:text-teal-300 transition-colors"
               >
                 Contact Us
               </Link>

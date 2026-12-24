@@ -41,21 +41,21 @@ export default function StatsCard({
   className = "",
   children,
 }: StatsCardProps) {
-  // Argon circular gradient map for icons
+  // Soft tinted executive badge map for KPI icons
   const gradientMap: Record<string, string> = {
-    critical: "bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/20",
-    rose: "bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-rose-500/20",
-    warning: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20",
-    amber: "bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-amber-500/20",
-    orange: "bg-gradient-to-br from-orange-500 to-amber-600 text-white shadow-orange-500/20",
-    success: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/20",
-    emerald: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/20",
-    purple: "bg-gradient-to-br from-purple-500 to-violet-600 text-white shadow-purple-500/20",
-    indigo: "bg-gradient-to-br from-indigo-500 to-blue-600 text-white shadow-indigo-500/20",
-    blue: "bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-blue-500/20",
-    teal: "bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-teal-500/20",
-    slate: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-500/20",
-    neutral: "bg-gradient-to-br from-slate-600 to-slate-700 text-white shadow-slate-500/20",
+    critical: "bg-rose-50 text-rose-600 border border-rose-200/70",
+    rose: "bg-rose-50 text-rose-600 border border-rose-200/70",
+    warning: "bg-amber-50 text-amber-600 border border-amber-200/70",
+    amber: "bg-amber-50 text-amber-600 border border-amber-200/70",
+    orange: "bg-orange-50 text-orange-600 border border-orange-200/70",
+    success: "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
+    emerald: "bg-emerald-50 text-emerald-700 border border-emerald-200/70",
+    purple: "bg-purple-50 text-purple-600 border border-purple-200/70",
+    indigo: "bg-indigo-50 text-indigo-600 border border-indigo-200/70",
+    blue: "bg-blue-50 text-blue-600 border border-blue-200/70",
+    teal: "bg-teal-50 text-teal-700 border border-teal-200/70",
+    slate: "bg-slate-100 text-slate-600 border border-slate-200/70",
+    neutral: "bg-slate-100 text-slate-600 border border-slate-200/70",
   };
 
   const selectedKey = color || status || "neutral";
@@ -82,15 +82,19 @@ export default function StatsCard({
 
   return (
     <div
-      className={`h-full px-3.5 py-3 rounded-none bg-white shadow-sm border ${
-        isDominant ? "border-emerald-200/80 ring-1 ring-emerald-500/10" : "border-slate-200"
-      } hover:shadow-md hover:border-slate-300 transition-all duration-200 group flex flex-col justify-between ${className}`}
+      className={`h-full p-4 rounded-xl bg-white shadow-xs border ${
+        isDominant
+          ? "border-emerald-200/80 ring-1 ring-emerald-500/10"
+          : status === "critical"
+            ? "border-slate-200/80 border-t-2 border-t-rose-500"
+            : "border-slate-200/80"
+      } hover:shadow-md hover:border-slate-300/90 transition-all duration-200 group flex flex-col justify-between ${className}`}
     >
-      <div className="flex items-center justify-between gap-2.5">
+      <div className="flex items-center justify-between gap-3">
         {/* Left column: uppercase label, metric value, inline footer */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 truncate font-label">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate font-label">
               {label}
             </span>
             {status === "critical" && (
@@ -100,7 +104,7 @@ export default function StatsCard({
               </span>
             )}
           </div>
-          <div className="text-xl sm:text-2xl font-bold text-slate-900 my-0.5 tracking-tight leading-tight font-heading truncate">
+          <div className="text-2xl font-extrabold text-slate-900 my-1 tracking-tight leading-tight font-heading tabular-nums truncate">
             {numValue !== null && !isNaN(numValue) ? (
               <AnimatedStat value={numValue} prefix={prefix} suffix={suffix} />
             ) : (
@@ -114,9 +118,9 @@ export default function StatsCard({
           )}
         </div>
 
-        {/* Right column: sharp square gradient icon container */}
+        {/* Right column: soft tinted executive icon container */}
         <div
-          className={`w-9 h-9 rounded-none flex items-center justify-center shadow-xs shrink-0 transition-transform duration-200 group-hover:scale-105 [&>svg]:w-4 [&>svg]:h-4 ${gradientClass}`}
+          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 [&>svg]:w-4 [&>svg]:h-4 ${gradientClass}`}
         >
           {icon}
         </div>
