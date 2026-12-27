@@ -14,6 +14,7 @@ import {
   priorityColors,
   priorityLabels,
   unitLabels,
+  isNetworkApiError,
 } from "@/lib/api";
 import Link from "next/link";
 import {
@@ -22,7 +23,6 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
-  Search,
   Eye,
   Trash2,
   Calendar,
@@ -55,7 +55,10 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import DonateModal from "@/components/DonateModal";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 
@@ -68,6 +71,7 @@ export default function DonorDashboard() {
   const [needsMap, setNeedsMap] = useState<Map<number, NeedItem>>(new Map());
   const [organizationsList, setOrganizationsList] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
   const [error, setError] = useState("");
   const [isMounted, setIsMounted] = useState(false);
 
@@ -160,9 +164,14 @@ export default function DonorDashboard() {
         });
       });
       setNeedsMap(nMap);
+      setNetworkError(false);
     } catch (err) {
       console.error("Failed to load donor dashboard data:", err);
-      setError("Failed to load dashboard data. Please try again later.");
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setError("Failed to load dashboard data. Please try again later.");
+      }
     } finally {
       setLoading(false);
     }
@@ -588,7 +597,17 @@ export default function DonorDashboard() {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  useConnectionRecovery(() => {
+    void fetchData();
+  });
+
+  if (loading) return <StandardLoader />;
+
+  if (networkError && donations.length === 0 && organizationsList.length === 0) {
+    return (
+      <LostConnectionState variant="page" onRetry={() => void fetchData()} />
+    );
+  }
 
   const quickViewOrg = quickViewNeed?.section_detail?.organization
     ? orgLookupMap.get(quickViewNeed.section_detail.organization)
@@ -641,7 +660,7 @@ export default function DonorDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab("pledges")}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap backdrop-blur-sm transition-colors cursor-pointer"
               >
                 <Clock className="w-4 h-4 text-emerald-300" />
                 <span>My Pledges</span>
@@ -874,33 +893,18 @@ export default function DonorDashboard() {
             </div>
 
             {/* Search Input */}
-            <div className="relative w-full lg:w-72 shrink-0">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-              <input
-                id="donor-pledge-search"
-                name="search"
-                autoComplete="off"
-                type="text"
-                placeholder={
-                  activeTab === "discover"
-                    ? "Search needs, hospital, district..."
-                    : "Search pledge, need, date..."
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-9 pr-8 border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-400 transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                  title="Clear search"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchBar
+              id="donor-pledge-search"
+              name="search"
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={
+                activeTab === "discover"
+                  ? "Search needs, hospital, district..."
+                  : "Search pledge, need, date..."
+              }
+              containerClassName="w-full lg:w-80 xl:w-[360px] shrink-0"
+            />
           </div>
 
           {/* Bottom Zone: Contextual Filter Strip */}
@@ -953,7 +957,7 @@ export default function DonorDashboard() {
                       aria-label="Filter by Hospital"
                       value={hospitalFilter}
                       onChange={(e) => setHospitalFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[180px]"
+                      className="form-select w-auto min-w-[150px] max-w-[200px]"
                     >
                       <option value="ALL">All Hospitals</option>
                       {hospitalOptions.map((h) => (
@@ -966,7 +970,7 @@ export default function DonorDashboard() {
                       aria-label="Filter by District"
                       value={districtFilter}
                       onChange={(e) => setDistrictFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[155px]"
+                      className="form-select w-auto min-w-[140px] max-w-[180px]"
                     >
                       <option value="ALL">All Districts</option>
                       {districtOptions.map((d) => (
@@ -1034,7 +1038,7 @@ export default function DonorDashboard() {
                       autoComplete="off"
                       value={donorTypeFilter}
                       onChange={(e) => setDonorTypeFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
+                      className="form-select w-auto min-w-[130px]"
                     >
                       <option value="ALL">All Types</option>
                       <option value="private">Private</option>
@@ -1046,7 +1050,7 @@ export default function DonorDashboard() {
                       autoComplete="off"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
+                      className="form-select w-auto min-w-[145px]"
                     >
                       <option value="ALL">All Statuses</option>
                       <option value="PENDING">Pending</option>
@@ -1107,7 +1111,7 @@ export default function DonorDashboard() {
                 <button
                   type="button"
                   onClick={() => setDonateModalNeed(topCriticalNeed)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
                 >
                   <span>Fulfill Urgent Need</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1262,7 +1266,7 @@ export default function DonorDashboard() {
                             <button
                               type="button"
                               onClick={() => setDonateModalNeed(need)}
-                              className="px-4 py-2 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="h-9 px-4 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Heart className="w-3.5 h-3.5" />
                               Donate Now
@@ -2571,7 +2575,7 @@ export default function DonorDashboard() {
                       disabled={!hasEditChanges || isSavingEdit}
                       className={`flex-1 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
                         hasEditChanges && !isSavingEdit
-                          ? "bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer"
+                          ? "bg-primary hover:bg-teal-700 text-white shadow-sm cursor-pointer"
                           : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-50 shadow-none"
                       }`}
                     >
@@ -2685,7 +2689,7 @@ export default function DonorDashboard() {
                     type="button"
                     onClick={handleConfirmSave}
                     disabled={isSavingEdit}
-                    className="flex-1 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm disabled:bg-blue-400 cursor-pointer"
+                    className="flex-1 px-4 py-3 rounded-xl bg-primary hover:bg-teal-700 text-white font-bold text-xs sm:text-sm disabled:opacity-50 cursor-pointer"
                   >
                     {isSavingEdit ? "Saving..." : "Yes, Save"}
                   </button>
@@ -2728,7 +2732,7 @@ export default function DonorDashboard() {
                     setCancelReason("");
                   }
                 }}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-sm bg-white text-gray-900 font-medium transition"
+                className="form-select"
                 required
               >
                 <option value="" disabled>

@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { NeedItem, getNeeds, priorityLabels } from "@/lib/api";
+import { NeedItem, getNeeds, priorityLabels, isNetworkApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import NeedCard from "@/components/NeedCard";
 import PriorityFilter from "@/components/PriorityFilter";
 import StandardLoader from "@/components/StandardLoader";
-import { Search, ClipboardList } from "lucide-react";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { ClipboardList } from "lucide-react";
 
 export default function NeedsContent() {
   const { user } = useAuth();
@@ -15,6 +18,7 @@ export default function NeedsContent() {
   const [needs, setNeeds] = useState<NeedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState<string | null>(
     searchParams.get("priority"),
   );
@@ -27,13 +31,18 @@ export default function NeedsContent() {
     if (showSpinner) {
       setLoading(true);
       setError(null);
+      setNetworkError(false);
     }
     try {
       // Fetch all needs to ensure stats correlate to total unfulfilled needs
       const data = await getNeeds(undefined, true);
       setNeeds(data);
       setError(null);
+      setNetworkError(false);
     } catch (err: unknown) {
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -52,6 +61,10 @@ export default function NeedsContent() {
     }, 0);
     return () => clearTimeout(t);
   }, [fetchNeedsWithLoader]);
+
+  useConnectionRecovery(() => {
+    void fetchNeedsWithLoader(false);
+  });
 
   // Filter locally by search query and priority filter
   const searchedNeeds = (() => {
@@ -108,6 +121,15 @@ export default function NeedsContent() {
 
   if (loading) return <StandardLoader />;
 
+  if (networkError && needs.length === 0) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={() => void fetchNeedsWithLoader(true)}
+      />
+    );
+  }
+
   return (
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       {/* Compact Enterprise Header */}
@@ -149,26 +171,22 @@ export default function NeedsContent() {
       {/* Main Workspace */}
       <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-4">
         {/* Unified Search, Priority Filter & Sort Bar */}
-        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1 lg:max-w-sm w-full">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search by need, organization, or section..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
-            />
-          </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <SearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search by need, organization, or section..."
+            containerClassName="flex-1 xl:min-w-[340px]"
+          />
 
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 shrink-0">
             <PriorityFilter
               selected={priorityFilter}
               onChange={setPriorityFilter}
             />
 
             <div className="flex items-center gap-2">
-              <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium">
+              <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium whitespace-nowrap">
                 Sort by:
               </label>
               <select
@@ -177,7 +195,7 @@ export default function NeedsContent() {
                 onChange={(e) =>
                   setSortBy(e.target.value as "priority" | "date" | "progress")
                 }
-                className="h-9 px-2.5 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-slate-400 bg-white text-slate-900 cursor-pointer"
+                className="form-select w-auto min-w-[140px] cursor-pointer"
               >
                 <option value="priority">Priority</option>
                 <option value="date">Most Recent</option>

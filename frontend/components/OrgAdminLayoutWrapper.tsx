@@ -2,10 +2,17 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useRef, useState, Suspense } from "react";
 import { scrollToTopInstant } from "@/lib/scrollUtils";
 import OrgAdminSidebar from "./OrgAdminSidebar";
 import SysAdminSidebar from "./SysAdminSidebar";
+import NetworkStatusBanner from "./NetworkStatusBanner";
+import LostConnectionPlaceholder from "./LostConnectionPlaceholder";
+import {
+  retryNetworkConnection,
+  useNetworkStatus,
+} from "@/lib/useNetworkStatus";
+import { isCurrentlyOffline } from "@/lib/api";
 
 function OrgAdminScrollManager() {
   const pathname = usePathname();
@@ -126,6 +133,30 @@ export default function OrgAdminLayoutWrapper({
 }) {
   const pathname = usePathname();
   const { user, loading } = useAuth();
+  const { isOffline, retryConnection } = useNetworkStatus();
+  const wasOfflineRef = useRef(false);
+
+  // Restore hash anchor scrolling cleanly after reconnecting
+  useEffect(() => {
+    if (isOffline) {
+      wasOfflineRef.current = true;
+      return;
+    }
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      const hash = window.location.hash;
+      if (hash && hash.length > 1) {
+        const targetId = hash.slice(1);
+        const timer = setTimeout(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }, 250);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [isOffline]);
   const [isCollapsed, setIsCollapsed] = useState(() => {
     if (typeof window !== "undefined") {
       return localStorage.getItem("sidebar-collapsed") === "true";
@@ -173,6 +204,71 @@ export default function OrgAdminLayoutWrapper({
   };
 
 
+  // Hard-block accidental form submissions & internal navigations while offline
+  // (prevents Next.js hard fallback to browser ERR_INTERNET_DISCONNECTED screens)
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+
+    const blockSubmit = (event: Event) => {
+      if (!isOffline && !isCurrentlyOffline()) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    const blockOfflineNav = (event: MouseEvent) => {
+      if (!isOffline && !isCurrentlyOffline()) return;
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      const anchor = target?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("mailto:") || href.startsWith("tel:")) {
+        return;
+      }
+      const isInternal =
+        href.startsWith("/") ||
+        href.startsWith("#") ||
+        anchor.origin === window.location.origin;
+      if (!isInternal) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      void retryNetworkConnection();
+    };
+
+    document.addEventListener("submit", blockSubmit, true);
+    document.addEventListener("click", blockOfflineNav, true);
+    return () => {
+      document.removeEventListener("submit", blockSubmit, true);
+      document.removeEventListener("click", blockOfflineNav, true);
+    };
+  }, [isOffline]);
+
+  const renderWorkspaceContent = () => (
+    <>
+      {!isOffline && <NetworkStatusBanner />}
+      {isOffline && (
+        <LostConnectionPlaceholder variant="page" onRetry={retryConnection} />
+      )}
+      <div
+        hidden={isOffline}
+        aria-hidden={isOffline || undefined}
+        inert={isOffline || undefined}
+      >
+        {children}
+      </div>
+    </>
+  );
+
   if (showSidebar) {
     return (
       <div className="min-h-screen bg-gray-50">
@@ -184,7 +280,7 @@ export default function OrgAdminLayoutWrapper({
           id="org-admin-main"
           className={`pt-16 sm:pt-20 transition-all duration-300 ${isCollapsed ? "lg:pl-20" : "lg:pl-64"}`}
         >
-          {children}
+          {renderWorkspaceContent()}
         </main>
       </div>
     );
@@ -201,7 +297,7 @@ export default function OrgAdminLayoutWrapper({
           id="org-admin-main"
           className={`pt-16 sm:pt-20 transition-all duration-300 ${isCollapsed ? "lg:pl-20" : "lg:pl-64"}`}
         >
-          {children}
+          {renderWorkspaceContent()}
         </main>
       </div>
     );
@@ -216,8 +312,11 @@ export default function OrgAdminLayoutWrapper({
           <OrgAdminScrollManager />
         </Suspense>
       )}
-      <main id="org-admin-main" className={`min-h-screen ${isHomePage ? "" : "pt-16 sm:pt-20"}`}>
-        {children}
+      <main
+        id="org-admin-main"
+        className={`min-h-screen ${isHomePage && !isOffline ? "" : "pt-16 sm:pt-20"} ${isOffline ? "bg-slate-50" : ""}`}
+      >
+        {renderWorkspaceContent()}
       </main>
     </>
   );

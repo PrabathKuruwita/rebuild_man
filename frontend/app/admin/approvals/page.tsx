@@ -9,8 +9,13 @@ import {
   rejectOrgAdmin,
   getApprovedOrgAdmins,
   getRejectedOrgAdmins,
+  isNetworkApiError,
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import PageHeader from "@/components/PageHeader";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import {
   FieldError,
   RequiredAsterisk,
@@ -68,6 +73,8 @@ export default function ApprovalsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [rejectionError, setRejectionError] = useState("");
@@ -115,6 +122,7 @@ export default function ApprovalsPage() {
       try {
         setLoading(true);
         setError("");
+        setNetworkError(false);
         const [pending, approved, rejected] = await Promise.all([
           getAdminApprovals(),
           getApprovedOrgAdmins(),
@@ -128,7 +136,11 @@ export default function ApprovalsPage() {
         setRejectedRequests(sortByNewest(rejected));
       } catch (err: unknown) {
         if (!cancelled) {
-          setError("Failed to load approval requests");
+          if (isNetworkApiError(err)) {
+            setNetworkError(true);
+          } else {
+            setError("Failed to load approval requests");
+          }
           console.error(err);
         }
       } finally {
@@ -143,7 +155,11 @@ export default function ApprovalsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [retryTick]);
+
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
 
   const handleApprove = async (id: number) => {
     const request = pendingRequests.find((r) => r.id === id);
@@ -265,50 +281,51 @@ export default function ApprovalsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6 sm:py-8 px-4 sm:px-6 lg:px-8">
-      <div className="w-full">
-        <div className="page-header-container">
-          <h1 className="page-title">Organization Admin Approvals</h1>
-          <p className="page-subtitle">
-            Review and approve organization admins
-          </p>
-        </div>
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      <PageHeader
+        title="Organization Admin Approvals"
+        subtitle="Review and approve organization admins"
+      />
 
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
         {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded">
+          <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-xs font-medium">
             {error}
           </div>
         )}
 
         {/* Tab Navigation */}
-        <div className="mb-6 border-b border-gray-200">
-          <div className="flex space-x-8">
+        <div className="mb-5 border-b border-slate-200 bg-white rounded-t-xl px-4">
+          <div className="flex gap-6 overflow-x-auto">
             <button
+              type="button"
               onClick={() => setActiveTab("pending")}
-              className={`px-1 py-4 font-medium text-sm border-b-2 transition ${
+              className={`px-1 py-3.5 font-semibold text-xs sm:text-sm border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === "pending"
-                  ? "border-blue-500 text-blue-600"
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
               }`}
             >
               Pending ({pendingRequests.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("approved")}
-              className={`px-1 py-4 font-medium text-sm border-b-2 transition ${
+              className={`px-1 py-3.5 font-semibold text-xs sm:text-sm border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === "approved"
-                  ? "border-blue-500 text-blue-600"
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
               }`}
             >
               Approved ({approvedRequests.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("rejected")}
-              className={`px-1 py-4 font-medium text-sm border-b-2 transition ${
+              className={`px-1 py-3.5 font-semibold text-xs sm:text-sm border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                 activeTab === "rejected"
-                  ? "border-blue-500 text-blue-600"
-                  : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300"
               }`}
             >
               Rejected ({rejectedRequests.length})
@@ -318,37 +335,30 @@ export default function ApprovalsPage() {
 
         {loading ? (
           <StandardLoader variant="section" />
+        ) : networkError ? (
+          <LostConnectionState
+            variant="section"
+            onRetry={() => setRetryTick((t) => t + 1)}
+          />
         ) : (
           <>
             {/* Search and Filters */}
-            <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-gray-100 flex flex-col md:flex-row gap-4 items-center justify-between transition-all duration-300 hover:shadow-md">
-              <div className="search-bar-container flex-1 !max-w-none">
-                <Search className="search-bar-icon" />
-                <input
-                  type="text"
-                  placeholder="Search by organization admin name or organization name..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="search-bar-input"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"
-                  >
-                    <X size={16} />
-                  </button>
-                )}
-              </div>
+            <div className="bg-white rounded-xl p-3 mb-5 border border-slate-200 flex flex-col md:flex-row gap-3 items-center justify-between">
+              <SearchBar
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="Search by organization admin name or organization name..."
+                containerClassName="flex-1"
+              />
 
-              <div className="relative w-full md:w-64">
-                <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
-                  <Filter size={18} />
+              <div className="relative w-full md:w-64 shrink-0">
+                <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                  <Filter className="w-4 h-4" />
                 </span>
                 <select
                   value={selectedOrgType}
                   onChange={(e) => setSelectedOrgType(e.target.value)}
-                  className="w-full pl-10 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 appearance-none transition-all duration-200"
+                  className="form-select pl-9 pr-10"
                 >
                   {ORG_TYPES.map((type) => (
                     <option key={type.value} value={type.value}>
@@ -356,9 +366,6 @@ export default function ApprovalsPage() {
                     </option>
                   ))}
                 </select>
-                <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-gray-400">
-                  <ChevronDown size={18} />
-                </span>
               </div>
             </div>
 

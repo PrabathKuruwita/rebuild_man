@@ -2,9 +2,10 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Palette, X, Check, RotateCcw, Sparkles, Loader2 } from "lucide-react";
+import { Palette, X, Check, RotateCcw, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useTheme } from "@/lib/ThemeContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import {
   PRESET_PALETTES,
   DEFAULT_PALETTE_ID,
@@ -22,6 +23,7 @@ export default function AdminPaletteModal({
   onClose,
 }: AdminPaletteModalProps) {
   const { user } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const {
     palette,
     customColor,
@@ -80,7 +82,8 @@ export default function AdminPaletteModal({
   }, [isOpen, onClose, user?.role]);
 
   // Strict role guard: only System Admins can view or use this modal
-  if (!isOpen || !mounted || user?.role !== "ADMIN") {
+  // Also hide portal while offline so LostConnectionPlaceholder stays clear
+  if (!isOpen || !mounted || user?.role !== "ADMIN" || isOffline) {
     return null;
   }
 
@@ -347,14 +350,13 @@ export default function AdminPaletteModal({
               type="button"
               onClick={handleReset}
               disabled={palette === DEFAULT_PALETTE_ID || isSavingPalette}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 text-xs font-semibold leading-none whitespace-nowrap text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset to Default (Green)
             </button>
             {isSavingPalette ? (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-teal-700">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 Broadcasting theme to all users...
               </span>
             ) : paletteSaveError ? (
@@ -371,7 +373,7 @@ export default function AdminPaletteModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2 text-sm font-semibold text-white bg-primary hover:bg-teal-700 rounded-md transition-colors cursor-pointer"
+            className="w-full sm:w-auto btn btn-primary"
           >
             Done
           </button>

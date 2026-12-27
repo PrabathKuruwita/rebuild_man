@@ -4,10 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { UserCircle, Bell, LogOut, ChevronRight } from "lucide-react";
+import { UserCircle, Bell, LogOut, ChevronRight, WifiOff } from "lucide-react";
 import MobileNav from "./MobileNav";
 import NeedMapLogo from "./NeedMapLogo";
 import { useNotifications } from "@/lib/NotificationContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -20,6 +21,7 @@ export default function Navbar() {
   const notificationsRef = useRef<HTMLDivElement>(null);
   const { notifications, unreadCount, markAsRead, markAllAsRead } =
     useNotifications();
+  const { isOffline } = useNetworkStatus();
 
   const isOrgAdminPath =
     pathname.startsWith("/org-admin") ||
@@ -122,7 +124,7 @@ export default function Navbar() {
     navEl.style.setProperty("--my", `${y}px`);
   };
 
-  const isSolid = pathname !== "/" || isScrolled;
+  const isSolid = pathname !== "/" || isScrolled || isOffline;
   const textColor = isSolid ? "text-slate-700" : "text-slate-200";
   const textHoverColor = isSolid ? "hover:text-primary" : "hover:text-white";
 
@@ -137,6 +139,12 @@ export default function Navbar() {
     if (pathname.startsWith("/admin/donors")) return "Donors";
     if (pathname === "/documents") return "AI Uploads";
     if (pathname.startsWith("/admin/donations")) return "Donations";
+    if (
+      pathname.startsWith("/admin/community-issues") ||
+      pathname.startsWith("/org-admin/community-issues")
+    ) {
+      return "Community Issues";
+    }
     if (pathname === "/notifications") return "Notifications";
     if (pathname.startsWith("/org-admin/manage-admins")) return "Manage Admins";
     return "Overview";
@@ -164,11 +172,31 @@ export default function Navbar() {
         <div className="relative flex justify-between items-center h-16 sm:h-20">
           {/* Logo - Responsive sizing */}
           <div
-            className={`shrink-0 flex items-center ${isSidebarLayout ? "lg:hidden" : ""}`}
+            className={`shrink-0 flex items-center gap-2.5 sm:gap-3 ${isSidebarLayout ? "lg:hidden" : ""}`}
           >
-            <Link href="/" className="flex items-center">
+            <Link
+              href="/"
+              aria-disabled={isOffline}
+              tabIndex={isOffline ? -1 : undefined}
+              className={`flex items-center ${isOffline ? "opacity-50 pointer-events-none" : ""}`}
+            >
               <NeedMapLogo variant={isSolid ? "solid" : "inverse"} size="md" />
             </Link>
+            {isOffline && (
+              <span
+                role="status"
+                aria-live="polite"
+                title="Lost connection — offline"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
+                  isSolid
+                    ? "bg-rose-50 text-rose-700 border-rose-200"
+                    : "bg-rose-500/20 text-rose-100 border-rose-300/40"
+                }`}
+              >
+                <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                <span>Offline</span>
+              </span>
+            )}
           </div>
 
           {/* Desktop Breadcrumb for Sidebar Layouts */}
@@ -185,7 +213,12 @@ export default function Navbar() {
           )}
 
           {/* Navigation Links - Hidden below XL, truly centered on desktop XL */}
-          <div className="hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 whitespace-nowrap xl:absolute xl:left-1/2 xl:-translate-x-1/2">
+          <div
+            aria-disabled={isOffline}
+            className={`hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 whitespace-nowrap xl:absolute xl:left-1/2 xl:-translate-x-1/2 ${
+              isOffline ? "opacity-50 pointer-events-none" : ""
+            }`}
+          >
             {(!user ||
               (user.role !== "ADMIN" && user.role !== "ORG_ADMIN")) && (
               <>
@@ -229,21 +262,31 @@ export default function Navbar() {
             {!user ? (
               <>
                 {/* Full Desktop Buttons (XL+ screens) */}
-                <div className="hidden xl:flex items-center gap-2.5 2xl:gap-3">
+                <div
+                  className={`hidden xl:flex items-center gap-2.5 2xl:gap-3 ${
+                    isOffline ? "opacity-50 pointer-events-none select-none" : ""
+                  }`}
+                >
                   <Link
                     href="/login"
+                    aria-disabled={isOffline}
+                    tabIndex={isOffline ? -1 : undefined}
                     className={`text-sm font-medium transition-colors whitespace-nowrap px-1 ${textColor} ${textHoverColor}`}
                   >
                     Sign In
                   </Link>
                   <Link
                     href="/login?tab=org-admin"
+                    aria-disabled={isOffline}
+                    tabIndex={isOffline ? -1 : undefined}
                     className={`text-sm font-medium px-4 py-2 transition-all transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap ${btnOutlineClass}`}
                   >
                     Register Organization
                   </Link>
                   <Link
                     href="/login?tab=register"
+                    aria-disabled={isOffline}
+                    tabIndex={isOffline ? -1 : undefined}
                     className="relative group/nav-donor inline-flex items-center justify-center gap-2 text-sm font-bold px-6 py-2.5 rounded-full text-white overflow-hidden transition-all duration-300 transform hover:-translate-y-0.5 hover:scale-105 active:scale-95 shadow-[0_4px_20px_rgba(13,148,136,0.45)] hover:shadow-[0_6px_25px_rgba(16,185,129,0.7)] ring-1 ring-white/20 whitespace-nowrap"
                   >
                     {/* Vibrant shifting gradient */}
@@ -268,20 +311,45 @@ export default function Navbar() {
               <div
                 className={`${isSidebarLayout ? "hidden lg:flex" : "hidden xl:flex"} items-center gap-2 sm:gap-3`}
               >
-                {/* Calm System Status */}
+                {/* Live System Status (Synced with Active Probe + Offline State) */}
                 {isSidebarLayout && (
-                  <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 text-slate-600 border border-slate-200 rounded-md mr-1 shrink-0 select-none">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    <span className="text-[11px] font-medium">
-                      System Online
-                    </span>
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 border rounded-md mr-1 shrink-0 select-none ${
+                      isOffline
+                        ? "bg-rose-50 text-rose-700 border-rose-200"
+                        : "bg-slate-50 text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    {isOffline ? (
+                      <>
+                        <WifiOff className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span className="text-[11px] font-semibold">
+                          Offline
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span className="text-[11px] font-medium">
+                          System Online
+                        </span>
+                      </>
+                    )}
                   </div>
                 )}
                 {/* Notifications Bell Dropdown */}
                 <div className="relative" ref={notificationsRef}>
                   <button
-                    onClick={() => setShowNotifications(!showNotifications)}
-                    className={`p-2 rounded-lg transition-colors relative touch-manipulation animate-fade-in ${isSolid ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100" : "text-slate-300 hover:text-white hover:bg-white/10"}`}
+                    type="button"
+                    disabled={isOffline}
+                    aria-disabled={isOffline}
+                    onClick={() => {
+                      if (isOffline) return;
+                      setShowNotifications(!showNotifications);
+                    }}
+                    className={`p-2 rounded-lg transition-colors relative touch-manipulation animate-fade-in disabled:opacity-40 disabled:cursor-not-allowed ${isSolid ? "text-slate-600 hover:text-slate-900 hover:bg-slate-100" : "text-slate-300 hover:text-white hover:bg-white/10"}`}
                   >
                     <Bell
                       key={`desktop-bell-${unreadCount > 0 ? unreadCount : "read"}`}
@@ -297,7 +365,7 @@ export default function Navbar() {
                     )}
                   </button>
 
-                  {showNotifications && (
+                  {showNotifications && !isOffline && (
                     <div
                       className={`absolute right-0 top-12 w-80 bg-white rounded-xl z-50 overflow-hidden ${
                         isSidebarLayout
@@ -311,8 +379,14 @@ export default function Navbar() {
                         </span>
                         {unreadCount > 0 && (
                           <button
-                            onClick={markAllAsRead}
-                            className="text-xs font-semibold text-primary hover:text-teal-700 transition-colors"
+                            type="button"
+                            disabled={isOffline}
+                            aria-disabled={isOffline}
+                            onClick={() => {
+                              if (isOffline) return;
+                              void markAllAsRead();
+                            }}
+                            className="text-xs font-semibold text-primary hover:text-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                           >
                             Mark all as read
                           </button>
@@ -329,6 +403,7 @@ export default function Navbar() {
                             <div
                               key={n.id}
                               onClick={async () => {
+                                if (isOffline) return;
                                 if (!n.is_read) {
                                   await markAsRead(n.id);
                                 }
@@ -407,13 +482,19 @@ export default function Navbar() {
                     </div>
                   )}
                   <button
-                    onClick={() => setShowProfile(!showProfile)}
-                    className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border transition-all touch-manipulation focus-visible:outline-none ${isSolid ? "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200" : "bg-slate-800 text-white border-slate-700 hover:bg-slate-700"}`}
+                    type="button"
+                    disabled={isOffline}
+                    aria-disabled={isOffline}
+                    onClick={() => {
+                      if (isOffline) return;
+                      setShowProfile(!showProfile);
+                    }}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border transition-all touch-manipulation focus-visible:outline-none disabled:opacity-40 disabled:cursor-not-allowed ${isSolid ? "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200" : "bg-slate-800 text-white border-slate-700 hover:bg-slate-700"}`}
                   >
                     {user.username.charAt(0).toUpperCase()}
                   </button>
 
-                  {showProfile && (
+                  {showProfile && !isOffline && (
                     <div className="absolute right-0 top-12 w-64 bg-white rounded-xl z-50 overflow-hidden shadow-lg border border-slate-200">
                       <div className="px-4 py-3.5 bg-slate-50 border-b border-slate-200">
                         <div className="flex items-start gap-3">
@@ -465,11 +546,14 @@ export default function Navbar() {
 
                         <button
                           type="button"
+                          disabled={isOffline}
+                          aria-disabled={isOffline}
                           onClick={() => {
+                            if (isOffline) return;
                             setShowProfile(false);
                             logout();
                           }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 rounded-lg transition-colors group cursor-pointer touch-manipulation"
+                          className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors group cursor-pointer touch-manipulation"
                         >
                           <LogOut className="w-4 h-4 text-rose-600 shrink-0" />
                           <span>Sign out</span>
@@ -488,9 +572,13 @@ export default function Navbar() {
               >
                 <Link
                   href="/notifications"
-                  title="Notifications"
+                  title={isOffline ? "Unavailable while offline" : "Notifications"}
                   aria-label="Notifications"
+                  aria-disabled={isOffline}
+                  tabIndex={isOffline ? -1 : undefined}
                   className={`p-2 rounded-lg transition-colors relative touch-manipulation flex items-center justify-center ${
+                    isOffline ? "opacity-40 pointer-events-none" : ""
+                  } ${
                     pathname === "/notifications"
                       ? "text-primary bg-primary/10"
                       : isSolid

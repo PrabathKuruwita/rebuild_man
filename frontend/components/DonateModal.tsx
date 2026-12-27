@@ -8,7 +8,6 @@ import {
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
-import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
 import {
   FieldError,
@@ -374,7 +373,7 @@ export default function DonateModal({
             <button
               type="button"
               onClick={handleDismiss}
-              className="mt-8 px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition active:scale-95 shadow-sm cursor-pointer"
+              className="mt-8 btn btn-primary px-8"
             >
               Done
             </button>
@@ -603,9 +602,8 @@ export default function DonateModal({
                 type="button"
                 onClick={handleActualSubmit}
                 disabled={isLoading}
-                className="flex-1 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold transition shadow-sm active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm disabled:opacity-50"
+                className="flex-1 btn btn-primary h-11 disabled:opacity-50"
               >
-                {isLoading && <StandardLoader variant="inline" className="w-4 h-4" />}
                 {isLoading ? "Submitting..." : "Yes, Confirm Donation"}
               </button>
             </div>
@@ -1281,7 +1279,7 @@ export default function DonateModal({
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 font-bold transition shadow-sm active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm"
+                  className="flex-1 btn btn-primary h-11"
                 >
                   Donate
                 </button>

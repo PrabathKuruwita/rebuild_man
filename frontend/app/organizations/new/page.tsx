@@ -73,6 +73,11 @@ export default function NewOrganizationPage() {
         return value.trim() ? undefined : 'Please select a district.';
       case 'org_type':
         return value.trim() ? undefined : 'Please select an organization type.';
+      case 'description':
+        if (value.length > 2000) {
+          return 'Description cannot exceed 2000 characters.';
+        }
+        return undefined;
       case 'email_contact':
         if (value.trim() && !isValidEmail(value)) {
           return 'Please enter a valid email address.';
@@ -107,6 +112,7 @@ export default function NewOrganizationPage() {
       'registration_number',
       'district',
       'org_type',
+      'description',
       'email_contact',
       'website',
       'established_year',
@@ -247,9 +253,9 @@ export default function NewOrganizationPage() {
               value={formData.district}
               onChange={handleChange}
               onBlur={() => handleBlur('district')}
-              className={`w-full px-4 py-2 border rounded-lg focus:outline-none bg-white text-gray-900 ${getFieldBorderClass(
+              className={`form-select ${getFieldBorderClass(
                 fieldErrors.district,
-                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                '',
               )}`}
             >
               <option value="">Select a district</option>
@@ -289,9 +295,9 @@ export default function NewOrganizationPage() {
               value={formData.org_type}
               onChange={handleChange}
               onBlur={() => handleBlur('org_type')}
-              className={`w-full px-4 py-2 border rounded-lg focus:outline-none bg-white text-gray-900 ${getFieldBorderClass(
+              className={`form-select ${getFieldBorderClass(
                 fieldErrors.org_type,
-                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                '',
               )}`}
             >
               <option value="HOSPITAL">Hospital</option>
@@ -307,18 +313,42 @@ export default function NewOrganizationPage() {
 
           {/* Description */}
           <div>
-            <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
-              About / Description
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label htmlFor="description" className="block text-sm font-medium text-gray-700">
+                About / Description
+              </label>
+              <span
+                className={`text-xs tabular-nums ${
+                  formData.description.length >= 2000
+                    ? 'text-red-600 font-semibold'
+                    : formData.description.length >= 1800
+                      ? 'text-amber-600 font-medium'
+                      : 'text-gray-400'
+                }`}
+              >
+                {formData.description.length}/2000
+              </span>
+            </div>
             <textarea
               id="description"
               name="description"
               rows={4}
+              maxLength={2000}
+              {...getFieldAriaProps(
+                fieldErrors.description,
+                'new-org-description-error',
+                false,
+              )}
               value={formData.description}
               onChange={handleChange}
+              onBlur={() => handleBlur('description')}
               placeholder="Brief description of the organization, its services, and the community it serves..."
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none resize-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.description,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent',
+              )}`}
             />
+            <FieldError id="new-org-description-error" error={fieldErrors.description} />
           </div>
 
           {/* Contact row */}
@@ -481,16 +511,9 @@ export default function NewOrganizationPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:bg-blue-300 disabled:cursor-not-allowed transition-colors"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? (
-                <span className="flex items-center justify-center gap-2">
-                  <StandardLoader variant="inline" size="md" className="w-5 h-5" />
-                  Creating...
-                </span>
-              ) : (
-                'Create Organization'
-              )}
+              {isSubmitting ? 'Creating...' : 'Create Organization'}
             </button>
             <Link
               href="/organizations"

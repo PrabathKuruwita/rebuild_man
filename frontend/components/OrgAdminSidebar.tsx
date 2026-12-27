@@ -18,6 +18,7 @@ import {
   Moon,
 } from "lucide-react";
 import { useTheme } from "@/lib/ThemeContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import NeedMapLogo from "./NeedMapLogo";
 
 interface OrgAdminSidebarProps {
@@ -44,6 +45,7 @@ export default function OrgAdminSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
+  const { isOffline } = useNetworkStatus();
 
   const isProfileTab = searchParams.get("profile") === "true";
 
@@ -82,9 +84,9 @@ export default function OrgAdminSidebar({
         },
         {
           label: "Community Issues",
-          href: "/org-admin#community-issues",
+          href: "/org-admin/community-issues",
           icon: <Camera className="w-[17px] h-[17px]" strokeWidth={1.75} />,
-          active: false,
+          active: pathname.startsWith("/org-admin/community-issues"),
         },
       ],
     },
@@ -130,7 +132,11 @@ export default function OrgAdminSidebar({
         >
           <Link
             href="/"
-            className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
+            aria-disabled={isOffline}
+            tabIndex={isOffline ? -1 : undefined}
+            className={`flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1 ${
+              isOffline ? "opacity-50 pointer-events-none" : ""
+            }`}
           >
             <NeedMapLogo
               size="sm"
@@ -142,7 +148,11 @@ export default function OrgAdminSidebar({
         </div>
 
         {/* Grouped Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-5">
+        <nav
+          className={`flex-1 px-3 py-4 space-y-5 ${
+            isOffline ? "opacity-50 pointer-events-none select-none" : ""
+          }`}
+        >
           {navGroups.map((group, groupIdx) => (
             <div key={group.title}>
               {isCollapsed ? (
@@ -158,7 +168,15 @@ export default function OrgAdminSidebar({
                   <Link
                     key={item.label}
                     href={item.href}
-                    title={isCollapsed ? item.label : undefined}
+                    tabIndex={isOffline ? -1 : undefined}
+                    aria-disabled={isOffline}
+                    title={
+                      isOffline
+                        ? "Unavailable while offline"
+                        : isCollapsed
+                          ? item.label
+                          : undefined
+                    }
                     className={`group relative transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       isCollapsed
                         ? "flex items-center justify-center w-10 h-10 mx-auto rounded-lg"
@@ -198,9 +216,20 @@ export default function OrgAdminSidebar({
         <div className="border-t border-slate-200 p-3 space-y-1 mt-auto">
           <button
             type="button"
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            disabled={isOffline}
+            aria-disabled={isOffline}
+            onClick={() => {
+              if (isOffline) return;
+              toggleTheme();
+            }}
+            title={
+              isOffline
+                ? "Unavailable while offline"
+                : theme === "dark"
+                  ? "Switch to Light Mode"
+                  : "Switch to Dark Mode"
+            }
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isCollapsed
                 ? "flex items-center justify-center w-10 h-10 mx-auto"
                 : "flex items-center justify-between px-3 py-2 text-[13px] font-medium"
@@ -234,9 +263,20 @@ export default function OrgAdminSidebar({
 
           <button
             type="button"
-            onClick={onToggle}
-            title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            disabled={isOffline}
+            aria-disabled={isOffline}
+            onClick={() => {
+              if (isOffline) return;
+              onToggle();
+            }}
+            title={
+              isOffline
+                ? "Unavailable while offline"
+                : isCollapsed
+                  ? "Expand Sidebar"
+                  : "Collapse Sidebar"
+            }
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isCollapsed
                 ? "flex items-center justify-center w-10 h-10 mx-auto"
                 : "flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium"

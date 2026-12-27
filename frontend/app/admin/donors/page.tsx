@@ -2,15 +2,20 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { getDonors, DonorUser } from "@/lib/api";
+import { getDonors, DonorUser, isNetworkApiError } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
-import { Search, X, Users } from "lucide-react";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import PageHeader from "@/components/PageHeader";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { Users } from "lucide-react";
 
 export default function DonorsPage() {
   const { user } = useAuth();
   const [donors, setDonors] = useState<DonorUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [networkError, setNetworkError] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
   const filteredDonors = donors.filter((donor) => {
@@ -32,12 +37,17 @@ export default function DonorsPage() {
     try {
       if (!isPolling) setLoading(true);
       setError("");
+      setNetworkError(false);
       const donorList = await getDonors();
       setDonors(donorList);
     } catch (err: unknown) {
-      const error = err as Error;
-      setError(error.message || "Failed to load donors list");
-      console.error(error);
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        const error = err as Error;
+        setError(error.message || "Failed to load donors list");
+      }
+      console.error(err);
     } finally {
       if (!isPolling) setLoading(false);
     }
@@ -60,8 +70,20 @@ export default function DonorsPage() {
     }
   }, [user, loadDonors]);
 
+  useConnectionRecovery(() => {
+    if (user && user.role === "ADMIN") {
+      void loadDonors();
+    }
+  });
+
   if (loading) {
     return <StandardLoader />;
+  }
+
+  if (networkError && donors.length === 0) {
+    return (
+      <LostConnectionState variant="page" onRetry={() => void loadDonors()} />
+    );
   }
 
   if (!user || user.role !== "ADMIN") {
@@ -75,41 +97,27 @@ export default function DonorsPage() {
   }
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      {/* Header */}
-      <div className="page-header-container">
-        <h1 className="page-title">Registered Donors</h1>
-        <p className="page-subtitle">
-          View and monitor donors registered in the platform
-        </p>
-      </div>
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      <PageHeader
+        title="Registered Donors"
+        subtitle="View and monitor donors registered in the platform"
+      />
 
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-5">
       {error && (
-        <div className="mb-4 bg-red-50 border border-red-200 text-red-600 rounded-md p-4">
+        <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-4 py-3 text-xs font-medium">
           {error}
         </div>
       )}
 
-      {/* Search Input in standard Approvals styling */}
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-gray-100 flex flex-col md:flex-row gap-4 items-center justify-between transition-all duration-300 hover:shadow-md">
-        <div className="search-bar-container">
-          <Search className="search-bar-icon" />
-          <input
-            type="text"
-            placeholder="Search by username, full name, email, or joined date..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="search-bar-input"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
+      {/* Standard Search Bar */}
+      <div className="bg-white rounded-xl p-3 border border-slate-200 flex flex-col md:flex-row gap-3 items-center justify-between">
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search by username, full name, email, or joined date..."
+          containerClassName="flex-1"
+        />
       </div>
 
       <div className="table-wrapper">
@@ -245,7 +253,7 @@ export default function DonorsPage() {
                       {new Date(donor.date_joined).toLocaleDateString()}
                     </td>
                     <td className="table-td whitespace-nowrap">
-                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
+                      <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-teal-50 text-primary border border-teal-200/70 tabular-nums">
                         {donor.donations_count}
                       </span>
                     </td>
@@ -255,6 +263,7 @@ export default function DonorsPage() {
             </tbody>
           </table>
         </div>
+      </div>
       </div>
     </div>
   );

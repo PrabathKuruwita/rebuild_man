@@ -80,3 +80,20 @@ export function isValidUrl(value: string): boolean {
 export function validateRequired(value: string, message = "This field is required."): string | null {
   return value.trim() ? null : message;
 }
+
+/**
+ * Locked shared design-system class tokens for forms, surfaces, and actions.
+ */
+export const STANDARD_LABEL_CLASS =
+  "block text-xs font-semibold text-slate-700 mb-1.5";
+export const STANDARD_INPUT_CLASS =
+  "w-full h-10 px-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+export const STANDARD_SELECT_CLASS = "form-select";
+export const STANDARD_TEXTAREA_CLASS =
+  "w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+export const STANDARD_CARD_CLASS =
+  "bg-white rounded-xl border border-slate-200";
+export const STANDARD_BTN_PRIMARY = "btn btn-primary";
+export const STANDARD_BTN_SECONDARY = "btn btn-secondary";
+export const STANDARD_BTN_DANGER = "btn btn-danger";
+

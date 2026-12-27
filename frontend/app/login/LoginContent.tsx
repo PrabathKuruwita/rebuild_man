@@ -663,7 +663,7 @@ export default function LoginContent() {
                             <select
                               id="orgType"
                               required
-                              className="form-select block w-full bg-white text-gray-900"
+                              className="form-select"
                               value={selectedOrgType}
                               onChange={(e) => setSelectedOrgType(e.target.value)}
                             >

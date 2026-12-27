@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { X, ArrowRight, Calendar, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import {
   getLatestPopupBroadcast,
   NewsBroadcast,
@@ -34,12 +35,13 @@ const CATEGORY_BADGES: Record<
 
 export default function NewsBroadcastPopup() {
   const { user, loading: authLoading } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const [broadcast, setBroadcast] = useState<NewsBroadcast | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [animateIn, setAnimateIn] = useState(false);
 
   useEffect(() => {
-    if (authLoading || !user) {
+    if (authLoading || !user || isOffline) {
       return;
     }
 
@@ -83,7 +85,7 @@ export default function NewsBroadcastPopup() {
       if (timerId) clearTimeout(timerId);
       if (animId) clearTimeout(animId);
     };
-  }, [user, authLoading]);
+  }, [user, authLoading, isOffline]);
 
   const handleDismiss = () => {
     setAnimateIn(false);
@@ -95,7 +97,7 @@ export default function NewsBroadcastPopup() {
     }, 200);
   };
 
-  if (authLoading || !user || !isVisible || !broadcast) return null;
+  if (authLoading || !user || isOffline || !isVisible || !broadcast) return null;
 
   const badge =
     CATEGORY_BADGES[broadcast.category] || CATEGORY_BADGES.ANNOUNCEMENT;

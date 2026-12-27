@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Organization, NeedItem, Donation, Section } from "@/lib/api";
+import { Organization, NeedItem, Donation, Section, isCurrentlyOffline, sortSectionsByName } from "@/lib/api";
 import {
   Building2,
   Layers,
@@ -12,26 +12,33 @@ import {
   Users,
   AlertTriangle,
   Clock,
-  Search,
-  X,
   ZoomIn,
   ZoomOut,
   Maximize2,
   RotateCcw,
   ChevronDown,
   ChevronUp,
+  LayoutGrid,
+  Network,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTheme } from "@/lib/ThemeContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
+import SearchBar from "./SearchBar";
+import StandardLoader from "./StandardLoader";
+import LostConnectionPlaceholder from "./LostConnectionPlaceholder";
 
 interface OrgLobbyMapProps {
   organization: Organization;
   needs: NeedItem[];
   donations?: Donation[];
+  isLoading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-const MIN_ZOOM = 0.45;
+const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 1.6;
 const ZOOM_STEP = 0.15;
 
@@ -39,14 +46,19 @@ export default function OrgLobbyMap({
   organization,
   needs,
   donations = [],
+  isLoading = false,
+  error = null,
+  onRetry,
 }: OrgLobbyMapProps) {
   const router = useRouter();
   const { theme } = useTheme();
+  const { isOffline } = useNetworkStatus();
   const isDark = theme === "dark";
   const lineColor = isDark ? "#334155" : "#cbd5e1";
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [viewMode, setViewMode] = useState<"map" | "grid">("map");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -62,7 +74,7 @@ export default function OrgLobbyMap({
     moved: false,
   });
 
-  const sectionsList = organization.sections || [];
+  const sectionsList = sortSectionsByName(organization.sections || []);
 
   // Filter sections by name or head of section name
   const filteredSections = sectionsList.filter(
@@ -72,31 +84,44 @@ export default function OrgLobbyMap({
         sec.head_of_section.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
-  // Helper to calculate physically received quantity from fulfilled donations
-  const getNeedPhysicallyReceived = (needId: number) => {
-    return donations
-      .filter((d) => d.need_item === needId && d.status === "FULFILLED")
-      .reduce((sum, d) => sum + d.quantity, 0);
-  };
+  // Single source of truth matching backend NeedItem.quantity_received (signal-maintained from FULFILLED donations)
+  const getNeedReceived = (need: NeedItem) =>
+    Math.max(0, need.quantity_received || 0);
 
-  // Calculate Organization-wide global metrics
-  const totalOrgRequired = needs.reduce((sum, n) => sum + n.quantity_required, 0);
-  const totalOrgReceived = needs.reduce(
-    (sum, n) => sum + getNeedPhysicallyReceived(n.id),
+  // Calculate organization-wide fulfillment metrics (capped per item to match /org-admin header & KPI cards)
+  const orgNeedIds = new Set(needs.map((n) => n.id));
+  const orgScopedDonations = donations.filter((d) =>
+    orgNeedIds.has(d.need_item)
+  );
+  const totalOrgRequired = needs.reduce(
+    (sum, n) => sum + Math.max(0, n.quantity_required || 0),
+    0
+  );
+  const totalOrgBaseReceived = needs.reduce(
+    (sum, n) =>
+      sum + Math.min(getNeedReceived(n), Math.max(0, n.quantity_required || 0)),
     0
   );
   const overallProgress =
     totalOrgRequired > 0
-      ? Math.round((totalOrgReceived / totalOrgRequired) * 100)
+      ? Math.min(100, Math.round((totalOrgBaseReceived / totalOrgRequired) * 100))
       : 0;
 
-  // Active donations: status confirmed or fulfilled
-  const activeDonations = donations.filter(
+  // Unique active donors across CONFIRMED / FULFILLED donations for this organization's needs
+  const activeDonations = orgScopedDonations.filter(
     (d) => d.status === "CONFIRMED" || d.status === "FULFILLED"
   );
   const uniqueDonors = new Set(
     activeDonations
-      .map((d) => d.donor || d.donor_name || d.government_department)
+      .map((d) =>
+        d.donor != null
+          ? `user:${d.donor}`
+          : d.donor_email?.trim().toLowerCase() ||
+            d.donor_name?.trim().toLowerCase() ||
+            d.organization_name?.trim().toLowerCase() ||
+            d.government_department?.trim().toLowerCase() ||
+            ""
+      )
       .filter(Boolean)
   );
   const totalActiveDonors = uniqueDonors.size;
@@ -135,10 +160,11 @@ export default function OrgLobbyMap({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Auto-fit when filtered sections exceed viewport width
+  // Auto-fit when filtered sections or viewport size changes (e.g., sidebar collapse or window resize)
   useEffect(() => {
-    if (isCollapsed) return;
-    const rafId = requestAnimationFrame(() => {
+    if (isCollapsed || viewMode !== "map") return;
+
+    const recalcFit = () => {
       const viewport = viewportRef.current;
       const tree = treeRef.current;
       if (!viewport || !tree) return;
@@ -159,13 +185,29 @@ export default function OrgLobbyMap({
         setZoom(1);
         setPan({ x: 0, y: 0 });
       }
-    });
-    return () => cancelAnimationFrame(rafId);
-  }, [filteredSections.length, isCollapsed]);
+    };
+
+    const rafId = requestAnimationFrame(recalcFit);
+    const viewport = viewportRef.current;
+    const resizeObserver =
+      viewport && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            requestAnimationFrame(recalcFit);
+          })
+        : null;
+    if (resizeObserver && viewport) {
+      resizeObserver.observe(viewport);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      resizeObserver?.disconnect();
+    };
+  }, [filteredSections.length, isCollapsed, viewMode]);
 
   // Smooth Ctrl/Meta + wheel zoom on canvas viewport
   useEffect(() => {
-    if (isCollapsed) return;
+    if (isCollapsed || viewMode !== "map") return;
     const viewport = viewportRef.current;
     if (!viewport) return;
 
@@ -178,7 +220,7 @@ export default function OrgLobbyMap({
 
     viewport.addEventListener("wheel", onWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheel);
-  }, [isCollapsed]);
+  }, [isCollapsed, viewMode]);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -215,44 +257,81 @@ export default function OrgLobbyMap({
     }
   };
 
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    if ((e.target as HTMLElement).closest("a, button, input")) return;
+    const touch = e.touches[0];
+    dragRef.current = {
+      active: true,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      originX: pan.x,
+      originY: pan.y,
+      moved: false,
+    };
+    setIsPanning(true);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!dragRef.current.active || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - dragRef.current.startX;
+    const dy = touch.clientY - dragRef.current.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      dragRef.current.moved = true;
+    }
+    setPan({
+      x: dragRef.current.originX + dx,
+      y: dragRef.current.originY + dy,
+    });
+  };
+
   const renderSectionCard = (
     sec: Section,
     idx: number,
     totalCount: number
   ) => {
     const sectionNeeds = needs.filter((n) => n.section === sec.id);
+    const activeNeeds = sectionNeeds.filter(
+      (n) =>
+        n.quantity_required > 0 && getNeedReceived(n) < n.quantity_required
+    );
     const totalCreated = sectionNeeds.length;
     const fulfilled = sectionNeeds.filter(
       (n) =>
-        n.quantity_received >= n.quantity_required && n.quantity_required > 0
+        n.quantity_required > 0 && getNeedReceived(n) >= n.quantity_required
     ).length;
     const fulfilling = sectionNeeds.filter(
       (n) =>
-        n.quantity_received > 0 && n.quantity_received < n.quantity_required
+        getNeedReceived(n) > 0 && getNeedReceived(n) < n.quantity_required
     ).length;
     const notStarted = sectionNeeds.filter(
-      (n) => n.quantity_received === 0 && n.quantity_required > 0
+      (n) => getNeedReceived(n) === 0 && n.quantity_required > 0
     ).length;
 
     const sectionRequiredQty = sectionNeeds.reduce(
-      (sum, n) => sum + n.quantity_required,
+      (sum, n) => sum + Math.max(0, n.quantity_required || 0),
       0
     );
-    const sectionReceivedQty = sectionNeeds.reduce(
-      (sum, n) => sum + getNeedPhysicallyReceived(n.id),
+    const sectionBaseReceivedQty = sectionNeeds.reduce(
+      (sum, n) =>
+        sum + Math.min(getNeedReceived(n), Math.max(0, n.quantity_required || 0)),
       0
     );
     const sectionProgress =
       sectionRequiredQty > 0
-        ? Math.round((sectionReceivedQty / sectionRequiredQty) * 100)
+        ? Math.min(
+            100,
+            Math.round((sectionBaseReceivedQty / sectionRequiredQty) * 100)
+          )
         : 0;
 
-    const hasCritical = sectionNeeds.some(
+    const urgentNeedsCount = sectionNeeds.filter(
       (n) =>
-        n.priority === "CRITICAL" && n.quantity_received < n.quantity_required
-    );
+        n.priority === "CRITICAL" && getNeedReceived(n) < n.quantity_required
+    ).length;
 
-    const pendingDonationsCount = donations.filter(
+    const pendingDonationsCount = orgScopedDonations.filter(
       (d) =>
         d.status === "PENDING" && sectionNeeds.some((n) => n.id === d.need_item)
     ).length;
@@ -262,6 +341,7 @@ export default function OrgLobbyMap({
         dragRef.current.moved = false;
         return;
       }
+      if (isOffline || isCurrentlyOffline()) return;
       if ((e.target as HTMLElement).closest("a, button")) return;
       router.push(`/organizations?section=${sec.id}`);
     };
@@ -360,13 +440,15 @@ export default function OrgLobbyMap({
 
             {/* Status Badges Row */}
             <div className="flex flex-wrap items-center gap-1.5 min-h-[24px] mb-3">
-              {hasCritical && (
+              {urgentNeedsCount > 0 && (
                 <span
                   className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider"
-                  title="Critical Needs Unfulfilled"
+                  title={`${urgentNeedsCount} unfulfilled critical ${
+                    urgentNeedsCount === 1 ? "need" : "needs"
+                  }`}
                 >
                   <AlertTriangle className="w-3 h-3 shrink-0" />
-                  Urgent
+                  {urgentNeedsCount} Urgent
                 </span>
               )}
               {pendingDonationsCount > 0 && (
@@ -378,7 +460,7 @@ export default function OrgLobbyMap({
                   {pendingDonationsCount} Pending
                 </span>
               )}
-              {!hasCritical && pendingDonationsCount === 0 && (
+              {urgentNeedsCount === 0 && pendingDonationsCount === 0 && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                   <CheckCircle2 className="w-3 h-3 shrink-0" />
                   All Clear
@@ -429,14 +511,14 @@ export default function OrgLobbyMap({
               </div>
             </div>
 
-            {/* Inline Preview of Section Needs */}
-            {sectionNeeds.length > 0 && (
-              <div className="mt-3 pt-3 border-t border-slate-200">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                  Section Items ({sectionNeeds.length})
-                </p>
+            {/* Inline Preview of Active (Unfulfilled) Needs */}
+            <div className="mt-3 pt-3 border-t border-slate-200">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                Active Needs ({activeNeeds.length})
+              </p>
+              {activeNeeds.length > 0 ? (
                 <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
-                  {sectionNeeds.slice(0, 3).map((item) => (
+                  {activeNeeds.slice(0, 3).map((item) => (
                     <div
                       key={item.id}
                       className="flex items-center justify-between gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200"
@@ -445,18 +527,27 @@ export default function OrgLobbyMap({
                         {item.name}
                       </span>
                       <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
-                        {getNeedPhysicallyReceived(item.id)}/{item.quantity_required}
+                        {getNeedReceived(item)}/{item.quantity_required}
                       </span>
                     </div>
                   ))}
-                  {sectionNeeds.length > 3 && (
+                  {activeNeeds.length > 3 && (
                     <p className="text-[11px] text-primary font-semibold text-center pt-0.5">
-                      +{sectionNeeds.length - 3} more items
+                      +{activeNeeds.length - 3} more active{" "}
+                      {activeNeeds.length - 3 === 1 ? "need" : "needs"}
                     </p>
                   )}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-3 text-center">
+                  <span className="text-[11px] font-medium text-slate-400">
+                    {sectionNeeds.length > 0
+                      ? "All needs fulfilled"
+                      : "No active needs yet"}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Footer pinned to bottom of card */}
@@ -489,14 +580,22 @@ export default function OrgLobbyMap({
             <div className="pt-3 border-t border-slate-200 flex gap-2">
               <Link
                 href={`/organizations?section=${sec.id}`}
-                className="flex-1 text-center py-1.5 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg border border-slate-200 transition-colors"
+                aria-disabled={isOffline}
+                tabIndex={isOffline ? -1 : undefined}
+                className={`flex-1 inline-flex items-center justify-center h-8 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold leading-none whitespace-nowrap rounded-lg border border-slate-200 transition-colors ${
+                  isOffline ? "opacity-50 pointer-events-none" : ""
+                }`}
                 onClick={(e) => e.stopPropagation()}
               >
                 Manage Needs
               </Link>
               <Link
                 href={`/admin/donations?section=${sec.id}`}
-                className="flex-1 text-center py-1.5 bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold rounded-lg border border-teal-200/70 transition-colors"
+                aria-disabled={isOffline}
+                tabIndex={isOffline ? -1 : undefined}
+                className={`flex-1 inline-flex items-center justify-center h-8 bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold leading-none whitespace-nowrap rounded-lg border border-teal-200/70 transition-colors ${
+                  isOffline ? "opacity-50 pointer-events-none" : ""
+                }`}
                 onClick={(e) => e.stopPropagation()}
               >
                 Track Pledges
@@ -534,6 +633,39 @@ export default function OrgLobbyMap({
         <div className="flex flex-wrap items-center gap-2.5">
           {!isCollapsed ? (
             <>
+              {/* View Mode Switcher: Tree Map vs Responsive Grid (ideal for 6+ sections or mobile) */}
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("map")}
+                  title="Hierarchy Map View"
+                  aria-pressed={viewMode === "map"}
+                  className={`inline-flex items-center justify-center gap-1 h-7 px-2 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer ${
+                    viewMode === "map"
+                      ? "bg-white text-primary shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Network className="w-3.5 h-3.5 shrink-0" />
+                  <span>Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  title="Responsive Grid View"
+                  aria-pressed={viewMode === "grid"}
+                  className={`inline-flex items-center justify-center gap-1 h-7 px-2 rounded-md text-xs font-semibold leading-none transition-colors cursor-pointer ${
+                    viewMode === "grid"
+                      ? "bg-white text-primary shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                  <span>Grid</span>
+                </button>
+              </div>
+
+              {viewMode === "map" && (
               <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                 <button
                   type="button"
@@ -588,31 +720,17 @@ export default function OrgLobbyMap({
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               </div>
+              )}
 
-              <div className="relative w-full sm:w-56">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="map-section-search"
-                  name="section_search"
-                  autoComplete="off"
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search section..."
-                  aria-label="Search section"
-                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 text-slate-800 transition-colors"
-                />
-                {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm("")}
-                    className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
-                    title="Clear Search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
+              <SearchBar
+                id="map-section-search"
+                name="section_search"
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Search section..."
+                ariaLabel="Search section"
+                containerClassName="sm:w-56"
+              />
             </>
           ) : (
             <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-medium text-slate-600 tabular-nums">
@@ -624,7 +742,7 @@ export default function OrgLobbyMap({
             type="button"
             onClick={() => setIsCollapsed((prev) => !prev)}
             aria-expanded={!isCollapsed}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer shrink-0"
           >
             {isCollapsed ? (
               <>
@@ -642,14 +760,287 @@ export default function OrgLobbyMap({
       </div>
 
       {/* Interactive Zoom & Pan Canvas Viewport */}
-      {!isCollapsed && (
+      {!isCollapsed && isLoading ? (
+        <StandardLoader variant="section" />
+      ) : !isCollapsed && error ? (
+        <LostConnectionPlaceholder
+          variant="section"
+          description={error}
+          onRetry={onRetry}
+        />
+      ) : !isCollapsed && viewMode === "grid" ? (
+        <div className="bg-slate-50 p-4 sm:p-5 space-y-5">
+          {/* Root Summary Strip */}
+          <div className="rounded-xl bg-teal-50 border border-teal-200/80 px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-white border border-teal-200/70 text-primary flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex flex-wrap items-center gap-2">
+                <h4 className="font-bold text-sm text-slate-900 truncate">
+                  {organization.name}
+                </h4>
+                <span className="bg-white text-slate-700 border border-slate-200 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shrink-0">
+                  {organization.org_type || "Institution"}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Layers className="w-3.5 h-3.5 text-primary shrink-0" />
+                <strong className="text-slate-900 tabular-nums">{totalSections}</strong> Sections
+              </span>
+              <span className="inline-flex items-center gap-1 font-medium">
+                <ClipboardList className="w-3.5 h-3.5 text-primary shrink-0" />
+                <strong className="text-slate-900 tabular-nums">{needs.length}</strong> Needs
+              </span>
+              <span className="inline-flex items-center gap-1 font-medium">
+                <Users className="w-3.5 h-3.5 text-primary shrink-0" />
+                <strong className="text-slate-900 tabular-nums">{totalActiveDonors}</strong> Donors
+              </span>
+              <span className="inline-flex items-center gap-2 font-medium">
+                <span>Fulfillment:</span>
+                <span className="w-16 h-1.5 bg-white rounded-full overflow-hidden shrink-0">
+                  <span
+                    className="block h-full bg-primary rounded-full"
+                    style={{ width: `${Math.min(100, overallProgress)}%` }}
+                  />
+                </span>
+                <strong className="text-slate-900 tabular-nums">{overallProgress}%</strong>
+              </span>
+            </div>
+          </div>
+
+          {filteredSections.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
+              {filteredSections.map((sec) => {
+                const sectionNeeds = needs.filter((n) => n.section === sec.id);
+                const activeNeeds = sectionNeeds.filter(
+                  (n) =>
+                    n.quantity_required > 0 &&
+                    getNeedReceived(n) < n.quantity_required
+                );
+                const totalCreated = sectionNeeds.length;
+                const fulfilled = sectionNeeds.filter(
+                  (n) =>
+                    n.quantity_required > 0 &&
+                    getNeedReceived(n) >= n.quantity_required
+                ).length;
+                const fulfilling = sectionNeeds.filter(
+                  (n) =>
+                    getNeedReceived(n) > 0 &&
+                    getNeedReceived(n) < n.quantity_required
+                ).length;
+                const notStarted = sectionNeeds.filter(
+                  (n) => getNeedReceived(n) === 0 && n.quantity_required > 0
+                ).length;
+                const sectionRequiredQty = sectionNeeds.reduce(
+                  (sum, n) => sum + Math.max(0, n.quantity_required || 0),
+                  0
+                );
+                const sectionBaseReceivedQty = sectionNeeds.reduce(
+                  (sum, n) =>
+                    sum +
+                    Math.min(
+                      getNeedReceived(n),
+                      Math.max(0, n.quantity_required || 0)
+                    ),
+                  0
+                );
+                const sectionProgress =
+                  sectionRequiredQty > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (sectionBaseReceivedQty / sectionRequiredQty) * 100
+                        )
+                      )
+                    : 0;
+                const urgentNeedsCount = sectionNeeds.filter(
+                  (n) =>
+                    n.priority === "CRITICAL" &&
+                    getNeedReceived(n) < n.quantity_required
+                ).length;
+                const pendingDonationsCount = orgScopedDonations.filter(
+                  (d) =>
+                    d.status === "PENDING" &&
+                    sectionNeeds.some((n) => n.id === d.need_item)
+                ).length;
+
+                return (
+                  <div
+                    key={sec.id}
+                    onClick={(e) => {
+                      if (isOffline || isCurrentlyOffline()) return;
+                      if ((e.target as HTMLElement).closest("a, button")) return;
+                      router.push(`/organizations?section=${sec.id}`);
+                    }}
+                    className="bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 rounded-xl p-4 flex flex-col transition-colors cursor-pointer min-w-0"
+                  >
+                    <div className="flex items-center gap-2.5 mb-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
+                        <Layers className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h5 className="font-semibold text-slate-900 text-sm leading-snug truncate" title={sec.name}>
+                          {sec.name}
+                        </h5>
+                        <p className="text-xs text-slate-500 truncate">
+                          {sec.head_of_section ? `Head: ${sec.head_of_section}` : "Section Department"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 min-h-[24px] mb-3">
+                      {urgentNeedsCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                          <AlertTriangle className="w-3 h-3 shrink-0" />
+                          {urgentNeedsCount} Urgent
+                        </span>
+                      )}
+                      {pendingDonationsCount > 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          {pendingDonationsCount} Pending
+                        </span>
+                      )}
+                      {urgentNeedsCount === 0 && pendingDonationsCount === 0 && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          All Clear
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-200 text-xs">
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <span className="text-slate-600 font-medium truncate">Created</span>
+                        <span className="font-bold text-slate-900 tabular-nums">{totalCreated}</span>
+                      </div>
+                      <div className="bg-emerald-50 border border-emerald-200/70 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <span className="text-emerald-800 font-medium truncate">Fulfilled</span>
+                        <span className="font-bold text-emerald-800 tabular-nums">{fulfilled}</span>
+                      </div>
+                      <div className="bg-amber-50 border border-amber-200/70 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <span className="text-amber-800 font-medium truncate">In Progress</span>
+                        <span className="font-bold text-amber-800 tabular-nums">{fulfilling}</span>
+                      </div>
+                      <div className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between gap-1">
+                        <span className="text-slate-600 font-medium truncate">Not Started</span>
+                        <span className="font-bold text-slate-700 tabular-nums">{notStarted}</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-slate-200">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Active Needs ({activeNeeds.length})
+                      </p>
+                      {activeNeeds.length > 0 ? (
+                        <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
+                          {activeNeeds.slice(0, 3).map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex items-center justify-between gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200"
+                            >
+                              <span className="font-medium text-slate-700 truncate">{item.name}</span>
+                              <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
+                                {getNeedReceived(item)}/{item.quantity_required}
+                              </span>
+                            </div>
+                          ))}
+                          {activeNeeds.length > 3 && (
+                            <p className="text-[11px] text-primary font-semibold text-center pt-0.5">
+                              +{activeNeeds.length - 3} more active{" "}
+                              {activeNeeds.length - 3 === 1 ? "need" : "needs"}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-3 text-center">
+                          <span className="text-[11px] font-medium text-slate-400">
+                            {sectionNeeds.length > 0 ? "All needs fulfilled" : "No active needs yet"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-auto pt-3 space-y-3">
+                      <div className="pt-3 border-t border-slate-200">
+                        <div className="flex justify-between items-center text-xs text-slate-500 mb-1.5 font-medium">
+                          <span>Fulfillment Progress</span>
+                          <span className="font-semibold text-slate-700 tabular-nums">{sectionProgress}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              sectionProgress >= 100
+                                ? "bg-emerald-500"
+                                : sectionProgress >= 50
+                                  ? "bg-primary"
+                                  : sectionProgress > 0
+                                    ? "bg-amber-500"
+                                    : "bg-slate-300"
+                            }`}
+                            style={{ width: `${Math.min(100, sectionProgress)}%` }}
+                          />
+                        </div>
+                      </div>
+                      <div className="pt-3 border-t border-slate-200 flex gap-2">
+                        <Link
+                          href={`/organizations?section=${sec.id}`}
+                          aria-disabled={isOffline}
+                          tabIndex={isOffline ? -1 : undefined}
+                          className={`flex-1 inline-flex items-center justify-center h-8 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold leading-none whitespace-nowrap rounded-lg border border-slate-200 transition-colors ${
+                            isOffline ? "opacity-50 pointer-events-none" : ""
+                          }`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          Manage Needs
+                        </Link>
+                        <Link
+                          href={`/admin/donations?section=${sec.id}`}
+                          aria-disabled={isOffline}
+                          tabIndex={isOffline ? -1 : undefined}
+                          className={`flex-1 inline-flex items-center justify-center h-8 bg-teal-50 hover:bg-teal-100 text-primary text-xs font-semibold leading-none whitespace-nowrap rounded-lg border border-teal-200/70 transition-colors ${
+                            isOffline ? "opacity-50 pointer-events-none" : ""
+                          }`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          Track Pledges
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-10 px-5 flex flex-col items-center justify-center text-center bg-white rounded-xl border border-dashed border-slate-200">
+              <div className="w-10 h-10 rounded-lg bg-slate-50 border border-slate-200 text-slate-400 flex items-center justify-center mb-2">
+                <Layers className="w-5 h-5" />
+              </div>
+              <h4 className="font-semibold text-slate-800 text-sm mb-1">
+                {sectionsList.length > 0 ? "No Matching Sections" : "No Sections Registered"}
+              </h4>
+              <p className="text-xs text-slate-500 max-w-sm">
+                {sectionsList.length > 0
+                  ? "No sections match your current search criteria. Try clearing the search."
+                  : "No department sections have been registered yet for this organization."}
+              </p>
+            </div>
+          )}
+        </div>
+      ) : !isCollapsed && (
       <div
         ref={viewportRef}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={endPanning}
         onMouseLeave={endPanning}
-        className={`relative w-full h-[520px] sm:h-[560px] overflow-hidden bg-slate-50 select-none ${
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={endPanning}
+        className={`relative w-full h-[520px] sm:h-[560px] overflow-hidden bg-slate-50 select-none touch-none ${
           isPanning ? "cursor-grabbing" : "cursor-grab"
         }`}
         style={{
@@ -672,7 +1063,7 @@ export default function OrgLobbyMap({
             }}
           >
             {/* Root Node: Organization Hub */}
-            <div className="relative w-[360px] sm:w-[400px] rounded-xl bg-teal-50 border border-teal-200/80 px-5 py-4">
+            <div className="relative w-[300px] sm:w-[400px] max-w-full rounded-xl bg-teal-50 border border-teal-200/80 px-5 py-4">
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-9 h-9 rounded-lg bg-white border border-teal-200/70 text-primary flex items-center justify-center shrink-0">
                   <Building2 className="w-4 h-4" />

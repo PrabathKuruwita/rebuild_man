@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createSection } from "@/lib/api";
-import StandardLoader from "@/components/StandardLoader";
 import {
   FieldError,
   RequiredAsterisk,
@@ -26,6 +25,20 @@ export default function AddSectionModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const isClosingRef = useRef(false);
+
+  const handleClose = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    isClosingRef.current = true;
+    setName("");
+    setHeadOfSection("");
+    setError(null);
+    setNameError(null);
+    onClose();
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,8 +67,13 @@ export default function AddSectionModal({
   return (
     <div
       className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          isClosingRef.current = true;
+        }
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose(e);
       }}
     >
       <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
@@ -68,9 +86,14 @@ export default function AddSectionModal({
             </p>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            data-modal-close="true"
+            onMouseDown={() => {
+              isClosingRef.current = true;
+            }}
+            onClick={handleClose}
             aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors cursor-pointer"
           >
             <svg
               className="w-4 h-4"
@@ -115,9 +138,20 @@ export default function AddSectionModal({
                   setNameError(val.trim() ? null : "Section name is required.");
                 }
               }}
-              onBlur={() =>
-                setNameError(name.trim() ? null : "Section name is required.")
-              }
+              onFocus={() => {
+                isClosingRef.current = false;
+              }}
+              onBlur={(e) => {
+                if (
+                  isClosingRef.current ||
+                  (e.relatedTarget as HTMLElement | null)?.getAttribute?.(
+                    "data-modal-close"
+                  ) === "true"
+                ) {
+                  return;
+                }
+                setNameError(name.trim() ? null : "Section name is required.");
+              }}
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
               autoFocus
               className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
@@ -150,21 +184,22 @@ export default function AddSectionModal({
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+              data-modal-close="true"
+              onMouseDown={() => {
+                isClosingRef.current = true;
+              }}
+              onClick={handleClose}
+              className="btn btn-secondary flex-1"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 px-4 py-2.5 bg-primary hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <StandardLoader variant="inline" className="w-4 h-4" />
-                  Creating…
-                </>
+                "Creating…"
               ) : (
                 <>
                   <svg

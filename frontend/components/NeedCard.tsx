@@ -183,7 +183,7 @@ export default function NeedCard({
                       e.stopPropagation();
                       setIsDonateModalOpen(true);
                     }}
-                    className="w-full px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full h-9 px-3 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-xs leading-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Heart className="w-3.5 h-3.5" />
                     Donate

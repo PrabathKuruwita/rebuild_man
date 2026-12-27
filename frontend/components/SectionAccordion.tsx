@@ -103,10 +103,10 @@ export default function SectionAccordion({
               <button
                 type="button"
                 onClick={onAddNeed}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold leading-none whitespace-nowrap text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                Add Need
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>Add Need</span>
               </button>
             )}
             <div className="flex items-center gap-1.5 ml-auto">

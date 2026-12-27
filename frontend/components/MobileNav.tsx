@@ -12,6 +12,7 @@ import {
   ClipboardList,
   HeartHandshake,
   FileText,
+  Camera,
   List,
   Users,
   Building2,
@@ -25,6 +26,11 @@ import {
   Palette,
 } from "lucide-react";
 import AdminPaletteModal from "./AdminPaletteModal";
+import {
+  retryNetworkConnection,
+  useNetworkStatus,
+} from "@/lib/useNetworkStatus";
+import { isCurrentlyOffline } from "@/lib/api";
 
 export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -43,13 +49,18 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
     () => false,
   );
   const { user, logout } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const pathname = usePathname();
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close menu on navigation
+  // Close menu on navigation (block hard navigations while offline)
   const handleNavClick = (href: string) => {
     setIsOpen(false);
+    if (isOffline || isCurrentlyOffline()) {
+      void retryNetworkConnection();
+      return;
+    }
     router.push(href);
   };
 
@@ -75,19 +86,26 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
     <div className="xl:hidden" ref={menuRef}>
       {/* Hamburger Button */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className={`p-2 rounded-lg transition-colors touch-manipulation cursor-pointer ${
+        type="button"
+        disabled={isOffline}
+        aria-disabled={isOffline}
+        onClick={() => {
+          if (isOffline || isCurrentlyOffline()) return;
+          setIsOpen(!isOpen);
+        }}
+        className={`p-2 rounded-lg transition-colors touch-manipulation cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
           isSolid
             ? "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             : "text-slate-200 hover:text-white hover:bg-white/10"
         }`}
         aria-label="Toggle menu"
       >
-        {isOpen ? <X size={24} /> : <Menu size={24} />}
+        {isOpen && !isOffline ? <X size={24} /> : <Menu size={24} />}
       </button>
 
       {/* Mobile Menu rendered via Portal into document.body to prevent parent offset or transform clipping */}
       {isOpen &&
+        !isOffline &&
         mounted &&
         createPortal(
           <div className="xl:hidden">
@@ -152,6 +170,17 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
                           icon={<FileText size={18} />}
                           isActive={pathname === "/documents"}
                           onClick={() => handleNavClick("/documents")}
+                        />
+                        <MobileNavLink
+                          href="/org-admin/community-issues"
+                          label="Community Issues"
+                          icon={<Camera size={18} />}
+                          isActive={pathname.startsWith(
+                            "/org-admin/community-issues",
+                          )}
+                          onClick={() =>
+                            handleNavClick("/org-admin/community-issues")
+                          }
                         />
                         <MobileNavLink
                           href="/needs"
@@ -222,6 +251,17 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
                           onClick={() => handleNavClick("/needs")}
                         />
                         <MobileNavLink
+                          href="/admin/community-issues"
+                          label="Community Issues"
+                          icon={<Camera size={18} />}
+                          isActive={pathname.startsWith(
+                            "/admin/community-issues",
+                          )}
+                          onClick={() =>
+                            handleNavClick("/admin/community-issues")
+                          }
+                        />
+                        <MobileNavLink
                           href="/admin/donors"
                           label="View Donors"
                           icon={<Users size={18} />}
@@ -237,11 +277,14 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
                         />
                         <button
                           type="button"
+                          disabled={isOffline}
+                          aria-disabled={isOffline}
                           onClick={() => {
+                            if (isOffline || isCurrentlyOffline()) return;
                             setIsOpen(false);
                             setIsPaletteOpen(true);
                           }}
-                          className="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 touch-manipulation flex items-center gap-3 text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                          className="w-full px-3.5 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 touch-manipulation flex items-center gap-3 text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <span className="shrink-0 text-slate-400">
                             <Palette size={18} />
@@ -399,11 +442,15 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
                           <span>My Profile</span>
                         </Link>
                         <button
+                          type="button"
+                          disabled={isOffline}
+                          aria-disabled={isOffline}
                           onClick={() => {
+                            if (isOffline || isCurrentlyOffline()) return;
                             setIsOpen(false);
                             logout();
                           }}
-                          className="w-full px-4 py-2.5 text-sm font-semibold text-rose-600 bg-white hover:bg-rose-50 rounded-xl transition-colors border border-rose-200 touch-manipulation inline-flex items-center justify-center gap-2"
+                          className="w-full px-4 py-2.5 text-sm font-semibold text-rose-600 bg-white hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors border border-rose-200 touch-manipulation inline-flex items-center justify-center gap-2"
                         >
                           <LogOut size={16} />
                           <span>Sign out</span>

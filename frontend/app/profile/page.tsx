@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/AuthContext";
 import { ApiError, updateCurrentUser } from "@/lib/api";
 import { FieldError, isValidEmail } from "@/components/FormPrimitives";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import {
   User,
   Mail,
@@ -39,11 +39,7 @@ export default function ProfilePage() {
   }, [authLoading, user, router]);
 
   if (authLoading || !user) {
-    return (
-      <div className="admin-flat flex min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] items-center justify-center bg-slate-50">
-        <LoadingSpinner />
-      </div>
-    );
+    return <StandardLoader />;
   }
 
   const fullName = `${user.first_name || ""} ${user.last_name || ""}`.trim();
@@ -94,7 +90,7 @@ export default function ProfilePage() {
 
           <Link
             href={backHref}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold leading-none transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <ArrowLeft className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>{backLabel}</span>
@@ -417,7 +413,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               <button
                 type="submit"
                 disabled={savingProfile}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-primary hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-primary hover:bg-teal-700 text-white rounded-lg text-xs font-semibold leading-none whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
                 {savingProfile ? "Saving..." : "Save Changes"}
@@ -594,7 +590,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               <button
                 type="submit"
                 disabled={savingPassword || passwordsMismatch}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold leading-none whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" />
                 {savingPassword ? "Updating..." : "Update Password"}

@@ -7,7 +7,6 @@ import {
   XCircle,
   Clock,
   HeartHandshake,
-  Search,
   RefreshCw,
   Trash2,
   Building2,
@@ -21,8 +20,12 @@ import {
   X,
   Timer,
   AlertTriangle,
-  Loader2,
 } from "lucide-react";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { isNetworkApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import {
   CommunityIssueReport,
@@ -91,10 +94,12 @@ export default function CommunityIssuesTable({
   const [pledgeNote, setPledgeNote] = useState("");
   const [resolveTarget, setResolveTarget] = useState<CommunityIssueReport | null>(null);
   const [retentionDays, setRetentionDays] = useState<number>(7);
+  const [networkError, setNetworkError] = useState(false);
 
   const loadReports = useCallback(async () => {
     try {
       setLoading(true);
+      setNetworkError(false);
       const data = await getIssueReports({
         scope: roleView === "DONOR" ? donorScope : "all",
         status: statusFilter,
@@ -103,14 +108,22 @@ export default function CommunityIssuesTable({
       });
       setReports(data);
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Failed to load community issue reports.",
-      });
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Failed to load community issue reports.",
+        });
+      }
     } finally {
       setLoading(false);
     }
   }, [roleView, donorScope, statusFilter, orgFilter, searchQuery]);
+
+  useConnectionRecovery(() => {
+    void loadReports();
+  });
 
   useEffect(() => {
     let active = true;
@@ -341,10 +354,10 @@ export default function CommunityIssuesTable({
           <button
             type="button"
             onClick={() => setIsReportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Report an Issue
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span>Report an Issue</span>
           </button>
 
           {roleView === "ADMIN" && (
@@ -352,11 +365,11 @@ export default function CommunityIssuesTable({
               type="button"
               onClick={handlePurgeExpired}
               disabled={actionLoadingId === "purge-all"}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer"
               title="Immediately delete all resolved/rejected issues past their retention timer"
             >
-              <Trash2 className="w-3.5 h-3.5 text-slate-500" />
-              Purge Expired
+              <Trash2 className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+              <span>Purge Expired</span>
             </button>
           )}
 
@@ -366,7 +379,7 @@ export default function CommunityIssuesTable({
             className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
             title="Refresh reports"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -424,23 +437,19 @@ export default function CommunityIssuesTable({
         </div>
 
         {/* Search & Filter Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 sm:flex-initial">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search issue, reporter, org..."
-              className="w-full sm:w-52 pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-slate-400"
-            />
-          </div>
+        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 shrink-0">
+          <SearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search issue, reporter, org..."
+            containerClassName="flex-1 sm:w-72 lg:w-80 sm:flex-initial"
+          />
 
           {roleView !== "ORG_ADMIN" && organizations.length > 0 && (
             <select
               value={orgFilter}
               onChange={(e) => setOrgFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-slate-400"
+              className="form-select w-auto min-w-[160px] max-w-[220px] shrink-0"
             >
               <option value="ALL">All Organizations</option>
               {organizations.map((org) => (
@@ -455,7 +464,7 @@ export default function CommunityIssuesTable({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-none focus:border-slate-400"
+              className="form-select w-auto min-w-[155px] shrink-0"
             >
               <option value="ALL">All Statuses</option>
               <option value="PENDING_REVIEW">Pending Review</option>
@@ -491,10 +500,12 @@ export default function CommunityIssuesTable({
       {/* Responsive Table */}
       <div className="overflow-x-auto">
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-slate-500 gap-2">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
-            <span className="text-xs font-medium">Loading community issue reports...</span>
-          </div>
+          <StandardLoader variant="section" />
+        ) : networkError && reports.length === 0 ? (
+          <LostConnectionState
+            variant="section"
+            onRetry={() => void loadReports()}
+          />
         ) : reports.length === 0 ? (
           <div className="py-12 px-6 text-center space-y-2">
             <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
@@ -667,7 +678,7 @@ export default function CommunityIssuesTable({
                                 setContributeTarget(report);
                                 setPledgeNote("");
                               }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                             >
                               <HeartHandshake className="w-3.5 h-3.5" />
                               Contribute / Help Fix
@@ -679,7 +690,7 @@ export default function CommunityIssuesTable({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleDelete(report)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             Withdraw
@@ -694,7 +705,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleVerify(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                                 title="Verify & publish so Donors can contribute"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -709,7 +720,7 @@ export default function CommunityIssuesTable({
                                   type="button"
                                   disabled={isBusy}
                                   onClick={() => void handleConvertToNeed(report)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                                  className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                                   title="Convert this report into an official trackable Need Item"
                                 >
                                   <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
@@ -725,7 +736,7 @@ export default function CommunityIssuesTable({
                                   setResolveTarget(report);
                                   setRetentionDays(7);
                                 }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
                                 Mark Solved
@@ -737,7 +748,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleReject(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                                 title="Reject spam/invalid report (auto-deletes in 24h)"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
@@ -750,7 +761,7 @@ export default function CommunityIssuesTable({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleDelete(report)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium transition-colors cursor-pointer"
+                                className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                                 title="Delete immediately from DB and disk"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -911,7 +922,7 @@ export default function CommunityIssuesTable({
                 <select
                   value={retentionDays}
                   onChange={(e) => setRetentionDays(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900"
+                  className="form-select"
                 >
                   <option value={7}>7 Days (Recommended)</option>
                   <option value={3}>3 Days</option>

@@ -6,6 +6,7 @@ import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bell, CheckCheck, Trash2, Inbox, ChevronRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import StandardLoader from "@/components/StandardLoader";
+import PageHeader from "@/components/PageHeader";
 
 function NotificationsContent() {
   const { authorized, isLoading } = useAuthGuard();
@@ -121,51 +122,53 @@ function NotificationsContent() {
   };
 
   return (
-    <div className="w-full px-3 sm:px-6 lg:px-8 py-6 sm:py-8">
-      {/* Header */}
-      <div className="page-header-container flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="page-title text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">Notifications</h1>
-          <p className="page-subtitle text-xs sm:text-sm text-slate-500 mt-0.5 sm:mt-1">Manage your platform alerts and updates.</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {unreadCount > 0 && (
-            <button
-              onClick={markAllAsRead}
-              className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 bg-white border border-slate-200 text-slate-700 hover:text-blue-600 hover:border-blue-200 text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-all active:scale-95"
-            >
-              <CheckCheck size={15} />
-              <span>Mark all as read</span>
-            </button>
-          )}
-          {notifications.length > 0 && (
-            <button
-              onClick={() => {
-                setConfirmModal({
-                  isOpen: true,
-                  title: "Clear All Notifications",
-                  message: "Are you sure you want to clear all notifications? This will permanently delete all records and cannot be undone.",
-                  confirmText: "Clear All",
-                  isDanger: true,
+    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+      <PageHeader
+        title="Notifications"
+        subtitle="Manage your platform alerts and updates."
+        actions={
+          <>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={markAllAsRead}
+                className="btn btn-secondary text-xs"
+              >
+                <CheckCheck className="w-3.5 h-3.5" />
+                <span>Mark all as read</span>
+              </button>
+            )}
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmModal({
+                    isOpen: true,
+                    title: "Clear All Notifications",
+                    message: "Are you sure you want to clear all notifications? This will permanently delete all records and cannot be undone.",
+                    confirmText: "Clear All",
+                    isDanger: true,
                   onConfirm: () => clearAll(),
                 });
               }}
-              className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 bg-rose-50 hover:bg-rose-100 border border-rose-100 text-rose-700 text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-all active:scale-95"
+              className="btn btn-danger text-xs"
             >
-              <Trash2 size={15} />
+              <Trash2 className="w-3.5 h-3.5" />
               <span>Clear all</span>
             </button>
           )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
+      <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
       {selectedId !== null && (
-        <div className="mb-4 flex items-center justify-between bg-blue-50 border border-blue-100 rounded-xl p-3 sm:p-4 text-xs sm:text-sm text-blue-800">
+        <div className="mb-4 flex items-center justify-between bg-teal-50 border border-teal-200/70 rounded-xl px-4 py-3 text-xs sm:text-sm text-primary">
           <span>Showing a single notification.</span>
           <button
+            type="button"
             onClick={() => router.replace("/notifications")}
-            className="font-bold hover:underline"
+            className="font-semibold hover:underline cursor-pointer"
           >
             Show all notifications
           </button>
@@ -230,7 +233,7 @@ function NotificationsContent() {
                 >
                   {/* Indicator Dot */}
                   {!n.is_read && (
-                    <span className="absolute left-0 top-0 bottom-0 w-1 bg-blue-600" />
+                    <span className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
                   )}
 
                   {/* Icon */}
@@ -392,7 +395,7 @@ function NotificationsContent() {
                 className={`px-4 py-2 text-sm font-semibold text-white rounded-xl shadow-sm transition ${
                   confirmModal.isDanger 
                     ? "bg-rose-600 hover:bg-rose-700 shadow-rose-600/10" 
-                    : "bg-blue-600 hover:bg-blue-700 shadow-blue-600/10"
+                    : "bg-primary hover:bg-teal-700 shadow-primary/10"
                 }`}
               >
                 {confirmModal.confirmText}
@@ -401,6 +404,7 @@ function NotificationsContent() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

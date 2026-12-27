@@ -13,10 +13,10 @@ import {
   Building2,
   MapPin,
   Sparkles,
-  Loader2,
   UserCheck,
-  ChevronDown,
 } from "lucide-react";
+import { STANDARD_LOADER_LABEL } from "@/components/StandardLoader";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import { useAuth } from "@/lib/AuthContext";
 import {
   Organization,
@@ -172,6 +172,7 @@ export default function ReportIssueModal({
   const [honeypot, setHoneypot] = useState("");
 
   // Submission state
+  const { isOffline } = useNetworkStatus();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedReport, setSubmittedReport] = useState<CommunityIssueReport | null>(null);
@@ -433,6 +434,10 @@ export default function ReportIssueModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isOffline) {
+      setError("You are offline. Your entries are saved — reconnect to submit.");
+      return;
+    }
     setError("");
 
     if (!selectedOrgId) {
@@ -480,6 +485,10 @@ export default function ReportIssueModal({
       setSubmitting(false);
     }
   };
+
+  if (isOffline) {
+    return null;
+  }
 
   return createPortal(
     <div
@@ -635,13 +644,9 @@ export default function ReportIssueModal({
                         type="button"
                         onClick={() => void handleCaptureFromWebcam()}
                         disabled={isCompressing}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-bold leading-none whitespace-nowrap text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
                       >
-                        {isCompressing ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Camera className="w-4 h-4" />
-                        )}
+                        <Camera className="w-4 h-4" />
                         <span>Capture Photo</span>
                       </button>
                     </div>
@@ -680,11 +685,7 @@ export default function ReportIssueModal({
                       disabled={isCompressing || isStartingCamera}
                       className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer"
                     >
-                      {isCompressing || isStartingCamera ? (
-                        <Loader2 className="w-6 h-6 animate-spin" />
-                      ) : (
-                        <Camera className="w-6 h-6" />
-                      )}
+                      <Camera className="w-6 h-6" />
                       <span className="text-xs font-bold">
                         {isStartingCamera ? "Opening Camera..." : "Take Photo (Camera)"}
                       </span>
@@ -719,22 +720,19 @@ export default function ReportIssueModal({
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-t-xl border border-b-0 border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
-                <div className="relative">
-                  <select
-                    required
-                    value={selectedOrgId}
-                    onChange={(e) => setSelectedOrgId(e.target.value)}
-                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-b-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                  >
-                    <option value="">-- Select Hospital / School / Organization --</option>
-                    {filteredOrgs.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name} ({org.district})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                <select
+                  required
+                  value={selectedOrgId}
+                  onChange={(e) => setSelectedOrgId(e.target.value)}
+                  className="form-select rounded-t-none"
+                >
+                  <option value="">-- Select Hospital / School / Organization --</option>
+                  {filteredOrgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} ({org.district})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Step 3: Issue Details */}
@@ -743,20 +741,17 @@ export default function ReportIssueModal({
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                     Category *
                   </label>
-                  <div className="relative">
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
-                      className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                    >
-                      {CATEGORY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
+                    className="form-select"
+                  >
+                    {CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
@@ -861,15 +856,16 @@ export default function ReportIssueModal({
                     <button
                       type="button"
                       onClick={() => void loadChallenge()}
-                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 inline-flex items-center gap-1 cursor-pointer"
+                      disabled={loadingChallenge}
+                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <RefreshCw className={`w-3 h-3 ${loadingChallenge ? "animate-spin" : ""}`} />
+                      <RefreshCw className="w-3 h-3" />
                       New Question
                     </button>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-sm font-extrabold text-slate-900 whitespace-nowrap">
-                      {challengeQuestion || "Loading..."}
+                      {challengeQuestion || STANDARD_LOADER_LABEL}
                     </span>
                     <input
                       type="number"
@@ -897,7 +893,7 @@ export default function ReportIssueModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center h-10 px-4 rounded-lg text-sm font-semibold leading-none text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -905,13 +901,10 @@ export default function ReportIssueModal({
                 type="submit"
                 form="report-issue-form"
                 disabled={submitting || isCompressing}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 h-10 px-5 rounded-lg text-sm font-bold leading-none bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>Sending...</span>
-                  </>
+                  <span>Sending...</span>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 shrink-0" />

@@ -113,7 +113,7 @@ class Organization(models.Model):
     district = models.CharField(max_length=50)
 
     org_type = models.CharField(max_length=20, choices=ORG_TYPE_CHOICES, default='HOSPITAL')
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, max_length=2000)
     phone = models.CharField(max_length=30, blank=True)
     email_contact = models.EmailField(blank=True)
     website = models.URLField(blank=True)

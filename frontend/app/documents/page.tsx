@@ -9,10 +9,13 @@ import {
   processDocumentWithAI,
   statusColors,
   uploadDocument,
+  isNetworkApiError,
 } from "@/lib/api";
 import DocumentUploadForm from "@/components/DocumentUploadForm";
 import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
 import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useAdminGuard } from "@/lib/useAuthGuard";
 import { useAuth } from "@/lib/AuthContext";
 import { Plus, FileText, FileCheck2 } from "lucide-react";
@@ -24,18 +27,24 @@ export default function DocumentsPage() {
   const [documents, setDocuments] = useState<DocumentUpload[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
 
   const loadDocuments = useCallback(async (showSpinner = true) => {
     if (showSpinner) {
       setLoading(true);
       setFetchError(null);
+      setNetworkError(false);
     }
     try {
       const docs = await getDocuments();
       setDocuments(docs);
       setFetchError(null);
+      setNetworkError(false);
     } catch (error) {
+      if (isNetworkApiError(error)) {
+        setNetworkError(true);
+      }
       setFetchError(
         error instanceof Error
           ? error.message
@@ -54,6 +63,12 @@ export default function DocumentsPage() {
     }, 0);
     return () => clearTimeout(t);
   }, [authorized, loadDocuments]);
+
+  useConnectionRecovery(() => {
+    if (authorized) {
+      void loadDocuments(false);
+    }
+  });
 
   if (authLoading || !authorized) {
     return <StandardLoader />;
@@ -102,10 +117,10 @@ export default function DocumentsPage() {
         <button
           type="button"
           onClick={() => setShowManualForm(true)}
-          className="px-3.5 py-2 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          className="h-9 px-3.5 bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" />
-          Add Need Manually
+          <Plus className="w-3.5 h-3.5 shrink-0" />
+          <span>Add Need Manually</span>
         </button>
       </div>
 
@@ -167,14 +182,19 @@ export default function DocumentsPage() {
               </span>
             </div>
 
-            {fetchError ? (
+            {networkError && documents.length === 0 ? (
+              <LostConnectionState
+                variant="section"
+                onRetry={() => void loadDocuments(true)}
+              />
+            ) : fetchError ? (
               <div className="px-6 py-12 text-center">
                 <p className="font-semibold text-gray-900">Unable to load documents</p>
                 <p className="text-sm text-rose-600 mt-1">{fetchError}</p>
                 <button
                   type="button"
                   onClick={() => void loadDocuments(true)}
-                  className="mt-4 px-4 py-2 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+                  className="mt-4 btn btn-primary"
                 >
                   Retry
                 </button>

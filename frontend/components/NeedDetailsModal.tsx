@@ -197,7 +197,7 @@ export default function NeedDetailsModal({
                       onClose();
                       onOpenDonate?.();
                     }}
-                    className="w-full py-3 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-sm active:scale-[0.99] cursor-pointer text-sm flex items-center justify-center gap-2"
+                    className="btn btn-primary w-full h-11"
                   >
                     <Heart size={16} />
                     Donate to this Need

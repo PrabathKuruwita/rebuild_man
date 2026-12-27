@@ -20,6 +20,7 @@ import {
   History,
   PlusCircle,
 } from "lucide-react";
+import StandardLoader from "@/components/StandardLoader";
 import {
   createNewsBroadcast,
   getNewsBroadcasts,
@@ -398,7 +399,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                   <select
                     value={audience}
                     onChange={(e) => setAudience(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-slate-400 transition-colors"
+                    className="form-select"
                   >
                     <option value="ALL">All Registered Users</option>
                     <option value="DONOR">Registered Donors Only</option>
@@ -594,7 +595,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                 <button
                   type="submit"
                   disabled={loading || !title.trim() || !content.trim()}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-primary hover:bg-teal-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-4 text-xs font-semibold leading-none whitespace-nowrap text-white bg-primary hover:bg-teal-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {loading ? (
                     <>Publishing &amp; Queuing Emails...</>
@@ -632,9 +633,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
               </div>
 
               {historyLoading ? (
-                <div className="py-12 text-center text-xs sm:text-sm text-slate-500">
-                  Loading broadcast history...
-                </div>
+                <StandardLoader variant="section" />
               ) : broadcasts.length === 0 ? (
                 <div className="py-12 px-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50">
                   <Megaphone className="w-7 h-7 text-slate-300 mx-auto mb-2" />

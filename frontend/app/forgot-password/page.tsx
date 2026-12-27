@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import StandardLoader from "@/components/StandardLoader";
 import { forgotPassword } from "@/lib/api";
 import {
   FieldError,
@@ -47,7 +46,7 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+          <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
             <svg
               className="w-8 h-8 text-white"
               fill="none"
@@ -171,16 +170,9 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-colors"
+                  className="btn btn-primary w-full disabled:opacity-50"
                 >
-                  {loading ? (
-                    <div className="flex items-center gap-2">
-                      <StandardLoader variant="inline" className="w-5 h-5" />
-                      <span>Sending...</span>
-                    </div>
-                  ) : (
-                    "Send reset link"
-                  )}
+                  {loading ? "Sending..." : "Send reset link"}
                 </button>
               </div>
             </form>

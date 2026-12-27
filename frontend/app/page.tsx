@@ -13,25 +13,21 @@ import {
   getPublicRecentDonations,
   PublicDonation,
 } from "@/lib/api";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { useAuth } from "@/lib/AuthContext";
 import AnimatedStat from "@/components/AnimatedStat";
 import NeedMapLogo from "@/components/NeedMapLogo";
 
 const DonorDashboard = dynamic(() => import("@/components/DonorDashboard"), {
   ssr: false,
-  loading: () => <PageLoading />,
+  loading: () => <StandardLoader />,
 });
 
 const AdvancedSriLankaMap = dynamic(
   () => import("@/components/AdvancedSriLankaMap"),
   {
     ssr: false,
-    loading: () => (
-      <div className="w-full h-full bg-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
-        Loading map...
-      </div>
-    ),
+    loading: () => <StandardLoader variant="section" />,
   },
 );
 
@@ -39,11 +35,7 @@ const AnalyticsLineChart = dynamic(
   () => import("@/components/AnalyticsLineChart"),
   {
     ssr: false,
-    loading: () => (
-      <div className="w-full h-[280px] rounded-lg bg-slate-50 border border-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
-        Loading analytics...
-      </div>
-    ),
+    loading: () => <StandardLoader variant="section" />,
   },
 );
 import {
@@ -698,7 +690,7 @@ export default function Home() {
     };
   }, [fetchData, authLoading, user?.role]);
 
-  if (authLoading) return <PageLoading />;
+  if (authLoading) return <StandardLoader />;
 
   if (user?.role === "DONOR") {
     return <DonorDashboard />;
@@ -910,11 +902,8 @@ export default function Home() {
                     </Link>
                   </div>
                 ) : loading ? (
-                  <div className="text-center py-6">
-                    <p className="text-slate-300 text-sm mb-3">
-                      Finding critical needs...
-                    </p>
-                    <div className="animate-spin w-7 h-7 border-4 border-white/20 border-t-white rounded-full mx-auto"></div>
+                  <div className="rounded-lg overflow-hidden bg-slate-50">
+                    <StandardLoader variant="section" />
                   </div>
                 ) : (
                   <div className="text-center py-6 space-y-3">

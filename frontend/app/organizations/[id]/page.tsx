@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { Organization, getOrganization, createSection } from "@/lib/api";
+import { Organization, getOrganization, createSection, isNetworkApiError, sortSectionsByName } from "@/lib/api";
 import SectionAccordion from "@/components/SectionAccordion";
 import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useAuth } from "@/lib/AuthContext";
 import {
   FieldError,
@@ -31,6 +33,7 @@ export default function OrganizationDetailPage() {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
 
   // Add Section modal state
   const [showAddSection, setShowAddSection] = useState(false);
@@ -39,16 +42,45 @@ export default function OrganizationDetailPage() {
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionError, setSectionError] = useState<string | null>(null);
   const [sectionNameError, setSectionNameError] = useState<string | null>(null);
+  const isClosingAddSectionRef = useRef(false);
+
+  const openAddSectionModal = () => {
+    isClosingAddSectionRef.current = false;
+    setSectionName("");
+    setSectionHead("");
+    setSectionError(null);
+    setSectionNameError(null);
+    setShowAddSection(true);
+  };
+
+  const closeAddSectionModal = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    isClosingAddSectionRef.current = true;
+    setShowAddSection(false);
+    setSectionName("");
+    setSectionHead("");
+    setSectionError(null);
+    setSectionNameError(null);
+  };
 
   const fetchOrganization = useCallback(async () => {
+    setError(null);
+    setNetworkError(false);
     try {
       const id = Number(params.id);
       const org = await getOrganization(id);
       setOrganization(org);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load organization",
-      );
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setError(
+          err instanceof Error ? err.message : "Failed to load organization",
+        );
+      }
     }
   }, [params.id]);
 
@@ -93,7 +125,26 @@ export default function OrganizationDetailPage() {
     }
   };
 
+  useConnectionRecovery(() => {
+    if (params.id) {
+      void fetchOrganization();
+    }
+  });
+
   if (loading) return <StandardLoader />;
+
+  if (networkError && !organization) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={async () => {
+          setLoading(true);
+          await fetchOrganization();
+          setLoading(false);
+        }}
+      />
+    );
+  }
 
   if (error || !organization) {
     return (
@@ -115,13 +166,14 @@ export default function OrganizationDetailPage() {
 
   const typeConfig = orgTypeConfig[organization.org_type || "OTHER"];
 
-  // Filter sections for ADMIN users to only show sections created by ORG_ADMINs
-  const filteredSections =
+  // Filter sections for ADMIN users to only show sections created by ORG_ADMINs, sorted alphabetically by name
+  const filteredSections = sortSectionsByName(
     user?.role === "ADMIN"
       ? organization.sections?.filter(
           (section) => section.created_by_role === "ORG_ADMIN",
         ) || []
-      : organization.sections || [];
+      : organization.sections || [],
+  );
 
   // Filter out fulfilled needs from sections for public display
   const sectionsWithUnfulfilledNeeds =
@@ -390,8 +442,8 @@ export default function OrganizationDetailPage() {
           <h2 className="text-xl font-bold text-gray-900">Sections & Needs</h2>
           {isOrgAdmin && (
             <button
-              onClick={() => setShowAddSection(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+              onClick={openAddSectionModal}
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 text-sm font-medium leading-none whitespace-nowrap text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
             >
               <svg
                 className="w-4 h-4"
@@ -445,8 +497,8 @@ export default function OrganizationDetailPage() {
             </p>
             {isOrgAdmin && (
               <button
-                onClick={() => setShowAddSection(true)}
-                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                onClick={openAddSectionModal}
+                className="btn btn-primary"
               >
                 Add First Section
               </button>
@@ -462,10 +514,10 @@ export default function OrganizationDetailPage() {
             {/* Backdrop */}
             <div
               className="fixed inset-0 bg-black/30 transition-opacity"
-              onClick={() => {
-                setShowAddSection(false);
-                setSectionError(null);
+              onMouseDown={() => {
+                isClosingAddSectionRef.current = true;
               }}
+              onClick={closeAddSectionModal}
             />
 
             {/* Modal */}
@@ -506,11 +558,22 @@ export default function OrganizationDetailPage() {
                         );
                       }
                     }}
-                    onBlur={() =>
+                    onFocus={() => {
+                      isClosingAddSectionRef.current = false;
+                    }}
+                    onBlur={(e) => {
+                      if (
+                        isClosingAddSectionRef.current ||
+                        (e.relatedTarget as HTMLElement | null)?.getAttribute?.(
+                          "data-modal-close",
+                        ) === "true"
+                      ) {
+                        return;
+                      }
                       setSectionNameError(
                         sectionName.trim() ? null : "Section name is required.",
-                      )
-                    }
+                      );
+                    }}
                   />
                   <FieldError
                     id="org-add-section-name-error"
@@ -544,18 +607,19 @@ export default function OrganizationDetailPage() {
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowAddSection(false);
-                      setSectionError(null);
+                    data-modal-close="true"
+                    onMouseDown={() => {
+                      isClosingAddSectionRef.current = true;
                     }}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                    onClick={closeAddSectionModal}
+                    className="btn btn-secondary"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={sectionSaving}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                    className="btn btn-primary disabled:opacity-50"
                   >
                     {sectionSaving ? "Creating..." : "Create Section"}
                   </button>

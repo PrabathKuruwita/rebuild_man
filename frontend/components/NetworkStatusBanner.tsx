@@ -5,7 +5,8 @@ import { Wifi, WifiOff, RefreshCw } from "lucide-react";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
 
 export default function NetworkStatusBanner() {
-  const { isOnline, browserOffline } = useNetworkStatus();
+  const { isOnline, browserOffline, isRetrying, retryConnection } =
+    useNetworkStatus();
   const [justRestored, setJustRestored] = useState(false);
   const wasOfflineRef = useRef(false);
 
@@ -33,21 +34,24 @@ export default function NetworkStatusBanner() {
       <div
         role="status"
         aria-live="polite"
-        className="w-full bg-rose-600 text-white px-4 py-2.5 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-center gap-3 shadow-md z-[1500] relative"
+        className="w-full bg-rose-50 border-b border-rose-200 text-rose-800 px-4 py-2 text-xs sm:text-sm font-medium flex flex-wrap items-center justify-between gap-2"
       >
         <span className="inline-flex items-center gap-2">
-          <WifiOff size={16} className="shrink-0" />
-          {browserOffline
-            ? "You are currently offline. Some actions may fail until your internet connection returns."
-            : "Unable to reach the server. Please check your connection or retry."}
+          <WifiOff size={15} className="shrink-0 text-rose-600" />
+          <span>
+            {browserOffline
+              ? "Lost connection — you are offline. Unsaved form entries are preserved."
+              : "Lost connection — unable to reach the server. Unsaved form entries are preserved."}
+          </span>
         </span>
         <button
           type="button"
-          onClick={() => window.location.reload()}
-          className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-md text-xs font-semibold transition cursor-pointer"
+          disabled={isRetrying}
+          onClick={() => void retryConnection()}
+          className="inline-flex items-center justify-center gap-1.5 h-7 px-3 bg-white hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-md text-xs font-semibold leading-none whitespace-nowrap transition cursor-pointer disabled:opacity-60"
         >
           <RefreshCw size={12} />
-          Retry
+          {isRetrying ? "Checking..." : "Retry"}
         </button>
       </div>
     );
@@ -57,10 +61,10 @@ export default function NetworkStatusBanner() {
     <div
       role="status"
       aria-live="polite"
-      className="w-full bg-emerald-600 text-white px-4 py-2 text-xs sm:text-sm font-medium flex items-center justify-center gap-2 shadow-sm z-[1500] relative"
+      className="w-full bg-emerald-50 border-b border-emerald-200 text-emerald-800 px-4 py-2 text-xs sm:text-sm font-medium flex items-center justify-center gap-2"
     >
-      <Wifi size={16} className="shrink-0" />
-      <span>Connection restored.</span>
+      <Wifi size={15} className="shrink-0 text-emerald-600" />
+      <span>Connection restored. Syncing latest data...</span>
     </div>
   );
 }

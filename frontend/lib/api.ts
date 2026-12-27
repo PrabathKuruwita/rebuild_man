@@ -12,6 +12,7 @@ export class ApiError extends Error {
   fieldErrors: Record<string, string>;
   isNetworkError: boolean;
   isTimeout: boolean;
+  code: string;
 
   constructor(
     message: string,
@@ -19,6 +20,7 @@ export class ApiError extends Error {
     fieldErrors: Record<string, string> = {},
     isNetworkError = false,
     isTimeout = false,
+    code = "",
   ) {
     super(message);
     this.name = "ApiError";
@@ -26,21 +28,171 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors;
     this.isNetworkError = isNetworkError;
     this.isTimeout = isTimeout;
+    this.code = code;
+  }
+}
+
+let apiOfflineFlag =
+  typeof navigator !== "undefined" ? !navigator.onLine : false;
+
+export function setOfflineMode(offline: boolean) {
+  apiOfflineFlag = offline;
+}
+
+export function isCurrentlyOffline(): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return true;
+  }
+  return apiOfflineFlag;
+}
+
+export function isOfflineError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "OFFLINE";
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("offline", () => {
+    apiOfflineFlag = true;
+  });
+}
+
+export function isNetworkApiError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.isNetworkError || err.isTimeout || err.code === "OFFLINE";
+  }
+  if (err instanceof TypeError) {
+    return true;
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return true;
+  }
+  return false;
+}
+
+const EXTERNAL_CONNECTIVITY_PROBES = [
+  "https://www.gstatic.com/generate_204",
+  "https://www.cloudflare.com/cdn-cgi/trace",
+];
+
+export function isLoopbackEnvironment(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  const pageIsLoopback =
+    host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  const apiIsLoopback =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(
+      API_BASE_URL,
+    ) || API_BASE_URL.startsWith("/");
+  return pageIsLoopback && apiIsLoopback;
+}
+
+async function probeSingleExternalUrl(
+  url: string,
+  timeoutMs: number,
+): Promise<void> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await fetch(url, {
+      method: "GET",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function checkInternetReachability(timeoutMs = 5000): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return false;
+  }
+  try {
+    await Promise.any(
+      EXTERNAL_CONNECTIVITY_PROBES.map((url) =>
+        probeSingleExternalUrl(url, timeoutMs),
+      ),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pure connectivity probe returning true when both internet (on loopback dev
+ * hosts) and the backend API respond. State transitions and failure debouncing
+ * are managed centrally by useNetworkStatus.ts.
+ */
+export async function checkServerConnectivity(
+  timeoutMs = 5000,
+): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return false;
+  }
+
+  // On localhost dev environments (e.g. Docker/WSL loopback), turning off Wi-Fi
+  // leaves localhost:8000 returning 200 OK while navigator.onLine may stay true.
+  // Verify actual external internet reachability so real disconnects are caught.
+  if (isLoopbackEnvironment()) {
+    const hasInternet = await checkInternetReachability(timeoutMs);
+    if (!hasInternet) {
+      return false;
+    }
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/theme/`,
+      {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      },
+      timeoutMs,
+      true,
+    );
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
   }
 }
 
 function dispatchNetworkStatus(reachable: boolean) {
   if (typeof window === "undefined") return;
+  apiOfflineFlag = !reachable;
   window.dispatchEvent(
     new CustomEvent("api:network_status", { detail: { reachable } }),
   );
+}
+
+function dispatchNetworkSuspect() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("api:network_suspect"));
 }
 
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
   timeoutMs = 15000,
+  allowWhenOffline = false,
 ): Promise<Response> {
+  if (!allowWhenOffline && isCurrentlyOffline()) {
+    dispatchNetworkStatus(false);
+    throw new ApiError(
+      "No internet connection. Operations are paused until you are back online.",
+      0,
+      {},
+      true,
+      false,
+      "OFFLINE",
+    );
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -60,12 +212,37 @@ async function fetchWithTimeout(
       ...options,
       signal: controller.signal,
     });
-    dispatchNetworkStatus(true);
+    if (
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+    ) {
+      if (!allowWhenOffline) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          dispatchNetworkStatus(false);
+        } else {
+          dispatchNetworkSuspect();
+        }
+      }
+    } else if (!allowWhenOffline && (!isLoopbackEnvironment() || !apiOfflineFlag)) {
+      // On loopback hosts, do not let a local 200 OK override a confirmed internet outage.
+      // Full recovery is verified exclusively via checkServerConnectivity().
+      apiOfflineFlag = false;
+      if (!isLoopbackEnvironment()) {
+        dispatchNetworkStatus(true);
+      }
+    }
     return response;
   } catch (err: unknown) {
     const isAbort = err instanceof Error && err.name === "AbortError";
-    if (!callerSignal?.aborted) {
-      dispatchNetworkStatus(false);
+    if (!callerSignal?.aborted && !allowWhenOffline) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        dispatchNetworkStatus(false);
+      } else {
+        // Trigger a confirmed connectivity probe instead of locking the entire app
+        // on a single transient reload, slow query, or navigation-canceled fetch.
+        dispatchNetworkSuspect();
+      }
     }
     if (isAbort) {
       throw new ApiError(
@@ -74,14 +251,16 @@ async function fetchWithTimeout(
         {},
         true,
         true,
+        "TIMEOUT",
       );
     }
     throw new ApiError(
-      "Unable to reach the server. Please check your internet connection.",
+      "No internet connection. Operations are paused until you are back online.",
       0,
       {},
       true,
       false,
+      "OFFLINE",
     );
   } finally {
     clearTimeout(timeoutId);
@@ -200,6 +379,16 @@ export interface Section {
   created_by?: number;
   created_by_username?: string;
   created_by_role?: "ADMIN" | "ORG_ADMIN" | "DONOR";
+}
+
+/** Sort sections alphabetically by name (case-insensitive, natural numeric order). */
+export function sortSectionsByName<T extends { name: string }>(sections: T[]): T[] {
+  return [...sections].sort((a, b) =>
+    (a.name || "").trim().localeCompare((b.name || "").trim(), undefined, {
+      sensitivity: "base",
+      numeric: true,
+    }),
+  );
 }
 
 export interface Organization {
@@ -1138,24 +1327,24 @@ export const createNewsBroadcast = async (
       token = localStorage.getItem("accessToken");
     }
 
-    let response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+    let response = await fetchWithTimeout(`${API_BASE_URL}/broadcasts/`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: formData,
-    });
+    }, 30000);
 
     if (response.status === 401 && typeof window !== "undefined") {
       const newToken = await refreshAccessToken();
       if (newToken) {
-        response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+        response = await fetchWithTimeout(`${API_BASE_URL}/broadcasts/`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${newToken}`,
           },
           body: formData,
-        });
+        }, 30000);
       }
     }
 
@@ -1308,7 +1497,7 @@ export interface SubmitIssueReportInput {
 }
 
 export const getIssueChallenge = async (): Promise<IssueChallengeResponse> => {
-  const response = await fetch(`${API_BASE_URL}/issue-reports/challenge/`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/challenge/`, {
     method: "GET",
     cache: "no-store",
   });
@@ -1368,24 +1557,24 @@ export const submitIssueReport = async (
     token = localStorage.getItem("accessToken");
   }
 
-  let response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+  let response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/`, {
     method: "POST",
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: formData,
-  });
+  }, 30000);
 
   // If access token expired while logged in, attempt refresh once; if guest, leave unauthenticated
   if (response.status === 401 && token && typeof window !== "undefined") {
     const newToken = await refreshAccessToken();
-    response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+    response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/`, {
       method: "POST",
       headers: {
         ...(newToken ? { Authorization: `Bearer ${newToken}` } : {}),
       },
       body: formData,
-    });
+    }, 30000);
   }
 
   if (!response.ok) {
@@ -1482,7 +1671,7 @@ export interface PlatformTheme {
 }
 
 export const getPlatformTheme = async (): Promise<PlatformTheme> => {
-  const response = await fetch(`${API_BASE_URL}/theme/`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/theme/`, {
     method: "GET",
     cache: "no-store",
     headers: { Accept: "application/json" },

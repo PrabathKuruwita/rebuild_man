@@ -8,8 +8,11 @@ import {
   inviteOrgAdmin,
   Organization,
   User,
+  isNetworkApiError,
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useRouter } from "next/navigation";
 import { Mail, UserPlus, Eye, EyeOff, Phone, Users } from "lucide-react";
 import {
@@ -26,6 +29,8 @@ export default function ManageAdminsPage() {
   const [admins, setAdmins] = useState<User[]>([]);
   const [org, setOrg] = useState<Organization | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [error, setError] = useState("");
 
   const [isInviting, setIsInviting] = useState(false);
@@ -71,6 +76,9 @@ export default function ManageAdminsPage() {
     }
 
     const fetchAdmins = async () => {
+      setIsLoading(true);
+      setNetworkError(false);
+      setError("");
       try {
         const orgs = await getOrganizations();
         if (orgs && orgs.length > 0) {
@@ -81,14 +89,22 @@ export default function ManageAdminsPage() {
         }
       } catch (err) {
         console.error(err);
-        setError("Failed to load admins.");
+        if (isNetworkApiError(err)) {
+          setNetworkError(true);
+        } else {
+          setError("Failed to load admins.");
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchAdmins();
-  }, [user, router]);
+  }, [user, router, retryTick]);
+
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,6 +151,15 @@ export default function ManageAdminsPage() {
 
   if (isLoading) {
     return <StandardLoader />;
+  }
+
+  if (networkError && admins.length === 0) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
   }
 
   return (
@@ -452,7 +477,7 @@ export default function ManageAdminsPage() {
               <button
                 type="submit"
                 disabled={isInviting}
-                className="w-full py-2 px-4 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 mt-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                className="w-full h-10 px-4 bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 mt-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isInviting ? (
                   "Sending Invite..."

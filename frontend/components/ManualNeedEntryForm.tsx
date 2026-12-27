@@ -7,6 +7,7 @@ import {
   Organization,
   unitLabels,
 } from "@/lib/api";
+import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
 
 interface ManualNeedEntryFormProps {
@@ -224,7 +225,9 @@ export default function ManualNeedEntryForm({
                   Organization <span className="text-red-500">*</span>
                 </label>
                 {loadingOrgs ? (
-                  <div className="h-10 bg-gray-100 rounded-lg animate-pulse" />
+                  <div className="rounded-lg border border-gray-200 overflow-hidden bg-slate-50">
+                    <StandardLoader variant="section" />
+                  </div>
                 ) : organizations.length === 0 ? (
                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
                     No organizations found. Please create an organization first.
@@ -259,7 +262,7 @@ export default function ManualNeedEntryForm({
                   disabled={!form.organization_id || sections.length === 0}
                   aria-label="Section"
                   title="Section"
-                  className="form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="form-select"
                 >
                   <option value="">
                     {!form.organization_id
@@ -416,7 +419,7 @@ export default function ManualNeedEntryForm({
                       }))
                     }
                     aria-label="Unit"
-                    className="form-select w-full bg-white text-gray-900"
+                    className="form-select"
                   >
                     {Object.entries(unitLabels).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -485,31 +488,10 @@ export default function ManualNeedEntryForm({
             <button
               onClick={() => submitForm()}
               disabled={submitting || loadingOrgs}
-              className="bg-primary hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
-                  Saving…
-                </>
+                "Saving…"
               ) : (
                 <>
                   <svg

@@ -363,6 +363,12 @@ class SectionSerializer(serializers.ModelSerializer):
 class OrganizationSerializer(serializers.ModelSerializer):
     sections = SectionSerializer(many=True, read_only=True)
     admins = serializers.SerializerMethodField()
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=2000,
+        error_messages={'max_length': 'Description cannot exceed 2000 characters.'},
+    )
 
     class Meta:
         model = Organization

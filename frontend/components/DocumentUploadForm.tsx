@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { UploadCloud, CheckCircle2, Loader2 } from "lucide-react";
+import { UploadCloud, CheckCircle2, WifiOff } from "lucide-react";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
+import { isNetworkApiError } from "@/lib/api";
 
 interface DocumentUploadFormProps {
   onUpload: (file: File) => Promise<void>;
@@ -13,6 +15,7 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const { isOffline } = useNetworkStatus();
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -49,7 +52,7 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
   };
 
   const handleSubmit = async () => {
-    if (!file) return;
+    if (!file || isOffline) return;
 
     setIsUploading(true);
     setError(null);
@@ -61,7 +64,13 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
         inputRef.current.value = "";
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      if (isNetworkApiError(err)) {
+        setError(
+          "Lost connection while uploading. Your selected PDF is preserved — check your connection and try again.",
+        );
+      } else {
+        setError(err instanceof Error ? err.message : "Upload failed");
+      }
     } finally {
       setIsUploading(false);
     }
@@ -119,6 +128,19 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
         )}
       </div>
 
+      {isOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mt-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-medium flex items-center gap-2"
+        >
+          <WifiOff className="w-3.5 h-3.5 shrink-0 text-amber-600" />
+          <span>
+            You are offline. Your selected PDF is preserved — reconnect before uploading.
+          </span>
+        </div>
+      )}
+
       {error && (
         <div className="mt-3 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700 font-medium">
           {error}
@@ -130,17 +152,10 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={isUploading}
-            className="flex-1 px-3 py-1.5 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            disabled={isUploading || isOffline}
+            className="flex-1 h-9 px-3 bg-primary text-white rounded-lg text-xs font-semibold leading-none whitespace-nowrap hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center transition-colors cursor-pointer"
           >
-            {isUploading ? (
-              <span className="flex items-center justify-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Processing...
-              </span>
-            ) : (
-              "Upload & Process"
-            )}
+            {isUploading ? "Processing..." : "Upload & Process"}
           </button>
           <button
             type="button"

@@ -261,7 +261,7 @@ export default function ContactPage() {
                   id="contact-topic"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                  className="form-select"
                 >
                   {INQUIRY_TOPICS.map((item) => (
                     <option key={item.value} value={item.value}>

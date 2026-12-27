@@ -8,6 +8,7 @@ import {
   getNeeds,
   getOrganizations,
   Organization,
+  isNetworkApiError,
 } from "@/lib/api";
 import {
   HeartHandshake,
@@ -24,6 +25,8 @@ import {
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import AnimatedStat from "@/components/AnimatedStat";
 import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import AnalyticsLineChart from "@/components/AnalyticsLineChart";
 import PublicPageFooter from "@/components/PublicPageFooter";
 
@@ -48,14 +51,18 @@ export default function ImpactPage() {
     districts: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     async function loadImpactData() {
+      setLoading(true);
+      setNetworkError(false);
       try {
         const [statsData, orgsData, needsData] = await Promise.all([
-          getSystemStats().catch(() => null),
-          getOrganizations(true).catch(() => []),
-          getNeeds(undefined, false, true).catch(() => []),
+          getSystemStats(),
+          getOrganizations(true),
+          getNeeds(undefined, false, true),
         ]);
 
         setStats(statsData);
@@ -133,15 +140,31 @@ export default function ImpactPage() {
 
         setSuccessStories(storiesList);
       } catch (error) {
+        if (isNetworkApiError(error)) {
+          setNetworkError(true);
+        }
         console.error("Failed to load impact data", error);
       } finally {
         setLoading(false);
       }
     }
     loadImpactData();
-  }, []);
+  }, [retryTick]);
+
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
 
   if (loading) return <StandardLoader />;
+
+  if (networkError && !stats && organizations.length === 0) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
+  }
 
   // Calculate real stats based on active platform data
   const provinces = stats ? stats.provinces_covered : 0;
