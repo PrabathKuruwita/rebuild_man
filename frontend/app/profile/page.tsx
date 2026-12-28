@@ -71,7 +71,7 @@ export default function ProfilePage() {
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-slate-900 truncate">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
                   {displayName}
                 </h1>
                 <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">

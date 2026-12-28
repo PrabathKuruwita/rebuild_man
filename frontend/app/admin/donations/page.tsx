@@ -1484,7 +1484,7 @@ function DonationsContent() {
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
-        <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
           Donation Management
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">

@@ -104,7 +104,7 @@ export default function AnalyticsLineChart({
     return (
       <div
         className={`w-full ${
-          compact ? "h-60" : "h-80"
+          compact ? "flex-1 min-h-[340px]" : "h-80"
         } flex items-center justify-center bg-slate-50 rounded-xl border border-slate-200`}
       >
         <Activity className="text-slate-300 w-6 h-6" />
@@ -140,7 +140,7 @@ export default function AnalyticsLineChart({
         )}
         <div
           className={`w-full ${
-            compact ? "h-60" : "h-64 sm:h-72"
+            compact ? "flex-1 min-h-[340px]" : "h-64 sm:h-72"
           } flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-200 border-dashed p-4`}
         >
           <div className="w-9 h-9 bg-white rounded-lg border border-slate-200 flex items-center justify-center mb-2">
@@ -160,16 +160,16 @@ export default function AnalyticsLineChart({
   return (
     <div className="w-full flex flex-col h-full">
       {compact ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+        <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
               Metric: Units Pledged vs Fulfilled
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
               Last 6 Months
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600">
+          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600 shrink-0 whitespace-nowrap">
             <span className="flex items-center gap-1.5">
               <span className="w-3.5 h-[2.5px] rounded-full bg-[#6366f1] inline-block" />
               Pledged
@@ -219,11 +219,11 @@ export default function AnalyticsLineChart({
       )}
 
       <div
-        className={`flex-grow w-full ${
-          compact ? "h-60" : "h-[260px] sm:h-[300px]"
+        className={`w-full ${
+          compact ? "flex-1 min-h-[340px]" : "flex-grow h-[260px] sm:h-[300px]"
         }`}
       >
-        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
+        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={compact ? 340 : 260}>
           <LineChart
             data={chartData}
             margin={{ top: 10, right: 16, left: 10, bottom: 20 }}

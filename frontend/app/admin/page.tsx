@@ -12,6 +12,7 @@ import {
   Donation,
   unitLabels,
   isNetworkApiError,
+  isCurrentlyOffline,
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
@@ -33,7 +34,6 @@ import {
   TrendingUp,
   Eye,
   X,
-  Palette,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -48,7 +48,6 @@ import { useTheme } from "@/lib/ThemeContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
-import AdminPaletteModal from "@/components/AdminPaletteModal";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -57,7 +56,6 @@ export default function AdminDashboard() {
   const isDark = theme === "dark";
 
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState(false);
-  const [isPaletteModalOpen, setIsPaletteModalOpen] = useState(false);
   const [activeAnalyticsTab, setActiveAnalyticsTab] = useState<"trend" | "regional">("trend");
   const [activeImpactTab, setActiveImpactTab] = useState<"donors" | "stories">("donors");
   const [quickViewNeed, setQuickViewNeed] = useState<NeedItem | null>(null);
@@ -76,7 +74,15 @@ export default function AdminDashboard() {
   const [criticalNeeds, setCriticalNeeds] = useState<NeedItem[]>([]);
   const [monthlyImpact, setMonthlyImpact] = useState<{ label: string; value: number }[]>([]);
   const [districtImpact, setDistrictImpact] = useState<{ district: string; received: number; requested: number }[]>([]);
-  const [stories, setStories] = useState<{ title: string; body: string; progress: number }[]>([]);
+  const [stories, setStories] = useState<
+    {
+      id: number;
+      title: string;
+      body: string;
+      progress: number;
+      dateLabel: string;
+    }[]
+  >([]);
   const [latestSuccessfulDonations, setLatestSuccessfulDonations] = useState<Donation[]>([]);
   const [impactStats, setImpactStats] = useState({
     totalDonations: 0,
@@ -112,15 +118,18 @@ export default function AdminDashboard() {
   }, [user, authLoading, router]);
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
+    const fetchDashboardData = async (silent = false) => {
       if (authLoading || !user || user.role !== "ADMIN") return;
+      if (silent && isCurrentlyOffline()) return;
 
       const token = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
       const refreshToken = typeof window !== "undefined" ? localStorage.getItem("refreshToken") : null;
       if (!token && !refreshToken) return;
 
       try {
-        setIsLoading(true);
+        if (!silent) {
+          setIsLoading(true);
+        }
         setError("");
         setNetworkError(false);
 
@@ -218,25 +227,80 @@ export default function AdminDashboard() {
             received: data.received,
             requested: data.requested,
           }))
-          .sort((a, b) => b.received - a.received)
-          .slice(0, 6);
+          .sort(
+            (a, b) =>
+              b.received - a.received ||
+              a.district.localeCompare(b.district),
+          );
         setDistrictImpact(district);
 
-        // 3. Impact Stories (only with real donor support)
+        // 3. Impact Stories (dynamically derived from real needs & latest FULFILLED donations)
+        const lastFulfilledByNeed = new Map<number, number>();
+        const donorTypesByNeed = new Map<number, Set<string>>();
+        for (const donation of successfulDonations) {
+          const ts = new Date(donation.created_at).getTime();
+          const prevTs = lastFulfilledByNeed.get(donation.need_item) || 0;
+          if (!Number.isNaN(ts) && ts > prevTs) {
+            lastFulfilledByNeed.set(donation.need_item, ts);
+          }
+          const types = donorTypesByNeed.get(donation.need_item) || new Set<string>();
+          if (donation.donor_type) {
+            types.add(donation.donor_type);
+          }
+          donorTypesByNeed.set(donation.need_item, types);
+        }
+
         const topNeeds = allNeeds
           .filter((n) => n.quantity_required > 0 && n.quantity_received > 0)
-          .map((n) => ({
-            name: n.name,
-            progress: Math.round((n.quantity_received / n.quantity_required) * 100),
-            orgName: n.section_detail?.organization_name || "the community",
-          }))
-          .sort((a, b) => b.progress - a.progress)
-          .slice(0, 3);
+          .map((n) => {
+            const progress = Math.round(
+              (n.quantity_received / n.quantity_required) * 100,
+            );
+            const fallbackTs = new Date(n.created_at).getTime();
+            const lastFulfilledAt =
+              lastFulfilledByNeed.get(n.id) ||
+              (Number.isNaN(fallbackTs) ? 0 : fallbackTs);
+            const types = donorTypesByNeed.get(n.id);
+            const hasPrivate = types?.has("private") ?? false;
+            const hasOrg = types?.has("organization") ?? false;
+            const sourceText =
+              hasPrivate && hasOrg
+                ? "community and institutional donations"
+                : hasOrg
+                  ? "institutional donations"
+                  : "community donations";
+            return {
+              id: n.id,
+              name: n.name,
+              progress,
+              received: n.quantity_received,
+              required: n.quantity_required,
+              orgName: n.section_detail?.organization_name || "the community",
+              lastFulfilledAt,
+              sourceText,
+            };
+          })
+          .sort((a, b) => {
+            // Prioritize completed (>=100%) needs first, then newest fulfillment activity, then highest progress
+            const aDone = a.progress >= 100 ? 1 : 0;
+            const bDone = b.progress >= 100 ? 1 : 0;
+            if (bDone !== aDone) return bDone - aDone;
+            if (b.lastFulfilledAt !== a.lastFulfilledAt) {
+              return b.lastFulfilledAt - a.lastFulfilledAt;
+            }
+            return b.progress - a.progress;
+          })
+          .slice(0, 5);
 
-        const storiesList = topNeeds.map((item, index) => ({
-          title: `Success Story ${index + 1}`,
-          body: `${item.name} for ${item.orgName} reached ${item.progress}% coverage through community and institutional donations.`,
+        const storiesList = topNeeds.map((item) => ({
+          id: item.id,
+          title: item.name,
+          body: `${item.received.toLocaleString()}/${item.required.toLocaleString()} units fulfilled for ${item.orgName} through ${item.sourceText}.`,
           progress: item.progress,
+          dateLabel:
+            item.lastFulfilledAt > 0
+              ? new Date(item.lastFulfilledAt).toLocaleDateString()
+              : "",
         }));
 
         setStories(storiesList);
@@ -334,19 +398,36 @@ export default function AdminDashboard() {
         if (msg.includes("Authentication required") || msg.includes("Session expired")) {
           return;
         }
-        if (isNetworkApiError(err)) {
-          setNetworkError(true);
+        if (!silent) {
+          if (isNetworkApiError(err)) {
+            setNetworkError(true);
+          }
+          setError(
+            err instanceof Error ? err.message : "Failed to fetch dashboard data",
+          );
+          console.error("Dashboard error:", err);
         }
-        setError(
-          err instanceof Error ? err.message : "Failed to fetch dashboard data",
-        );
-        console.error("Dashboard error:", err);
       } finally {
-        setIsLoading(false);
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
     };
 
-    fetchDashboardData();
+    void fetchDashboardData(false);
+
+    // Periodically refresh live stats & success stories while tab is visible and online
+    const interval = setInterval(() => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "visible" &&
+        !isCurrentlyOffline()
+      ) {
+        void fetchDashboardData(true);
+      }
+    }, 30000);
+
+    return () => clearInterval(interval);
   }, [user, authLoading, retryTick]);
 
   useConnectionRecovery(() => {
@@ -380,7 +461,7 @@ export default function AdminDashboard() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 Admin Dashboard
               </h1>
               <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
@@ -402,16 +483,6 @@ export default function AdminDashboard() {
                 <span>{stats.unfulfilledCriticalNeeds} Critical Needs</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </Link>
-            )}
-            {user?.role === "ADMIN" && (
-              <button
-                type="button"
-                onClick={() => setIsPaletteModalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <span>Color Palette</span>
-              </button>
             )}
             <button
               type="button"
@@ -436,7 +507,9 @@ export default function AdminDashboard() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Total Needs
                 </span>
-                <ClipboardList className="w-4 h-4 text-slate-400 shrink-0" />
+                <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center shrink-0">
+                  <ClipboardList className="w-4 h-4" />
+                </span>
               </div>
               <div className="mt-2">
                 <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -453,7 +526,9 @@ export default function AdminDashboard() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Supplies Delivered
                 </span>
-                <PackageCheck className="w-4 h-4 text-slate-400 shrink-0" />
+                <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/70 flex items-center justify-center shrink-0">
+                  <PackageCheck className="w-4 h-4" />
+                </span>
               </div>
               <div className="mt-2">
                 <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -471,7 +546,9 @@ export default function AdminDashboard() {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     Fulfillment Rate
                   </span>
-                  <TrendingUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4" />
+                  </span>
                 </div>
                 <div className="mt-2">
                   <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -495,7 +572,9 @@ export default function AdminDashboard() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Total Pledges
                 </span>
-                <HeartHandshake className="w-4 h-4 text-slate-400 shrink-0" />
+                <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0">
+                  <HeartHandshake className="w-4 h-4" />
+                </span>
               </div>
               <div className="mt-2">
                 <div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -522,9 +601,9 @@ export default function AdminDashboard() {
                   <span className="text-xs text-slate-500">Registered facilities</span>
                 </div>
               </div>
-              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                <Building2 className="w-4 h-4 text-slate-400" />
-              </div>
+              <span className="w-8 h-8 rounded-lg bg-cyan-50 text-cyan-600 border border-cyan-200/70 flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4" />
+              </span>
             </div>
 
             <div className="px-5 py-3.5 flex items-center justify-between gap-3">
@@ -539,9 +618,9 @@ export default function AdminDashboard() {
                   <span className="text-xs text-slate-500">Departments tracked</span>
                 </div>
               </div>
-              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4 text-slate-400" />
-              </div>
+              <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/70 flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" />
+              </span>
             </div>
 
             <div className="px-5 py-3.5 flex items-center justify-between gap-3">
@@ -558,9 +637,9 @@ export default function AdminDashboard() {
                   </span>
                 </div>
               </div>
-              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4 text-slate-400" />
-              </div>
+              <span className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 border border-violet-200/70 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" />
+              </span>
             </div>
           </div>
         </div>
@@ -647,7 +726,9 @@ export default function AdminDashboard() {
                     <span className="text-xl font-bold text-slate-900 tabular-nums">
                       {stats.activeDonors.toLocaleString()}
                     </span>
-                    <Users className="w-4 h-4 text-slate-400" />
+                    <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 border border-sky-200/70 flex items-center justify-center shrink-0">
+                      <Users className="w-4 h-4" />
+                    </span>
                   </div>
                 </div>
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
@@ -658,7 +739,9 @@ export default function AdminDashboard() {
                     <span className="text-xl font-bold text-slate-900 tabular-nums">
                       {impactStats.totalDonations.toLocaleString()}
                     </span>
-                    <HeartHandshake className="w-4 h-4 text-slate-400" />
+                    <span className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 border border-orange-200/70 flex items-center justify-center shrink-0">
+                      <HeartHandshake className="w-4 h-4" />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -680,7 +763,9 @@ export default function AdminDashboard() {
                 </div>
                 <div className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <span className="text-slate-600 font-medium flex items-center gap-1.5">
-                    <MapIcon className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="w-6 h-6 rounded-md bg-teal-50 text-teal-600 border border-teal-200/70 flex items-center justify-center shrink-0">
+                      <MapIcon className="w-3.5 h-3.5" />
+                    </span>
                     Provinces Monitored
                   </span>
                   <span className="font-semibold text-slate-800 tabular-nums">
@@ -701,14 +786,14 @@ export default function AdminDashboard() {
                 Donation Impact Analytics
               </h2>
 
-              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => setActiveAnalyticsTab("trend")}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeAnalyticsTab === "trend"
-                      ? "bg-white text-slate-900 font-semibold"
-                      : "text-slate-500 hover:text-slate-800 font-medium"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Donation Trend
@@ -716,10 +801,10 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveAnalyticsTab("regional")}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeAnalyticsTab === "regional"
-                      ? "bg-white text-slate-900 font-semibold"
-                      : "text-slate-500 hover:text-slate-800 font-medium"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Regional Distribution
@@ -727,10 +812,11 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="p-5 flex-1">
+            <div className="p-5 flex-1 flex flex-col">
+              <div className="flex-1 min-h-[256px] flex flex-col">
               {activeAnalyticsTab === "trend" ? (
                 monthlyImpact.length === 0 || monthlyImpact.every((m) => m.value === 0) ? (
-                  <div className="h-52 flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  <div className="flex-1 min-h-[256px] flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                     <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />
                     <p className="font-semibold text-slate-800 text-sm">No Donation Trends Yet</p>
                     <p className="text-xs text-slate-500 mt-1">
@@ -738,8 +824,8 @@ export default function AdminDashboard() {
                     </p>
                   </div>
                 ) : (
-                  <div className="h-52 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
+                  <div className="flex-1 min-h-[256px] w-full">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={256}>
                       <LineChart
                         data={monthlyImpact}
                         margin={{ top: 10, right: 16, left: 10, bottom: 20 }}
@@ -838,7 +924,7 @@ export default function AdminDashboard() {
                 )
               ) : districtImpact.length === 0 ||
                 districtImpact.every((d) => d.received === 0 && d.requested === 0) ? (
-                <div className="h-52 flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                <div className="flex-1 min-h-[256px] flex flex-col items-center justify-center text-center p-4 bg-slate-50 rounded-lg border border-dashed border-slate-200">
                   <MapIcon className="w-7 h-7 text-slate-300 mb-2" />
                   <p className="font-semibold text-slate-800 text-sm">No Regional Distribution Data</p>
                   <p className="text-xs text-slate-500 mt-1">
@@ -846,32 +932,44 @@ export default function AdminDashboard() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3.5 max-h-52 overflow-y-auto pr-1">
-                  {districtImpact.map((item) => {
-                    const actualPercent =
-                      item.requested > 0
-                        ? Math.round((item.received / item.requested) * 100)
-                        : 0;
-                    const barWidth = Math.min(100, actualPercent);
-                    return (
-                      <div key={item.district}>
-                        <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="font-medium text-slate-700">{item.district}</span>
-                          <span className="text-slate-500 font-medium tabular-nums">
-                            {item.received.toLocaleString()} / {item.requested.toLocaleString()} units ({actualPercent}%)
-                          </span>
+                <div className="flex-1 min-h-[256px] max-h-[300px] overflow-y-auto pr-2">
+                  <div
+                    className={`grid grid-cols-1 gap-y-3.5 ${
+                      districtImpact.length > 6 ? "md:grid-cols-2 md:gap-x-6" : ""
+                    }`}
+                  >
+                    {districtImpact.map((item) => {
+                      const actualPercent =
+                        item.requested > 0
+                          ? Math.round((item.received / item.requested) * 100)
+                          : 0;
+                      const barWidth = Math.min(100, actualPercent);
+                      return (
+                        <div key={item.district} className="min-w-0">
+                          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                            <span
+                              className="font-medium text-slate-700 truncate"
+                              title={item.district}
+                            >
+                              {item.district}
+                            </span>
+                            <span className="text-slate-500 font-medium tabular-nums whitespace-nowrap shrink-0">
+                              {item.received.toLocaleString()} / {item.requested.toLocaleString()} units ({actualPercent}%)
+                            </span>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${barWidth}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${barWidth}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               )}
+              </div>
             </div>
 
             {/* Overall Platform Needs Coverage Compact Footer Bar */}
@@ -938,14 +1036,14 @@ export default function AdminDashboard() {
                 Impact &amp; Donors
               </h2>
 
-              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 shrink-0 whitespace-nowrap">
                 <button
                   type="button"
                   onClick={() => setActiveImpactTab("donors")}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeImpactTab === "donors"
-                      ? "bg-white text-slate-900 font-semibold"
-                      : "text-slate-500 hover:text-slate-800 font-medium"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Recent Top Donors
@@ -953,10 +1051,10 @@ export default function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveImpactTab("stories")}
-                  className={`px-3 py-1.5 text-xs rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     activeImpactTab === "stories"
-                      ? "bg-white text-slate-900 font-semibold"
-                      : "text-slate-500 hover:text-slate-800 font-medium"
+                      ? "bg-white text-slate-900 shadow-2xs"
+                      : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   Success Stories
@@ -964,7 +1062,7 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="p-4 max-h-72 overflow-y-auto flex-1">
+            <div className="p-4 h-72 overflow-y-auto flex-1">
               {activeImpactTab === "donors" ? (
                 latestSuccessfulDonations.length === 0 ? (
                   <div className="h-48 flex flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
@@ -1020,16 +1118,18 @@ export default function AdminDashboard() {
                 <div className="space-y-3">
                   {stories.map((story) => (
                     <div
-                      key={story.title}
+                      key={story.id}
                       className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <h4 className="font-semibold text-slate-900 text-sm">{story.title}</h4>
-                        <span className="text-xs font-semibold text-slate-700 tabular-nums">
+                        <h4 className="font-semibold text-slate-900 text-sm truncate">
+                          {story.title}
+                        </h4>
+                        <span className="text-xs font-semibold text-slate-700 tabular-nums shrink-0">
                           {story.progress}%
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 leading-snug mb-2.5">
+                      <p className="text-xs text-slate-600 leading-snug mb-2">
                         {story.body}
                       </p>
                       <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
@@ -1038,6 +1138,11 @@ export default function AdminDashboard() {
                           style={{ width: `${Math.min(100, story.progress)}%` }}
                         />
                       </div>
+                      {story.dateLabel && (
+                        <p className="text-[11px] text-slate-400 mt-1.5 tabular-nums">
+                          Latest fulfillment: {story.dateLabel}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1132,12 +1237,6 @@ export default function AdminDashboard() {
         isOpen={isBroadcastModalOpen}
         onClose={() => setIsBroadcastModalOpen(false)}
       />
-      {user?.role === "ADMIN" && (
-        <AdminPaletteModal
-          isOpen={isPaletteModalOpen}
-          onClose={() => setIsPaletteModalOpen(false)}
-        />
-      )}
     </div>
   );
 }

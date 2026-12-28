@@ -9,6 +9,7 @@ import PriorityFilter from "@/components/PriorityFilter";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { ClipboardList } from "lucide-react";
 
@@ -26,6 +27,8 @@ export default function NeedsContent() {
     "priority",
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   const fetchNeedsWithLoader = useCallback(async (showSpinner = true) => {
     if (showSpinner) {
@@ -109,6 +112,19 @@ export default function NeedsContent() {
     return 0;
   });
 
+  const { pageItems: paginatedNeeds, safePage } = paginateItems(
+    sortedNeeds,
+    currentPage,
+    pageSize,
+  );
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   // Stats
   const stats = {
     total: needs.length,
@@ -131,12 +147,16 @@ export default function NeedsContent() {
   }
 
   return (
-    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+    <div
+      className={`admin-flat min-h-screen bg-slate-50 font-sans ${
+        user?.role === "ADMIN" || user?.role === "ORG_ADMIN" ? "pb-8" : "pb-24"
+      }`}
+    >
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               All Needs
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -174,7 +194,10 @@ export default function NeedsContent() {
         <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <SearchBar
             value={searchQuery}
-            onChange={setSearchQuery}
+            onChange={(val) => {
+              setSearchQuery(val);
+              setCurrentPage(1);
+            }}
             placeholder="Search by need, organization, or section..."
             containerClassName="flex-1 xl:min-w-[340px]"
           />
@@ -182,7 +205,10 @@ export default function NeedsContent() {
           <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 shrink-0">
             <PriorityFilter
               selected={priorityFilter}
-              onChange={setPriorityFilter}
+              onChange={(val) => {
+                setPriorityFilter(val);
+                setCurrentPage(1);
+              }}
             />
 
             <div className="flex items-center gap-2">
@@ -192,9 +218,10 @@ export default function NeedsContent() {
               <select
                 id="sort-select"
                 value={sortBy}
-                onChange={(e) =>
-                  setSortBy(e.target.value as "priority" | "date" | "progress")
-                }
+                onChange={(e) => {
+                  setSortBy(e.target.value as "priority" | "date" | "progress");
+                  setCurrentPage(1);
+                }}
                 className="form-select w-auto min-w-[140px] cursor-pointer"
               >
                 <option value="priority">Priority</option>
@@ -224,15 +251,29 @@ export default function NeedsContent() {
 
         {/* Compact 4-Column Needs Grid */}
         {sortedNeeds.length > 0 ? (
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {sortedNeeds.map((need) => (
-              <NeedCard
-                key={need.id}
-                need={need}
-                showSection
-                organizationName={need.section_detail?.organization_name}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {paginatedNeeds.map((need) => (
+                <NeedCard
+                  key={need.id}
+                  need={need}
+                  showSection
+                  organizationName={need.section_detail?.organization_name}
+                />
+              ))}
+            </div>
+            <Pagination
+              currentPage={safePage}
+              totalItems={sortedNeeds.length}
+              pageSize={pageSize}
+              onPageChange={handlePageChange}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[8, 12, 24, 48]}
+              itemLabel="needs"
+            />
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">

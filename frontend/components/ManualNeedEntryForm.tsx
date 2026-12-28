@@ -6,7 +6,9 @@ import {
   createNeed,
   Organization,
   unitLabels,
+  sortSectionsByName,
 } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
 import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
 
@@ -33,6 +35,8 @@ export default function ManualNeedEntryForm({
   initialOrgId,
   initialSectionId,
 }: ManualNeedEntryFormProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const [form, setForm] = useState({
     ...defaultForm,
     organization_id: initialOrgId ? String(initialOrgId) : "",
@@ -47,12 +51,14 @@ export default function ManualNeedEntryForm({
   useEffect(() => {
     getOrganizations()
       .then((orgs) => {
-        setOrganizations(orgs);
+        const sortedOrgs = sortSectionsByName(orgs);
+        setOrganizations(sortedOrgs);
         const targetOrg = initialOrgId
-          ? orgs.find((o) => o.id === initialOrgId) || orgs[0]
-          : orgs.length > 0
-            ? orgs[0]
-            : undefined;
+          ? sortedOrgs.find((o) => o.id === initialOrgId) ||
+            (isAdmin ? undefined : sortedOrgs[0])
+          : isAdmin
+            ? undefined
+            : sortedOrgs[0];
 
         if (targetOrg) {
           setForm((f) => ({
@@ -70,12 +76,15 @@ export default function ManualNeedEntryForm({
         ),
       )
       .finally(() => setLoadingOrgs(false));
-  }, [initialOrgId, initialSectionId]);
+  }, [initialOrgId, initialSectionId, isAdmin]);
 
-  const selectedOrg = Array.isArray(organizations) && organizations.length > 0
-    ? organizations.find((o) => o.id.toString() === form.organization_id) || organizations[0]
-    : undefined;
-  const sections = selectedOrg?.sections ?? [];
+  const selectedOrg =
+    Array.isArray(organizations) && organizations.length > 0 && form.organization_id
+      ? organizations.find((o) => o.id.toString() === form.organization_id)
+      : undefined;
+  const sections = selectedOrg?.sections
+    ? sortSectionsByName(selectedOrg.sections)
+    : [];
 
   async function submitForm() {
     setError(null);
@@ -85,6 +94,10 @@ export default function ManualNeedEntryForm({
         ? form.quantity_required
         : parseInt(String(form.quantity_required), 10);
 
+    if (!form.organization_id) {
+      setError("Please select an organization.");
+      return;
+    }
     if (!form.section_id) {
       setError("Please select a section / department.");
       return;
@@ -232,6 +245,29 @@ export default function ManualNeedEntryForm({
                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
                     No organizations found. Please create an organization first.
                   </div>
+                ) : isAdmin ? (
+                  <select
+                    value={form.organization_id}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        organization_id: e.target.value,
+                        section_id: "",
+                      }))
+                    }
+                    required
+                    aria-label="Organization"
+                    title="Organization"
+                    className="form-select"
+                  >
+                    <option value="">Select organization…</option>
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name}
+                        {org.district ? ` — ${org.district}` : ""}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <input
                     type="text"

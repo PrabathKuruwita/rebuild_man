@@ -97,7 +97,17 @@ export default function GraphsView({
     return () => clearTimeout(t);
   }, []);
 
-  if (!isMounted) return null;
+  if (!isMounted) {
+    return (
+      <div
+        className={`w-full ${
+          compact ? "flex-1 min-h-[340px] mt-9" : "h-[280px]"
+        } flex items-center justify-center bg-slate-50 rounded-xl border border-slate-200`}
+      >
+        <BarChart3 className="text-slate-300 w-6 h-6" />
+      </div>
+    );
+  }
 
   const renderLegend = (compactMode: boolean) => (
     <div
@@ -126,7 +136,7 @@ export default function GraphsView({
   );
 
   const renderLineChart = (data: DonationAnalytics[], xLabel: string) => (
-    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
+    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={compact ? 340 : 280}>
       <LineChart
         data={data}
         margin={{ top: 10, right: 16, left: 10, bottom: 20 }}
@@ -254,17 +264,17 @@ export default function GraphsView({
     <div
       className={
         compact
-          ? "w-full"
+          ? "w-full flex-1 flex flex-col h-full"
           : "bg-white p-5 rounded-xl border border-slate-200"
       }
     >
       {compact ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+        <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
               Last 6 Months
             </span>
           </div>
@@ -289,7 +299,7 @@ export default function GraphsView({
         </div>
       )}
 
-      <div className={`${compact ? "h-60" : "h-[280px]"} w-full`}>
+      <div className={`${compact ? "flex-1 min-h-[340px]" : "h-[280px]"} w-full`}>
         {isMonthlyEmpty ? (
           <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
             <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />
@@ -311,17 +321,17 @@ export default function GraphsView({
     <div
       className={
         compact
-          ? "w-full"
+          ? "w-full flex-1 flex flex-col h-full"
           : "bg-white p-5 rounded-xl border border-slate-200"
       }
     >
       {compact ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+        <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
               Last 3 Years
             </span>
           </div>
@@ -346,7 +356,7 @@ export default function GraphsView({
         </div>
       )}
 
-      <div className={`${compact ? "h-60" : "h-[280px]"} w-full`}>
+      <div className={`${compact ? "flex-1 min-h-[340px]" : "h-[280px]"} w-full`}>
         {isYearlyEmpty ? (
           <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
             <BarChart3 className="w-7 h-7 text-slate-300 mb-2" />

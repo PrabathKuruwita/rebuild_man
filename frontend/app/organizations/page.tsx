@@ -16,6 +16,7 @@ import {
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { scrollToTopInstant } from "@/lib/scrollUtils";
 import { useAdminGuard } from "@/lib/useAuthGuard";
@@ -78,6 +79,8 @@ function OrganizationsContent() {
   const [searchTerm, setSearchTerm] = useState("");
   const [orgTypeFilter, setOrgTypeFilter] = useState("");
   const [districtFilter, setDistrictFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [networkError, setNetworkError] = useState(false);
 
@@ -276,6 +279,19 @@ function OrganizationsContent() {
     return matchesSearch && matchesType && matchesDistrict;
   });
 
+  const { pageItems: paginatedOrgs, safePage: safeOrgPage } = paginateItems(
+    filteredOrgs,
+    currentPage,
+    pageSize,
+  );
+
+  const handleOrgPageChange = (page: number) => {
+    setCurrentPage(page);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   useConnectionRecovery(() => {
     if (authorized) {
       void fetchOrganizations();
@@ -303,7 +319,7 @@ function OrganizationsContent() {
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               {user?.role === "ADMIN" ? "Organizations" : "Organization"}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -361,17 +377,23 @@ function OrganizationsContent() {
           <div className="bg-white rounded-xl p-3 border border-slate-200 flex flex-col sm:flex-row gap-3 items-center">
             <SearchBar
               value={searchTerm}
-              onChange={setSearchTerm}
+              onChange={(val) => {
+                setSearchTerm(val);
+                setCurrentPage(1);
+              }}
               placeholder="Search by organization name..."
               containerClassName="flex-1"
             />
-            <div className="relative w-full sm:w-56 shrink-0">
+            <div className="relative w-full sm:w-64 shrink-0">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
                 <Filter className="w-4 h-4" />
               </span>
               <select
                 value={orgTypeFilter}
-                onChange={(e) => setOrgTypeFilter(e.target.value)}
+                onChange={(e) => {
+                  setOrgTypeFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="form-select pl-9 pr-10"
               >
                 <option value="">All Organization Types</option>
@@ -389,7 +411,10 @@ function OrganizationsContent() {
               </span>
               <select
                 value={districtFilter}
-                onChange={(e) => setDistrictFilter(e.target.value)}
+                onChange={(e) => {
+                  setDistrictFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="form-select pl-9 pr-10"
               >
                 <option value="">All Districts</option>
@@ -403,8 +428,9 @@ function OrganizationsContent() {
           </div>
 
           {filteredOrgs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredOrgs.map((org) => (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {paginatedOrgs.map((org) => (
                 <div
                   key={org.id}
                   className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between hover:border-slate-300 transition-colors"
@@ -480,7 +506,20 @@ function OrganizationsContent() {
                     </button>
                   </div>
                 </div>
-              ))}
+                ))}
+              </div>
+              <Pagination
+                currentPage={safeOrgPage}
+                totalItems={filteredOrgs.length}
+                pageSize={pageSize}
+                onPageChange={handleOrgPageChange}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setCurrentPage(1);
+                }}
+                pageSizeOptions={[6, 12, 24, 48]}
+                itemLabel="organizations"
+              />
             </div>
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">

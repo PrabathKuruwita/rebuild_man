@@ -166,7 +166,7 @@ export default function Navbar() {
         className={
           isSidebarLayout
             ? "w-full px-4 sm:px-8"
-            : "w-full px-4 sm:px-6 lg:px-8 xl:px-12"
+            : "w-full px-4 sm:px-6 lg:px-8 2xl:px-12"
         }
       >
         <div className="relative flex justify-between items-center h-16 sm:h-20">
@@ -182,21 +182,6 @@ export default function Navbar() {
             >
               <NeedMapLogo variant={isSolid ? "solid" : "inverse"} size="md" />
             </Link>
-            {isOffline && (
-              <span
-                role="status"
-                aria-live="polite"
-                title="Lost connection — offline"
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                  isSolid
-                    ? "bg-rose-50 text-rose-700 border-rose-200"
-                    : "bg-rose-500/20 text-rose-100 border-rose-300/40"
-                }`}
-              >
-                <WifiOff className="w-3.5 h-3.5 shrink-0" />
-                <span>Offline</span>
-              </span>
-            )}
           </div>
 
           {/* Desktop Breadcrumb for Sidebar Layouts */}
@@ -212,10 +197,10 @@ export default function Navbar() {
             </div>
           )}
 
-          {/* Navigation Links - Hidden below XL, truly centered on desktop XL */}
+          {/* Navigation Links - Hidden below XL, flex-centered to prevent overlap at all widths */}
           <div
             aria-disabled={isOffline}
-            className={`hidden xl:flex items-center justify-center space-x-6 2xl:space-x-8 whitespace-nowrap xl:absolute xl:left-1/2 xl:-translate-x-1/2 ${
+            className={`hidden xl:flex flex-1 items-center justify-center gap-5 2xl:gap-8 px-4 min-w-0 whitespace-nowrap ${
               isOffline ? "opacity-50 pointer-events-none" : ""
             }`}
           >

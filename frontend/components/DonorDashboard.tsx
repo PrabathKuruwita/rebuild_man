@@ -58,6 +58,7 @@ import {
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import DonateModal from "@/components/DonateModal";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
@@ -92,6 +93,8 @@ export default function DonorDashboard() {
   const [hospitalFilter, setHospitalFilter] = useState<string>("ALL");
   const [districtFilter, setDistrictFilter] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [discoveryPage, setDiscoveryPage] = useState(1);
+  const [discoveryPageSize, setDiscoveryPageSize] = useState(12);
   const [quickViewNeed, setQuickViewNeed] = useState<NeedItem | null>(null);
   const [donateModalNeed, setDonateModalNeed] = useState<NeedItem | null>(null);
 
@@ -489,6 +492,9 @@ export default function DonorDashboard() {
     orgLookupMap,
   ]);
 
+  const { pageItems: paginatedDiscoveryNeeds, safePage: safeDiscoveryPage } =
+    paginateItems(filteredDiscoveryNeeds, discoveryPage, discoveryPageSize);
+
   // Pie Chart Data: Status breakdown
   const statusCounts = donations.reduce(
     (acc, d) => {
@@ -628,7 +634,7 @@ export default function DonorDashboard() {
     Boolean(searchQuery.trim());
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-14 font-sans">
+    <div className="min-h-screen bg-slate-50 pb-24 font-sans">
       {/* Executive Donor Hero Banner */}
       <div
         id="donor-header"
@@ -897,7 +903,10 @@ export default function DonorDashboard() {
               id="donor-pledge-search"
               name="search"
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={(val) => {
+                setSearchQuery(val);
+                setDiscoveryPage(1);
+              }}
               placeholder={
                 activeTab === "discover"
                   ? "Search needs, hospital, district..."
@@ -919,6 +928,7 @@ export default function DonorDashboard() {
                         setNeedFilterPill("ALL");
                         setHospitalFilter("ALL");
                         setDistrictFilter("ALL");
+                        setDiscoveryPage(1);
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                         needFilterPill === "ALL" &&
@@ -932,11 +942,12 @@ export default function DonorDashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         setNeedFilterPill((prev) =>
                           prev === "CRITICAL" ? "ALL" : "CRITICAL"
-                        )
-                      }
+                        );
+                        setDiscoveryPage(1);
+                      }}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                         needFilterPill === "CRITICAL"
                           ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
@@ -956,7 +967,10 @@ export default function DonorDashboard() {
                     <select
                       aria-label="Filter by Hospital"
                       value={hospitalFilter}
-                      onChange={(e) => setHospitalFilter(e.target.value)}
+                      onChange={(e) => {
+                        setHospitalFilter(e.target.value);
+                        setDiscoveryPage(1);
+                      }}
                       className="form-select w-auto min-w-[150px] max-w-[200px]"
                     >
                       <option value="ALL">All Hospitals</option>
@@ -969,7 +983,10 @@ export default function DonorDashboard() {
                     <select
                       aria-label="Filter by District"
                       value={districtFilter}
-                      onChange={(e) => setDistrictFilter(e.target.value)}
+                      onChange={(e) => {
+                        setDistrictFilter(e.target.value);
+                        setDiscoveryPage(1);
+                      }}
                       className="form-select w-auto min-w-[140px] max-w-[180px]"
                     >
                       <option value="ALL">All Districts</option>
@@ -988,6 +1005,7 @@ export default function DonorDashboard() {
                           setHospitalFilter("ALL");
                           setDistrictFilter("ALL");
                           setSearchQuery("");
+                          setDiscoveryPage(1);
                         }}
                         className="text-xs font-semibold text-teal-700 hover:text-teal-800 px-2 py-1 cursor-pointer"
                       >
@@ -1131,7 +1149,7 @@ export default function DonorDashboard() {
               </div>
             ) : viewMode === "grid" ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                {filteredDiscoveryNeeds.map((need) => {
+                {paginatedDiscoveryNeeds.map((need) => {
                   const pct =
                     need.quantity_required > 0
                       ? Math.min(
@@ -1297,7 +1315,7 @@ export default function DonorDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                      {filteredDiscoveryNeeds.map((need) => {
+                      {paginatedDiscoveryNeeds.map((need) => {
                         const pct =
                           need.quantity_required > 0
                             ? Math.min(
@@ -1379,6 +1397,27 @@ export default function DonorDashboard() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+            {filteredDiscoveryNeeds.length > 0 && (
+              <div className="mt-4">
+                <Pagination
+                  currentPage={safeDiscoveryPage}
+                  totalItems={filteredDiscoveryNeeds.length}
+                  pageSize={discoveryPageSize}
+                  onPageChange={(page) => {
+                    setDiscoveryPage(page);
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  onPageSizeChange={(size) => {
+                    setDiscoveryPageSize(size);
+                    setDiscoveryPage(1);
+                  }}
+                  pageSizeOptions={[6, 12, 24, 48]}
+                  itemLabel="needs"
+                />
               </div>
             )}
           </div>

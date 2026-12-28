@@ -25,16 +25,24 @@ export default function FloatingReportIssueButton() {
           if (isOffline) return;
           setIsOpen(true);
         }}
-        className="fixed bottom-14 sm:bottom-16 right-5 z-[1040] inline-flex items-center justify-center gap-2 h-11 px-4 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm leading-none shadow-lg shadow-emerald-900/30 border border-emerald-400/40 transition-all hover:scale-105 active:scale-95 disabled:hover:scale-100 cursor-pointer whitespace-nowrap"
+        className="group fixed bottom-5 right-5 z-[1040] inline-flex items-center justify-center h-11 min-w-[44px] px-3 sm:hover:px-4 sm:focus-visible:px-4 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:sm:hover:px-3 text-white font-bold text-xs sm:text-sm leading-none shadow-lg shadow-emerald-900/30 border border-emerald-400/40 transition-all duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 cursor-pointer whitespace-nowrap"
         aria-label="Report Organization Issue"
         title={
           isOffline
             ? "Unavailable while offline"
-            : "Spot something that needs fixing? Snap a photo & alert the organization"
+            : "Report Organization Issue — Spot something that needs fixing?"
         }
       >
         <Camera className="w-4 h-4 shrink-0" />
-        <span>Report Organization Issue</span>
+        <span
+          className={`max-w-0 overflow-hidden opacity-0 transition-all duration-200 ease-out whitespace-nowrap ${
+            !isOffline
+              ? "sm:group-hover:max-w-[210px] sm:group-hover:opacity-100 sm:group-hover:ml-2 sm:group-focus-visible:max-w-[210px] sm:group-focus-visible:opacity-100 sm:group-focus-visible:ml-2"
+              : ""
+          }`}
+        >
+          Report Organization Issue
+        </span>
       </button>
 
       <ReportIssueModal isOpen={isOpen} onClose={() => setIsOpen(false)} />

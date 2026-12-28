@@ -167,7 +167,7 @@ export default function ManageAdminsPage() {
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Manage Organization Admins
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">

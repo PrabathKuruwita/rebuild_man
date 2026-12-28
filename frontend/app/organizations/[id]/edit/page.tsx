@@ -189,7 +189,7 @@ export default function EditOrganizationPage() {
       </nav>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Edit Organization</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mb-6">Edit Organization</h1>
 
         {error && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
