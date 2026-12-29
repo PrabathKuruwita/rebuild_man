@@ -24,6 +24,7 @@ import {
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { isNetworkApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
@@ -388,11 +389,11 @@ export default function CommunityIssuesTable({
       <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {roleView === "DONOR" && (
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+            <div className="flex flex-wrap w-full sm:w-auto sm:inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 gap-0.5">
               <button
                 type="button"
                 onClick={() => setDonorScope("verified")}
-                className={`px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs whitespace-nowrap transition-colors cursor-pointer ${
                   donorScope === "verified"
                     ? "bg-white text-slate-900 font-semibold"
                     : "text-slate-600 hover:text-slate-900 font-medium"
@@ -403,7 +404,7 @@ export default function CommunityIssuesTable({
               <button
                 type="button"
                 onClick={() => setDonorScope("mine")}
-                className={`px-3 py-1.5 rounded-md text-xs transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-md text-xs whitespace-nowrap transition-colors cursor-pointer ${
                   donorScope === "mine"
                     ? "bg-white text-slate-900 font-semibold"
                     : "text-slate-600 hover:text-slate-900 font-medium"
@@ -437,19 +438,19 @@ export default function CommunityIssuesTable({
         </div>
 
         {/* Search & Filter Controls */}
-        <div className="flex flex-wrap md:flex-nowrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full lg:w-auto lg:shrink-0">
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
             placeholder="Search issue, reporter, org..."
-            containerClassName="flex-1 sm:w-72 lg:w-80 sm:flex-initial"
+            containerClassName="w-full sm:w-72 lg:w-80"
           />
 
           {roleView !== "ORG_ADMIN" && organizations.length > 0 && (
             <select
               value={orgFilter}
               onChange={(e) => setOrgFilter(e.target.value)}
-              className="form-select w-auto min-w-[160px] max-w-[220px] shrink-0"
+              className="form-select w-auto min-w-[160px] max-w-full sm:max-w-[220px] flex-1 sm:flex-initial shrink-0"
             >
               <option value="ALL">All Organizations</option>
               {organizations.map((org) => (
@@ -464,7 +465,7 @@ export default function CommunityIssuesTable({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="form-select w-auto min-w-[155px] shrink-0"
+              className="form-select w-auto min-w-[155px] flex-1 sm:flex-initial shrink-0"
             >
               <option value="ALL">All Statuses</option>
               <option value="PENDING_REVIEW">Pending Review</option>
@@ -797,13 +798,7 @@ export default function CommunityIssuesTable({
                   {lightboxReport.organization_name} &middot; {lightboxReport.reference_code}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setLightboxReport(null)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <ModalCloseButton onClick={() => setLightboxReport(null)} />
             </div>
             {lightboxReport.photo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -841,13 +836,10 @@ export default function CommunityIssuesTable({
                 <h3 className="text-base font-extrabold text-white">Contribute / Help Fix Issue</h3>
                 <p className="text-xs text-emerald-100">{contributeTarget.organization_name}</p>
               </div>
-              <button
-                type="button"
+              <ModalCloseButton
+                tone="inverse"
                 onClick={() => setContributeTarget(null)}
-                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              />
             </div>
             <form onSubmit={handleSubmitContribution} className="p-5 space-y-4">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
@@ -903,13 +895,10 @@ export default function CommunityIssuesTable({
                 <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-base font-extrabold text-white">Mark Issue as Solved</h3>
               </div>
-              <button
-                type="button"
+              <ModalCloseButton
+                tone="inverse"
                 onClick={() => setResolveTarget(null)}
-                className="p-1.5 rounded-lg hover:bg-white/15 text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              />
             </div>
             <div className="p-5 space-y-4">
               <p className="text-xs text-slate-600">

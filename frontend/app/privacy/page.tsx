@@ -205,7 +205,7 @@ export default function PrivacyPage() {
               <article
                 key={section.id}
                 id={section.id}
-                className="scroll-mt-24 bg-white rounded-xl border border-slate-200 p-6"
+                className="scroll-mt-24 bg-white rounded-xl border border-slate-200 p-4 sm:p-6"
               >
                 <div className="flex items-center gap-2.5 mb-2">
                   <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
@@ -235,7 +235,7 @@ export default function PrivacyPage() {
             {/* Your Choices CTA Card */}
             <article
               id="choices"
-              className="scroll-mt-24 rounded-xl border border-cyan-100 bg-cyan-50 p-6"
+              className="scroll-mt-24 rounded-xl border border-cyan-100 bg-cyan-50 p-4 sm:p-6"
             >
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg bg-white border border-cyan-100 flex items-center justify-center text-cyan-700 shrink-0">

@@ -13,13 +13,19 @@ import {
   isValidEmail,
 } from "@/components/FormPrimitives";
 import {
+  PasswordInfoButton,
+  PasswordGuidelinesPanel,
+} from "@/components/PasswordInfoPopover";
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from "@/components/PhoneNumberInput";
+import {
   LogIn,
   HandHeart,
   Building2,
   User,
   Mail,
   Lock,
-  Phone,
   Eye,
   EyeOff,
   ShieldCheck,
@@ -177,6 +183,7 @@ export default function LoginContent() {
   const [selectedOrgName, setSelectedOrgName] = useState("");
   const [selectedOrgType, setSelectedOrgType] = useState("");
   const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [showPasswordGuidelines, setShowPasswordGuidelines] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -186,6 +193,7 @@ export default function LoginContent() {
       setError(null);
       setFieldErrors({});
       setAgreedToTerms(false);
+      setShowPasswordGuidelines(false);
     });
   }, [searchParams]);
 
@@ -204,6 +212,7 @@ export default function LoginContent() {
     setSelectedOrgName("");
     setSelectedOrgType("");
     setAgreedToTerms(false);
+    setShowPasswordGuidelines(false);
   };
 
   const clearFieldError = (field: string) => {
@@ -211,15 +220,6 @@ export default function LoginContent() {
       if (!prev[field]) return prev;
       const next = { ...prev };
       delete next[field];
-      return next;
-    });
-  };
-
-  const setSingleFieldError = (field: string, message?: string) => {
-    setFieldErrors((prev) => {
-      const next = { ...prev };
-      if (message) next[field] = message;
-      else delete next[field];
       return next;
     });
   };
@@ -243,9 +243,10 @@ export default function LoginContent() {
           ? undefined
           : "Username is required.";
       case "phoneNumber":
-        return (overrideValue ?? phoneNumber).trim()
-          ? undefined
-          : "Phone number is required.";
+        return validatePhoneNumber(overrideValue ?? phoneNumber, {
+          required: true,
+          label: "Phone number",
+        });
       case "email": {
         const em = (overrideValue ?? email).trim();
         if (!em) return "Email address is required.";
@@ -255,8 +256,13 @@ export default function LoginContent() {
       case "password": {
         const pw = overrideValue ?? password;
         if (!pw) return "Password is required.";
-        if (activeTab !== "login" && pw.length < 8) {
-          return "Password must be at least 8 characters.";
+        if (activeTab !== "login") {
+          if (pw !== pw.trim()) {
+            return "Password cannot start or end with spaces.";
+          }
+          if (pw.length < 8) {
+            return "Password must be at least 8 characters.";
+          }
         }
         return undefined;
       }
@@ -383,12 +389,12 @@ export default function LoginContent() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gray-50 flex flex-col justify-center sm:px-6 lg:px-8 overflow-x-hidden">
-      <div className="relative flex-grow flex flex-col justify-center">
+    <div className="min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gray-50 flex flex-col justify-center overflow-x-clip">
+      <div className="relative flex-1 flex flex-col justify-center min-w-0">
         {/* Decorative top background */}
         <div className="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-blue-100/60 to-transparent pointer-events-none" />
 
-        <section className="container mx-auto px-4 relative py-4 sm:py-5">
+        <section className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative pt-5 pb-24 sm:py-6">
           {/* Header Text */}
           <div className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
@@ -406,7 +412,7 @@ export default function LoginContent() {
 
           {/* Mode selector */}
           <div className="mx-auto mt-4 max-w-3xl">
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {modes.map((m) => {
                 const Icon = m.icon;
                 const active = activeTab === m.id;
@@ -467,11 +473,11 @@ export default function LoginContent() {
           </div>
 
           {/* Main content grid */}
-          <div className="mx-auto mt-4 grid max-w-5xl gap-5 lg:grid-cols-[1fr_310px] lg:items-stretch">
+          <div className="mx-auto mt-4 grid grid-cols-1 min-w-0 max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_310px] lg:items-stretch">
             {/* Active Card Container */}
-            <div className="w-full">
-              <div className="h-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
-                <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-6">
+            <div className="w-full min-w-0">
+              <div className="h-full w-full min-w-0 bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
+                <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 min-w-0">
                   {/* Common Error Display */}
                   {error && (
                     <div className="rounded-md bg-red-50 p-3 mb-4">
@@ -533,16 +539,8 @@ export default function LoginContent() {
                             value={username}
                             onChange={(e) => {
                               setUsername(e.target.value);
-                              if (fieldErrors.username) {
-                                setSingleFieldError(
-                                  "username",
-                                  validateField("username", e.target.value),
-                                );
-                              }
+                              clearFieldError("username");
                             }}
-                            onBlur={() =>
-                              setSingleFieldError("username", validateField("username"))
-                            }
                             error={fieldErrors.username}
                             errorId="login-username-error"
                           />
@@ -568,16 +566,8 @@ export default function LoginContent() {
                             value={password}
                             onChange={(e) => {
                               setPassword(e.target.value);
-                              if (fieldErrors.password) {
-                                setSingleFieldError(
-                                  "password",
-                                  validateField("password", e.target.value),
-                                );
-                              }
+                              clearFieldError("password");
                             }}
-                            onBlur={() =>
-                              setSingleFieldError("password", validateField("password"))
-                            }
                             error={fieldErrors.password}
                             errorId="login-password-error"
                           />
@@ -661,19 +651,8 @@ export default function LoginContent() {
                               value={firstName}
                               onChange={(e) => {
                                 setFirstName(e.target.value);
-                                if (fieldErrors.firstName) {
-                                  setSingleFieldError(
-                                    "firstName",
-                                    validateField("firstName", e.target.value),
-                                  );
-                                }
+                                clearFieldError("firstName");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "firstName",
-                                  validateField("firstName"),
-                                )
-                              }
                             />
                             <FieldError
                               id="donor-first-name-error"
@@ -701,19 +680,8 @@ export default function LoginContent() {
                               value={lastName}
                               onChange={(e) => {
                                 setLastName(e.target.value);
-                                if (fieldErrors.lastName) {
-                                  setSingleFieldError(
-                                    "lastName",
-                                    validateField("lastName", e.target.value),
-                                  );
-                                }
+                                clearFieldError("lastName");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "lastName",
-                                  validateField("lastName"),
-                                )
-                              }
                             />
                             <FieldError
                               id="donor-last-name-error"
@@ -721,80 +689,51 @@ export default function LoginContent() {
                             />
                           </div>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label
-                              htmlFor="reg-username"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Donor username
-                              <RequiredAsterisk />
-                            </label>
-                            <IconInput
-                              id="reg-username"
-                              placeholder="john_doe"
-                              icon={User}
-                              value={username}
-                              onChange={(e) => {
-                                setUsername(e.target.value);
-                                if (fieldErrors.username) {
-                                  setSingleFieldError(
-                                    "username",
-                                    validateField("username", e.target.value),
-                                  );
-                                }
-                              }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "username",
-                                  validateField("username"),
-                                )
-                              }
-                              error={fieldErrors.username}
-                              errorId="donor-username-error"
-                            />
-                            <FieldError
-                              id="donor-username-error"
-                              error={fieldErrors.username}
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="phone"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Phone number
-                              <RequiredAsterisk />
-                            </label>
-                            <IconInput
-                              id="phone"
-                              type="tel"
-                              placeholder="+94 77 123 4567"
-                              icon={Phone}
-                              value={phoneNumber}
-                              onChange={(e) => {
-                                setPhoneNumber(e.target.value);
-                                if (fieldErrors.phoneNumber) {
-                                  setSingleFieldError(
-                                    "phoneNumber",
-                                    validateField("phoneNumber", e.target.value),
-                                  );
-                                }
-                              }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "phoneNumber",
-                                  validateField("phoneNumber"),
-                                )
-                              }
-                              error={fieldErrors.phoneNumber}
-                              errorId="donor-phone-error"
-                            />
-                            <FieldError
-                              id="donor-phone-error"
-                              error={fieldErrors.phoneNumber}
-                            />
-                          </div>
+                        <div>
+                          <label
+                            htmlFor="reg-username"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Donor username
+                            <RequiredAsterisk />
+                          </label>
+                          <IconInput
+                            id="reg-username"
+                            placeholder="john_doe"
+                            icon={User}
+                            value={username}
+                            onChange={(e) => {
+                              setUsername(e.target.value);
+                              clearFieldError("username");
+                            }}
+                            error={fieldErrors.username}
+                            errorId="donor-username-error"
+                          />
+                          <FieldError
+                            id="donor-username-error"
+                            error={fieldErrors.username}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="phone"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Phone number
+                            <RequiredAsterisk />
+                          </label>
+                          <PhoneNumberInput
+                            id="phone"
+                            name="phone_number"
+                            value={phoneNumber}
+                            required
+                            onChange={(val) => {
+                              setPhoneNumber(val);
+                              clearFieldError("phoneNumber");
+                            }}
+                            error={fieldErrors.phoneNumber}
+                            errorId="donor-phone-error"
+                          />
                         </div>
                         <div>
                           <label
@@ -812,16 +751,8 @@ export default function LoginContent() {
                             value={email}
                             onChange={(e) => {
                               setEmail(e.target.value);
-                              if (fieldErrors.email) {
-                                setSingleFieldError(
-                                  "email",
-                                  validateField("email", e.target.value),
-                                );
-                              }
+                              clearFieldError("email");
                             }}
-                            onBlur={() =>
-                              setSingleFieldError("email", validateField("email"))
-                            }
                             error={fieldErrors.email}
                             errorId="donor-email-error"
                           />
@@ -833,40 +764,29 @@ export default function LoginContent() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label
-                              htmlFor="reg-password"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Password
-                              <RequiredAsterisk />
-                            </label>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <label
+                                htmlFor="reg-password"
+                                className="block text-xs font-medium text-gray-700"
+                              >
+                                Password
+                                <RequiredAsterisk />
+                              </label>
+                              <PasswordInfoButton
+                                open={showPasswordGuidelines}
+                                onToggle={() =>
+                                  setShowPasswordGuidelines((prev) => !prev)
+                                }
+                                controlsId="donor-password-guidelines"
+                              />
+                            </div>
                             <PasswordInput
                               id="reg-password"
                               value={password}
                               onChange={(e) => {
-                                const val = e.target.value;
-                                setPassword(val);
-                                if (fieldErrors.password) {
-                                  setSingleFieldError(
-                                    "password",
-                                    validateField("password", val),
-                                  );
-                                }
-                                if (fieldErrors.confirmPassword && confirmPassword) {
-                                  setSingleFieldError(
-                                    "confirmPassword",
-                                    val === confirmPassword
-                                      ? undefined
-                                      : "Passwords do not match.",
-                                  );
-                                }
+                                setPassword(e.target.value);
+                                clearFieldError("password");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "password",
-                                  validateField("password"),
-                                )
-                              }
                               error={fieldErrors.password}
                               errorId="donor-password-error"
                             />
@@ -888,22 +808,8 @@ export default function LoginContent() {
                               value={confirmPassword}
                               onChange={(e) => {
                                 setConfirmPassword(e.target.value);
-                                if (fieldErrors.confirmPassword) {
-                                  setSingleFieldError(
-                                    "confirmPassword",
-                                    validateField(
-                                      "confirmPassword",
-                                      e.target.value,
-                                    ),
-                                  );
-                                }
+                                clearFieldError("confirmPassword");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "confirmPassword",
-                                  validateField("confirmPassword"),
-                                )
-                              }
                               error={fieldErrors.confirmPassword}
                               errorId="donor-confirm-error"
                             />
@@ -913,6 +819,13 @@ export default function LoginContent() {
                             />
                           </div>
                         </div>
+
+                        {showPasswordGuidelines && (
+                          <PasswordGuidelinesPanel
+                            id="donor-password-guidelines"
+                            onClose={() => setShowPasswordGuidelines(false)}
+                          />
+                        )}
 
                         <div>
                           <div
@@ -1010,19 +923,8 @@ export default function LoginContent() {
                               value={selectedOrgName}
                               onChange={(e) => {
                                 setSelectedOrgName(e.target.value);
-                                if (fieldErrors.orgName) {
-                                  setSingleFieldError(
-                                    "orgName",
-                                    validateField("orgName", e.target.value),
-                                  );
-                                }
+                                clearFieldError("orgName");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "orgName",
-                                  validateField("orgName"),
-                                )
-                              }
                               error={fieldErrors.orgName}
                               errorId="org-name-error"
                             />
@@ -1051,19 +953,8 @@ export default function LoginContent() {
                               value={selectedOrgType}
                               onChange={(e) => {
                                 setSelectedOrgType(e.target.value);
-                                if (fieldErrors.orgType) {
-                                  setSingleFieldError(
-                                    "orgType",
-                                    validateField("orgType", e.target.value),
-                                  );
-                                }
+                                clearFieldError("orgType");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "orgType",
-                                  validateField("orgType"),
-                                )
-                              }
                             >
                               <option value="" disabled>
                                 Select type
@@ -1103,19 +994,8 @@ export default function LoginContent() {
                               value={firstName}
                               onChange={(e) => {
                                 setFirstName(e.target.value);
-                                if (fieldErrors.firstName) {
-                                  setSingleFieldError(
-                                    "firstName",
-                                    validateField("firstName", e.target.value),
-                                  );
-                                }
+                                clearFieldError("firstName");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "firstName",
-                                  validateField("firstName"),
-                                )
-                              }
                             />
                             <FieldError
                               id="org-first-name-error"
@@ -1143,19 +1023,8 @@ export default function LoginContent() {
                               value={lastName}
                               onChange={(e) => {
                                 setLastName(e.target.value);
-                                if (fieldErrors.lastName) {
-                                  setSingleFieldError(
-                                    "lastName",
-                                    validateField("lastName", e.target.value),
-                                  );
-                                }
+                                clearFieldError("lastName");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "lastName",
-                                  validateField("lastName"),
-                                )
-                              }
                             />
                             <FieldError
                               id="org-last-name-error"
@@ -1164,7 +1033,7 @@ export default function LoginContent() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.25fr_1fr] gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="orgUsername"
@@ -1180,19 +1049,8 @@ export default function LoginContent() {
                               value={username}
                               onChange={(e) => {
                                 setUsername(e.target.value);
-                                if (fieldErrors.username) {
-                                  setSingleFieldError(
-                                    "username",
-                                    validateField("username", e.target.value),
-                                  );
-                                }
+                                clearFieldError("username");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "username",
-                                  validateField("username"),
-                                )
-                              }
                               error={fieldErrors.username}
                               errorId="org-username-error"
                             />
@@ -1217,19 +1075,8 @@ export default function LoginContent() {
                               value={email}
                               onChange={(e) => {
                                 setEmail(e.target.value);
-                                if (fieldErrors.email) {
-                                  setSingleFieldError(
-                                    "email",
-                                    validateField("email", e.target.value),
-                                  );
-                                }
+                                clearFieldError("email");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "email",
-                                  validateField("email"),
-                                )
-                              }
                               error={fieldErrors.email}
                               errorId="org-email-error"
                             />
@@ -1238,81 +1085,55 @@ export default function LoginContent() {
                               error={fieldErrors.email}
                             />
                           </div>
-                          <div>
-                            <label
-                              htmlFor="orgPhone"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Phone
-                              <RequiredAsterisk />
-                            </label>
-                            <IconInput
-                              id="orgPhone"
-                              type="tel"
-                              placeholder="+94 11 269 1111"
-                              icon={Phone}
-                              value={phoneNumber}
-                              onChange={(e) => {
-                                setPhoneNumber(e.target.value);
-                                if (fieldErrors.phoneNumber) {
-                                  setSingleFieldError(
-                                    "phoneNumber",
-                                    validateField("phoneNumber", e.target.value),
-                                  );
-                                }
-                              }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "phoneNumber",
-                                  validateField("phoneNumber"),
-                                )
-                              }
-                              error={fieldErrors.phoneNumber}
-                              errorId="org-phone-error"
-                            />
-                            <FieldError
-                              id="org-phone-error"
-                              error={fieldErrors.phoneNumber}
-                            />
-                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="orgPhone"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Phone
+                            <RequiredAsterisk />
+                          </label>
+                          <PhoneNumberInput
+                            id="orgPhone"
+                            name="phone_number"
+                            value={phoneNumber}
+                            required
+                            onChange={(val) => {
+                              setPhoneNumber(val);
+                              clearFieldError("phoneNumber");
+                            }}
+                            error={fieldErrors.phoneNumber}
+                            errorId="org-phone-error"
+                          />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label
-                              htmlFor="orgPassword"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Password
-                              <RequiredAsterisk />
-                            </label>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <label
+                                htmlFor="orgPassword"
+                                className="block text-xs font-medium text-gray-700"
+                              >
+                                Password
+                                <RequiredAsterisk />
+                              </label>
+                              <PasswordInfoButton
+                                open={showPasswordGuidelines}
+                                onToggle={() =>
+                                  setShowPasswordGuidelines((prev) => !prev)
+                                }
+                                controlsId="org-password-guidelines"
+                              />
+                            </div>
                             <PasswordInput
                               id="orgPassword"
                               value={password}
                               onChange={(e) => {
-                                const val = e.target.value;
-                                setPassword(val);
-                                if (fieldErrors.password) {
-                                  setSingleFieldError(
-                                    "password",
-                                    validateField("password", val),
-                                  );
-                                }
-                                if (fieldErrors.confirmPassword && confirmPassword) {
-                                  setSingleFieldError(
-                                    "confirmPassword",
-                                    val === confirmPassword
-                                      ? undefined
-                                      : "Passwords do not match.",
-                                  );
-                                }
+                                setPassword(e.target.value);
+                                clearFieldError("password");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "password",
-                                  validateField("password"),
-                                )
-                              }
                               error={fieldErrors.password}
                               errorId="org-password-error"
                             />
@@ -1334,22 +1155,8 @@ export default function LoginContent() {
                               value={confirmPassword}
                               onChange={(e) => {
                                 setConfirmPassword(e.target.value);
-                                if (fieldErrors.confirmPassword) {
-                                  setSingleFieldError(
-                                    "confirmPassword",
-                                    validateField(
-                                      "confirmPassword",
-                                      e.target.value,
-                                    ),
-                                  );
-                                }
+                                clearFieldError("confirmPassword");
                               }}
-                              onBlur={() =>
-                                setSingleFieldError(
-                                  "confirmPassword",
-                                  validateField("confirmPassword"),
-                                )
-                              }
                               error={fieldErrors.confirmPassword}
                               errorId="org-confirm-error"
                             />
@@ -1359,6 +1166,13 @@ export default function LoginContent() {
                             />
                           </div>
                         </div>
+
+                        {showPasswordGuidelines && (
+                          <PasswordGuidelinesPanel
+                            id="org-password-guidelines"
+                            onClose={() => setShowPasswordGuidelines(false)}
+                          />
+                        )}
 
                         <div>
                           <div
@@ -1427,33 +1241,33 @@ export default function LoginContent() {
               </div>
             </div>
 
-            {/* Trust Panel sidebar */}
-            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden hidden lg:flex lg:flex-col">
-              <div className="p-5 flex flex-col flex-1">
+            {/* Trust Panel sidebar (stacked below form on mobile/tablet, sidebar on desktop) */}
+            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col min-w-0">
+              <div className="p-4 sm:p-5 flex flex-col flex-1">
                 <h3 className="text-base font-semibold text-gray-900">
                   Why NeedMap?
                 </h3>
                 <ul className="mt-3 space-y-3 text-xs leading-relaxed">
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">AI-Powered Need Extraction:</strong>
                       <p>Automatically extract and list resource needs directly from uploaded official request documents using our integrated AI processor.</p>
-                    </span>
+                    </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">Verified Organization Demands:</strong>
                       <p>Direct connection to authenticated organization administrators who register real-time, verified urgent requirements.</p>
-                    </span>
+                    </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">Structured Delivery Tracking:</strong>
                       <p>Clear workflow to pledge contributions, track confirmation status, and receive physical validation receipts upon successful delivery.</p>
-                    </span>
+                    </div>
                   </li>
                 </ul>
                 <div className="mt-auto pt-4">

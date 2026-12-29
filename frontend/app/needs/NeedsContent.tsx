@@ -153,7 +153,7 @@ export default function NeedsContent() {
       }`}
     >
       {/* Compact Enterprise Header */}
-      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
+      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
@@ -189,7 +189,7 @@ export default function NeedsContent() {
       </div>
 
       {/* Main Workspace */}
-      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         {/* Unified Search, Priority Filter & Sort Bar */}
         <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <SearchBar
@@ -202,7 +202,7 @@ export default function NeedsContent() {
             containerClassName="flex-1 xl:min-w-[340px]"
           />
 
-          <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 shrink-0">
+          <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 w-full xl:w-auto shrink-0">
             <PriorityFilter
               selected={priorityFilter}
               onChange={(val) => {
@@ -252,7 +252,7 @@ export default function NeedsContent() {
         {/* Compact 4-Column Needs Grid */}
         {sortedNeeds.length > 0 ? (
           <div className="space-y-4">
-            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {paginatedNeeds.map((need) => (
                 <NeedCard
                   key={need.id}

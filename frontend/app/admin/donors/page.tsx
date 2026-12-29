@@ -7,6 +7,7 @@ import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
 import PageHeader from "@/components/PageHeader";
+import Pagination, { paginateItems } from "@/components/Pagination";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { Users } from "lucide-react";
 
@@ -17,6 +18,8 @@ export default function DonorsPage() {
   const [error, setError] = useState("");
   const [networkError, setNetworkError] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const filteredDonors = donors.filter((donor) => {
     const username = (donor.username || "").toLowerCase();
@@ -32,6 +35,19 @@ export default function DonorsPage() {
       joinedDateStr.includes(query)
     );
   });
+
+  const { pageItems: paginatedDonors, safePage } = paginateItems(
+    filteredDonors,
+    currentPage,
+    pageSize,
+  );
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
 
   const loadDonors = useCallback(async (isPolling = false) => {
     try {
@@ -114,7 +130,10 @@ export default function DonorsPage() {
       <div className="bg-white rounded-xl p-3 border border-slate-200 flex flex-col md:flex-row gap-3 items-center justify-between">
         <SearchBar
           value={searchQuery}
-          onChange={setSearchQuery}
+          onChange={(val) => {
+            setSearchQuery(val);
+            setCurrentPage(1);
+          }}
           placeholder="Search by username, full name, email, or joined date..."
           containerClassName="flex-1"
         />
@@ -136,7 +155,7 @@ export default function DonorsPage() {
               </p>
             </div>
           ) : (
-            filteredDonors.map((donor) => (
+            paginatedDonors.map((donor) => (
               <div key={donor.id} className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex flex-col gap-2.5">
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
@@ -147,7 +166,7 @@ export default function DonorsPage() {
                         : "No display name"}
                     </p>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 shrink-0 tabular-nums">
                     {donor.donations_count} {donor.donations_count === 1 ? 'donation' : 'donations'}
                   </span>
                 </div>
@@ -199,6 +218,7 @@ export default function DonorsPage() {
                 <th
                   scope="col"
                   className="table-th sticky top-0 z-10"
+                  title="Total actually received pledges"
                 >
                   Total Donations
                 </th>
@@ -225,7 +245,7 @@ export default function DonorsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredDonors.map((donor) => (
+                paginatedDonors.map((donor) => (
                   <tr key={donor.id} className="table-tr-hover">
                     <td className="table-td whitespace-nowrap">
                       <div className="text-sm font-medium text-gray-900">
@@ -264,6 +284,19 @@ export default function DonorsPage() {
           </table>
         </div>
       </div>
+
+      <Pagination
+        currentPage={safePage}
+        totalItems={filteredDonors.length}
+        pageSize={pageSize}
+        onPageChange={handlePageChange}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+        pageSizeOptions={[10, 20, 50, 100]}
+        itemLabel="donors"
+      />
       </div>
     </div>
   );

@@ -14,6 +14,9 @@ import {
   isValidEmail,
   isValidUrl,
 } from '@/components/FormPrimitives';
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from '@/components/PhoneNumberInput';
 
 export default function NewOrganizationPage() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -78,6 +81,11 @@ export default function NewOrganizationPage() {
           return 'Description cannot exceed 2000 characters.';
         }
         return undefined;
+      case 'phone':
+        return validatePhoneNumber(value, {
+          required: false,
+          label: 'Phone number',
+        });
       case 'email_contact':
         if (value.trim() && !isValidEmail(value)) {
           return 'Please enter a valid email address.';
@@ -113,6 +121,7 @@ export default function NewOrganizationPage() {
       'district',
       'org_type',
       'description',
+      'phone',
       'email_contact',
       'website',
       'established_year',
@@ -353,18 +362,26 @@ export default function NewOrganizationPage() {
 
           {/* Contact row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div className="sm:col-span-2">
               <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-2">
                 Phone Number
               </label>
-              <input
-                type="tel"
+              <PhoneNumberInput
                 id="phone"
                 name="phone"
                 value={formData.phone}
-                onChange={handleChange}
-                placeholder="e.g. +94 11 269 1111"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                onChange={(val) => {
+                  setFormData(prev => ({ ...prev, phone: val }));
+                  if (fieldErrors.phone) {
+                    setFieldErrors(prev => {
+                      const next = { ...prev };
+                      delete next.phone;
+                      return next;
+                    });
+                  }
+                }}
+                error={fieldErrors.phone}
+                errorId="new-org-phone-error"
               />
             </div>
             <div>

@@ -18,6 +18,7 @@ import LostConnectionState from "@/components/LostConnectionState";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import AnalyticsView from "@/components/AnalyticsView";
 import OrgLobbyMap from "@/components/OrgLobbyMap";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import {
   Building2,
   Layers,
@@ -27,7 +28,6 @@ import {
   Inbox,
   TrendingUp,
   ArrowRight,
-  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -720,14 +720,7 @@ export default function OrgAdminDashboard() {
                     : ""}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <ModalCloseButton onClick={() => setQuickViewNeed(null)} />
             </div>
             <div className="p-5 space-y-4 text-sm">
               {quickViewNeed.description && (

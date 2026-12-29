@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Send,
-  X,
   AlertCircle,
   CheckCircle2,
   Image as ImageIcon,
@@ -21,6 +20,7 @@ import {
   PlusCircle,
 } from "lucide-react";
 import StandardLoader from "@/components/StandardLoader";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import {
   createNewsBroadcast,
   getNewsBroadcasts,
@@ -275,14 +275,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <ModalCloseButton onClick={onClose} ariaLabel="Close modal" />
         </div>
 
         {/* Sub-header Tab Bar */}

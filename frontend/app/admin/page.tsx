@@ -33,7 +33,6 @@ import {
   PackageCheck,
   TrendingUp,
   Eye,
-  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -48,6 +47,7 @@ import { useTheme } from "@/lib/ThemeContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -1172,14 +1172,7 @@ export default function AdminDashboard() {
                   {quickViewNeed.section_detail?.name ? ` • ${quickViewNeed.section_detail.name}` : ""}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <ModalCloseButton onClick={() => setQuickViewNeed(null)} />
             </div>
             <div className="p-5 space-y-4 text-sm">
               {quickViewNeed.description && (

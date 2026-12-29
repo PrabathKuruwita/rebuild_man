@@ -175,7 +175,7 @@ export default function NeedCard({
           {remaining > 0 &&
             user?.role !== "ADMIN" &&
             user?.role !== "ORG_ADMIN" && (
-              <div className="space-y-2 pt-2 border-t border-slate-100">
+              <div className="pt-2.5 border-t border-slate-100">
                 {user ? (
                   <button
                     type="button"
@@ -185,22 +185,20 @@ export default function NeedCard({
                     }}
                     className="w-full h-9 px-3 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-xs leading-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Heart className="w-3.5 h-3.5" />
+                    <Heart className="w-3.5 h-3.5 shrink-0" />
                     Donate
                   </button>
                 ) : (
-                  <Link href="/login" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full px-3 py-1.5 bg-slate-700 text-white rounded-lg hover:bg-slate-800 transition-colors font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <LogIn className="w-3.5 h-3.5" />
-                      Sign in to Donate
-                    </button>
+                  <Link
+                    href="/login"
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full h-9 px-3 bg-slate-700 text-white rounded-lg hover:bg-slate-800 transition-colors font-semibold text-xs leading-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogIn className="w-3.5 h-3.5 shrink-0" />
+                    Sign in to Donate
                   </Link>
                 )}
-                <div className="flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
+                <div className="mt-3 flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
                   <span className="inline-flex items-center gap-1">
                     View full details
                     <ArrowRight className="w-3 h-3" />
@@ -209,11 +207,11 @@ export default function NeedCard({
               </div>
             )}
           {remaining <= 0 && (
-            <div className="space-y-1.5 pt-2 border-t border-slate-100">
-              <div className="w-full px-3 py-1.5 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-lg text-center font-semibold text-xs">
+            <div className="pt-2.5 border-t border-slate-100">
+              <div className="w-full h-9 px-3 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-lg text-center font-semibold text-xs inline-flex items-center justify-center">
                 Requirement Fulfilled
               </div>
-              <div className="flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
+              <div className="mt-3 flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
                 <span className="inline-flex items-center gap-1">
                   View full details
                   <ArrowRight className="w-3 h-3" />

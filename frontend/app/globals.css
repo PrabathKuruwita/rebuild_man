@@ -694,7 +694,7 @@ button:active {
   gap: 0.5rem;
   font-size: 0.875rem; /* text-sm */
   font-weight: 600; /* font-semibold */
-  line-height: 1;
+  line-height: normal;
   min-height: 2.5rem; /* h-10 */
   white-space: nowrap;
   transition: all 0.2s ease-in-out;
@@ -709,41 +709,26 @@ button:active {
   display: block;
 }
 
-/* Global single-line button / link-button optical vertical centering */
+/* Global single-line button, link-button, and badge optical vertical centering.
+ * Inter's `normal` line-height is symmetric around cap-height (0.2417em above cap
+ * vs 0.2412em below baseline), aligning text dead-level with icons and dots without
+ * clipping descenders. */
 button.inline-flex.items-center:not(.flex-col),
 a.inline-flex.items-center:not(.flex-col),
 button.flex.items-center.justify-center:not(.flex-col),
-a.flex.items-center.justify-center:not(.flex-col) {
-  line-height: 1;
+a.flex.items-center.justify-center:not(.flex-col),
+span.inline-flex.items-center:not(.flex-col) {
+  line-height: normal;
+  align-items: center;
 }
 
 button.inline-flex.items-center:not(.flex-col) > svg,
 a.inline-flex.items-center:not(.flex-col) > svg,
 button.flex.items-center.justify-center:not(.flex-col) > svg,
-a.flex.items-center.justify-center:not(.flex-col) > svg {
+a.flex.items-center.justify-center:not(.flex-col) > svg,
+span.inline-flex.items-center:not(.flex-col) > svg {
   flex-shrink: 0;
   display: block;
-}
-
-/* Trim Inter's asymmetric ascender/descender space for true optical centering in modern browsers */
-@supports (text-box-trim: trim-both) {
-  .btn,
-  button.inline-flex.items-center:not(.flex-col),
-  a.inline-flex.items-center:not(.flex-col),
-  button.flex.items-center.justify-center:not(.flex-col),
-  a.flex.items-center.justify-center:not(.flex-col) {
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
-  }
-
-  .btn > span,
-  button.inline-flex.items-center:not(.flex-col) > span,
-  a.inline-flex.items-center:not(.flex-col) > span,
-  button.flex.items-center.justify-center:not(.flex-col) > span,
-  a.flex.items-center.justify-center:not(.flex-col) > span {
-    text-box-trim: trim-both;
-    text-box-edge: cap alphabetic;
-  }
 }
 
 .btn:active {

@@ -8,6 +8,7 @@ import {
   getFieldAriaProps,
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface EditSectionModalProps {
   section: Section;
@@ -69,25 +70,7 @@ export default function EditSectionModal({
               Update department or ward details
             </p>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+          <ModalCloseButton onClick={onClose} ariaLabel="Close dialog" />
         </div>
 
         {error && (

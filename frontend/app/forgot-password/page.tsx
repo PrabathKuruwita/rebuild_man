@@ -129,13 +129,11 @@ export default function ForgotPasswordPage() {
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setEmail(val);
+                      setEmail(e.target.value);
                       if (emailError) {
-                        setEmailError(validateEmailField(val));
+                        setEmailError(null);
                       }
                     }}
-                    onBlur={() => setEmailError(validateEmailField(email))}
                   />
                 </div>
                 <FieldError id="forgot-email-error" error={emailError} />

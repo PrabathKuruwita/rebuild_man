@@ -35,9 +35,9 @@ export default function FloatingReportIssueButton() {
       >
         <Camera className="w-4 h-4 shrink-0" />
         <span
-          className={`max-w-0 overflow-hidden opacity-0 transition-all duration-200 ease-out whitespace-nowrap ${
+          className={`max-w-0 overflow-hidden opacity-0 py-1 leading-normal transition-all duration-200 ease-out whitespace-nowrap ${
             !isOffline
-              ? "sm:group-hover:max-w-[210px] sm:group-hover:opacity-100 sm:group-hover:ml-2 sm:group-focus-visible:max-w-[210px] sm:group-focus-visible:opacity-100 sm:group-focus-visible:ml-2"
+              ? "sm:group-hover:max-w-[240px] sm:group-hover:opacity-100 sm:group-hover:ml-2 sm:group-focus-visible:max-w-[240px] sm:group-focus-visible:opacity-100 sm:group-focus-visible:ml-2"
               : ""
           }`}
         >

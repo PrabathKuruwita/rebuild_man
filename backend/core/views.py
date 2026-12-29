@@ -268,6 +268,9 @@ def reset_password(request):
     if not uid or not token or not new_password:
         return Response({'error': 'uid, token, and new_password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    if new_password != new_password.strip():
+        return Response({'error': 'Password cannot start or end with spaces.'}, status=status.HTTP_400_BAD_REQUEST)
+
     if len(new_password) < 8:
         return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -279,6 +282,13 @@ def reset_password(request):
 
     if not default_token_generator.check_token(user, token):
         return Response({'error': 'This reset link is invalid or has already been used.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
 
     user.set_password(new_password)
     user.save()
@@ -680,7 +690,10 @@ class DonorUserViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdminUser]
 
     def get_queryset(self):
-        return User.objects.filter(role='DONOR').order_by('-date_joined')
+        from django.db.models import Count
+        return User.objects.filter(role='DONOR').annotate(
+            received_donations_total=Count('donations', filter=Q(donations__status='FULFILLED'))
+        ).order_by('-date_joined')
 
 # 4.5 Admin Approval ViewSet (for managing org admin approval requests)
 class AdminApprovalViewSet(viewsets.ViewSet):

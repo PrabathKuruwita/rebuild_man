@@ -26,6 +26,7 @@ import {
   Palette,
 } from "lucide-react";
 import AdminPaletteModal from "./AdminPaletteModal";
+import ModalCloseButton from "./ModalCloseButton";
 import {
   retryNetworkConnection,
   useNetworkStatus,
@@ -120,13 +121,11 @@ export default function MobileNav({ isSolid = true }: { isSolid?: boolean }) {
             <div className="fixed inset-0 z-[9999] pointer-events-none flex items-start justify-center pt-16 sm:pt-20 px-4">
               <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl pointer-events-auto border border-slate-100 overflow-hidden relative animate-in fade-in zoom-in-95 duration-150">
                 {/* Top Right Close (X) Button */}
-                <button
+                <ModalCloseButton
                   onClick={() => setIsOpen(false)}
-                  className="absolute top-3 right-3 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 active:bg-slate-200 rounded-xl transition-colors z-30 touch-manipulation cursor-pointer"
-                  aria-label="Close menu"
-                >
-                  <X size={20} />
-                </button>
+                  ariaLabel="Close menu"
+                  className="absolute top-3 right-3 z-30 touch-manipulation"
+                />
 
                 <div className="max-h-[80vh] overflow-y-auto">
                   {/* Navigation Links */}

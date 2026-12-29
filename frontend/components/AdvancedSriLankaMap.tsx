@@ -475,7 +475,7 @@ export default function AdvancedSriLankaMap({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
-        className={`absolute top-3 right-3 sm:top-5 sm:right-5 z-[1200] max-w-[210px] xs:max-w-[240px] sm:max-w-[270px] pointer-events-auto transition-all duration-700 ease-out will-change-transform ${
+        className={`absolute top-2.5 right-2.5 sm:top-5 sm:right-5 z-[1200] max-w-[185px] sm:max-w-[270px] pointer-events-auto transition-all duration-700 ease-out will-change-transform ${
           hasEnteredView ? "opacity-100 translate-x-0" : "opacity-0 translate-x-12 pointer-events-none"
         }`}
         style={{ 

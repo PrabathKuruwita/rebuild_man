@@ -8,6 +8,7 @@ import {
   getFieldAriaProps,
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface AddSectionModalProps {
   organizationId: number;
@@ -85,30 +86,14 @@ export default function AddSectionModal({
               Create a new department or ward
             </p>
           </div>
-          <button
-            type="button"
-            data-modal-close="true"
+          <ModalCloseButton
+            dataModalClose
+            ariaLabel="Close dialog"
             onMouseDown={() => {
               isClosingRef.current = true;
             }}
             onClick={handleClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 inline-flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors cursor-pointer"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+          />
         </div>
 
         {error && (

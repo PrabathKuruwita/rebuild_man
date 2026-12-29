@@ -2,7 +2,8 @@
 
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Palette, X, Check, RotateCcw, Sparkles } from "lucide-react";
+import { Palette, Check, RotateCcw, Sparkles } from "lucide-react";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import { useAuth } from "@/lib/AuthContext";
 import { useTheme } from "@/lib/ThemeContext";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
@@ -170,14 +171,10 @@ export default function AdminPaletteModal({
             </div>
           </div>
 
-          <button
-            type="button"
+          <ModalCloseButton
             onClick={onClose}
-            aria-label="Close palette settings"
-            className="p-2 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+            ariaLabel="Close palette settings"
+          />
         </div>
 
         {/* Scrollable Body */}

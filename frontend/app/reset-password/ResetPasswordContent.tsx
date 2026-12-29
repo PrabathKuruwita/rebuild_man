@@ -33,6 +33,9 @@ export default function ResetPasswordContent() {
 
   const validateNewPassword = (value: string): string | undefined => {
     if (!value) return "New password is required.";
+    if (value !== value.trim()) {
+      return "Password cannot start or end with spaces.";
+    }
     if (value.length < 8) return "Password must be at least 8 characters.";
     return undefined;
   };
@@ -188,24 +191,14 @@ export default function ResetPasswordContent() {
                     placeholder="••••••••"
                     value={newPassword}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setNewPassword(val);
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        newPassword: prev.newPassword
-                          ? validateNewPassword(val)
-                          : undefined,
-                        confirmPassword: prev.confirmPassword
-                          ? validateConfirmPassword(confirmPassword, val)
-                          : undefined,
-                      }));
+                      setNewPassword(e.target.value);
+                      if (fieldErrors.newPassword) {
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          newPassword: undefined,
+                        }));
+                      }
                     }}
-                    onBlur={() =>
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        newPassword: validateNewPassword(newPassword),
-                      }))
-                    }
                   />
                   <button
                     type="button"
@@ -287,27 +280,14 @@ export default function ResetPasswordContent() {
                     placeholder="••••••••"
                     value={confirmPassword}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setConfirmPassword(val);
+                      setConfirmPassword(e.target.value);
                       if (fieldErrors.confirmPassword) {
                         setFieldErrors((prev) => ({
                           ...prev,
-                          confirmPassword: validateConfirmPassword(
-                            val,
-                            newPassword,
-                          ),
+                          confirmPassword: undefined,
                         }));
                       }
                     }}
-                    onBlur={() =>
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        confirmPassword: validateConfirmPassword(
-                          confirmPassword,
-                          newPassword,
-                        ),
-                      }))
-                    }
                   />
                   <button
                     type="button"

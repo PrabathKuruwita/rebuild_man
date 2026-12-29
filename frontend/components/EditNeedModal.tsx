@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { NeedItem, updateNeed, unitLabels } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface EditNeedModalProps {
   need: NeedItem;
@@ -113,26 +114,11 @@ export default function EditNeedModal({
               Update the details for this need item
             </p>
           </div>
-          <button
-            type="button"
+          <ModalCloseButton
+            tone="inverse"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+            ariaLabel="Close dialog"
+          />
         </div>
 
         {/* Body */}

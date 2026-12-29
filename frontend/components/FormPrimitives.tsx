@@ -82,6 +82,18 @@ export function validateRequired(value: string, message = "This field is require
 }
 
 /**
+ * Returns today's local date formatted as "YYYY-MM-DD" for `<input type="date" min={...} />`
+ * so past dates stay disabled across all timezones (avoids UTC offset drift).
+ */
+export function getTodayLocalDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+/**
  * Locked shared design-system class tokens for forms, surfaces, and actions.
  */
 export const STANDARD_LABEL_CLASS =

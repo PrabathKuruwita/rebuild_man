@@ -17,6 +17,7 @@ import {
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
 import SearchBar from "@/components/SearchBar";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useInView, AnimatedCounter } from "@/components/animations";
 import {
@@ -700,13 +701,7 @@ function DonationsContent() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-lg w-full max-h-[85vh] my-auto shrink-0 flex flex-col overflow-hidden">
           <div className="flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50 shrink-0">
             <h3 className="text-sm font-semibold text-slate-900">Pledge Details</h3>
-            <button
-              type="button"
-              onClick={handleCloseViewDialog}
-              className="text-slate-500 hover:text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Close
-            </button>
+            <ModalCloseButton onClick={handleCloseViewDialog} />
           </div>
 
           <div className="p-5 space-y-3 text-xs overflow-y-auto flex-1">

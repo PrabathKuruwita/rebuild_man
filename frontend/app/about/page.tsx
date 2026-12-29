@@ -191,13 +191,13 @@ export default function AboutPage() {
             </h2>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {pillars.map((pillar) => {
               const Icon = pillar.icon;
               return (
                 <article
                   key={pillar.title}
-                  className="bg-white rounded-xl border border-slate-200 p-6 flex flex-col justify-between"
+                  className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 flex flex-col justify-between"
                 >
                   <div>
                     <div
@@ -221,7 +221,7 @@ export default function AboutPage() {
         {/* Our Mission & Measured Outcomes */}
         <section
           aria-labelledby="mission-heading"
-          className="bg-white rounded-xl border border-slate-200 p-6 sm:p-8"
+          className="bg-white rounded-xl border border-slate-200 p-5 sm:p-8"
         >
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             <div className="lg:col-span-5">
@@ -258,7 +258,7 @@ export default function AboutPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-7 grid gap-4 sm:grid-cols-2">
+            <div className="lg:col-span-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
               {outcomes.map((item) => (
                 <div
                   key={item.label}
@@ -293,7 +293,7 @@ export default function AboutPage() {
             </h2>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {lifecycleSteps.map((item) => {
               const Icon = item.icon;
               return (
@@ -335,7 +335,7 @@ export default function AboutPage() {
             </h2>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {audienceCards.map((card) => {
               const Icon = card.icon;
               return (

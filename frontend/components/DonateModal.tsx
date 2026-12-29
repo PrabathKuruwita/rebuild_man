@@ -9,13 +9,18 @@ import {
   ChevronDown,
 } from "lucide-react";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import {
   FieldError,
   RequiredAsterisk,
   getFieldAriaProps,
   getFieldBorderClass,
+  getTodayLocalDateString,
   isValidEmail,
 } from "@/components/FormPrimitives";
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from "@/components/PhoneNumberInput";
 
 export interface DonationFormData {
   quantity: number;
@@ -88,6 +93,8 @@ export default function DonateModal({
 
   if (!isOpen) return null;
 
+  const todayDate = getTodayLocalDateString();
+
   const validateField = (
     field: string,
     value: string,
@@ -106,13 +113,20 @@ export default function DonateModal({
         return undefined;
       }
       case "estimatedDeliveryDate":
-        return value.trim()
-          ? undefined
-          : "Estimated delivery date is required.";
+        if (!value.trim()) {
+          return "Estimated delivery date is required.";
+        }
+        if (value < todayDate) {
+          return "Delivery date cannot be in the past.";
+        }
+        return undefined;
       case "donorName":
         return value.trim() ? undefined : "Full name is required.";
       case "donorPhone":
-        return value.trim() ? undefined : "Contact number is required.";
+        return validatePhoneNumber(value, {
+          required: true,
+          label: "Contact number",
+        });
       case "donorEmail":
         if (!value.trim()) return "Email address is required.";
         if (!isValidEmail(value)) return "Please enter a valid email address.";
@@ -122,9 +136,10 @@ export default function DonateModal({
       case "organizationName":
         return value.trim() ? undefined : "Organization name is required.";
       case "organizationOfficerContact":
-        return value.trim()
-          ? undefined
-          : "Organization contact number is required.";
+        return validatePhoneNumber(value, {
+          required: true,
+          label: "Organization contact number",
+        });
       case "organizationOfficerName":
         return value.trim()
           ? undefined
@@ -144,16 +159,6 @@ export default function DonateModal({
 
   const clearOrRevalidateField = (field: string, value: string) => {
     if (!fieldErrors[field]) return;
-    const err = validateField(field, value);
-    setFieldErrors((prev) => {
-      const next = { ...prev };
-      if (err) next[field] = err;
-      else delete next[field];
-      return next;
-    });
-  };
-
-  const handleFieldBlur = (field: string, value: string) => {
     const err = validateField(field, value);
     setFieldErrors((prev) => {
       const next = { ...prev };
@@ -382,21 +387,24 @@ export default function DonateModal({
           /* Cancel Confirmation View */
           <div className="flex flex-col flex-1 overflow-hidden animate-fade-in">
             {/* Sticky Header */}
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                Cancel Donation?
-              </h2>
-              <p className="text-gray-800 font-semibold mt-0.5">
-                {needItem.name}
-              </p>
-              {needItem.section_detail && (
-                <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
-                  {needItem.section_detail.organization_name}{" "}
-                  {needItem.section_detail.name
-                    ? `• ${needItem.section_detail.name}`
-                    : ""}
+            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
+                  Cancel Donation?
+                </h2>
+                <p className="text-gray-800 font-semibold mt-0.5">
+                  {needItem.name}
                 </p>
-              )}
+                {needItem.section_detail && (
+                  <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
+                    {needItem.section_detail.organization_name}{" "}
+                    {needItem.section_detail.name
+                      ? `• ${needItem.section_detail.name}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+              <ModalCloseButton onClick={handleHeaderClose} />
             </div>
 
             {/* Middle Scrollable Content */}
@@ -435,21 +443,24 @@ export default function DonateModal({
           /* Donate Confirmation View */
           <div className="flex flex-col flex-1 overflow-hidden animate-fade-in">
             {/* Sticky Header */}
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                Confirm Donation Pledge
-              </h2>
-              <p className="text-gray-800 font-semibold mt-0.5">
-                {needItem.name}
-              </p>
-              {needItem.section_detail && (
-                <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
-                  {needItem.section_detail.organization_name}{" "}
-                  {needItem.section_detail.name
-                    ? `• ${needItem.section_detail.name}`
-                    : ""}
+            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
+                  Confirm Donation Pledge
+                </h2>
+                <p className="text-gray-800 font-semibold mt-0.5">
+                  {needItem.name}
                 </p>
-              )}
+                {needItem.section_detail && (
+                  <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
+                    {needItem.section_detail.organization_name}{" "}
+                    {needItem.section_detail.name
+                      ? `• ${needItem.section_detail.name}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+              <ModalCloseButton onClick={handleHeaderClose} />
             </div>
 
             {/* Middle Scrollable Content */}
@@ -612,21 +623,24 @@ export default function DonateModal({
           /* Main Donation Form View */
           <>
             {/* Sticky Header */}
-            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10">
-              <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                Make a Donation
-              </h2>
-              <p className="text-gray-800 font-semibold mt-0.5">
-                {needItem.name}
-              </p>
-              {needItem.section_detail && (
-                <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
-                  {needItem.section_detail.organization_name}{" "}
-                  {needItem.section_detail.name
-                    ? `• ${needItem.section_detail.name}`
-                    : ""}
+            <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
+                  Make a Donation
+                </h2>
+                <p className="text-gray-800 font-semibold mt-0.5">
+                  {needItem.name}
                 </p>
-              )}
+                {needItem.section_detail && (
+                  <p className="text-gray-500 text-xs sm:text-sm mt-0.5">
+                    {needItem.section_detail.organization_name}{" "}
+                    {needItem.section_detail.name
+                      ? `• ${needItem.section_detail.name}`
+                      : ""}
+                  </p>
+                )}
+              </div>
+              <ModalCloseButton onClick={handleHeaderClose} />
             </div>
 
             {/* Form wrapping scrollable middle content & sticky footer */}
@@ -682,9 +696,6 @@ export default function DonateModal({
                             clearOrRevalidateField("quantity", String(clamped));
                           }
                         }}
-                        onBlur={() =>
-                          handleFieldBlur("quantity", String(quantity))
-                        }
                         onFocus={(e) => e.target.select()}
                         aria-label="Quantity to donate"
                         className={`w-full pl-3.5 pr-8 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${getFieldBorderClass(
@@ -789,6 +800,7 @@ export default function DonateModal({
                     name="delivery_date"
                     autoComplete="off"
                     type="date"
+                    min={todayDate}
                     {...getFieldAriaProps(
                       fieldErrors.estimatedDeliveryDate,
                       "donate-delivery-date-error",
@@ -800,12 +812,6 @@ export default function DonateModal({
                       setEstimatedDeliveryDate(val);
                       clearOrRevalidateField("estimatedDeliveryDate", val);
                     }}
-                    onBlur={() =>
-                      handleFieldBlur(
-                        "estimatedDeliveryDate",
-                        estimatedDeliveryDate,
-                      )
-                    }
                     aria-label="Estimated delivery date"
                     className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium ${getFieldBorderClass(
                       fieldErrors.estimatedDeliveryDate,
@@ -893,9 +899,6 @@ export default function DonateModal({
                             setDonorName(val);
                             clearOrRevalidateField("donorName", val);
                           }}
-                          onBlur={() =>
-                            handleFieldBlur("donorName", donorName)
-                          }
                           className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                             fieldErrors.donorName,
                             "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -906,7 +909,7 @@ export default function DonateModal({
                           error={fieldErrors.donorName}
                         />
                       </div>
-                      <div>
+                      <div className="sm:col-span-2">
                         <label
                           htmlFor="donate-donor-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
@@ -914,34 +917,24 @@ export default function DonateModal({
                           Contact Number
                           <RequiredAsterisk />
                         </label>
-                        <input
+                        <PhoneNumberInput
                           id="donate-donor-phone"
                           name="donor_phone"
-                          autoComplete="tel"
-                          type="tel"
-                          {...getFieldAriaProps(
-                            fieldErrors.donorPhone,
-                            "donate-donor-phone-error",
-                            true,
-                          )}
-                          placeholder="+94 76 562 8940"
+                          rounded="xl"
+                          required
                           value={donorPhone}
-                          onChange={(e) => {
-                            const val = e.target.value;
+                          onChange={(val) => {
                             setDonorPhone(val);
-                            clearOrRevalidateField("donorPhone", val);
+                            if (fieldErrors.donorPhone) {
+                              setFieldErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.donorPhone;
+                                return next;
+                              });
+                            }
                           }}
-                          onBlur={() =>
-                            handleFieldBlur("donorPhone", donorPhone)
-                          }
-                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
-                            fieldErrors.donorPhone,
-                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
-                          )}`}
-                        />
-                        <FieldError
-                          id="donate-donor-phone-error"
                           error={fieldErrors.donorPhone}
+                          errorId="donate-donor-phone-error"
                         />
                       </div>
                     </div>
@@ -970,9 +963,6 @@ export default function DonateModal({
                           setDonorEmail(val);
                           clearOrRevalidateField("donorEmail", val);
                         }}
-                        onBlur={() =>
-                          handleFieldBlur("donorEmail", donorEmail)
-                        }
                         className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                           fieldErrors.donorEmail,
                           "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -1007,9 +997,6 @@ export default function DonateModal({
                           setDonorAddress(val);
                           clearOrRevalidateField("donorAddress", val);
                         }}
-                        onBlur={() =>
-                          handleFieldBlur("donorAddress", donorAddress)
-                        }
                         rows={2}
                         className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal resize-y ${getFieldBorderClass(
                           fieldErrors.donorAddress,
@@ -1053,12 +1040,6 @@ export default function DonateModal({
                             setOrganizationName(val);
                             clearOrRevalidateField("organizationName", val);
                           }}
-                          onBlur={() =>
-                            handleFieldBlur(
-                              "organizationName",
-                              organizationName,
-                            )
-                          }
                           className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                             fieldErrors.organizationName,
                             "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -1089,7 +1070,7 @@ export default function DonateModal({
                           className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal"
                         />
                       </div>
-                      <div>
+                      <div className="sm:col-span-2">
                         <label
                           htmlFor="donate-officer-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
@@ -1097,40 +1078,24 @@ export default function DonateModal({
                           Organization&apos;s Contact Number
                           <RequiredAsterisk />
                         </label>
-                        <input
+                        <PhoneNumberInput
                           id="donate-officer-phone"
                           name="officer_phone"
-                          autoComplete="tel"
-                          type="tel"
-                          {...getFieldAriaProps(
-                            fieldErrors.organizationOfficerContact,
-                            "donate-officer-phone-error",
-                            true,
-                          )}
-                          placeholder="+94 76 562 8940"
+                          rounded="xl"
+                          required
                           value={organizationOfficerContact}
-                          onChange={(e) => {
-                            const val = e.target.value;
+                          onChange={(val) => {
                             setOrganizationOfficerContact(val);
-                            clearOrRevalidateField(
-                              "organizationOfficerContact",
-                              val,
-                            );
+                            if (fieldErrors.organizationOfficerContact) {
+                              setFieldErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.organizationOfficerContact;
+                                return next;
+                              });
+                            }
                           }}
-                          onBlur={() =>
-                            handleFieldBlur(
-                              "organizationOfficerContact",
-                              organizationOfficerContact,
-                            )
-                          }
-                          className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
-                            fieldErrors.organizationOfficerContact,
-                            "border-gray-300 focus:ring-2 focus:ring-blue-500",
-                          )}`}
-                        />
-                        <FieldError
-                          id="donate-officer-phone-error"
                           error={fieldErrors.organizationOfficerContact}
+                          errorId="donate-officer-phone-error"
                         />
                       </div>
                       <div>
@@ -1161,12 +1126,6 @@ export default function DonateModal({
                               val,
                             );
                           }}
-                          onBlur={() =>
-                            handleFieldBlur(
-                              "organizationOfficerName",
-                              organizationOfficerName,
-                            )
-                          }
                           className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                             fieldErrors.organizationOfficerName,
                             "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -1206,12 +1165,6 @@ export default function DonateModal({
                             val,
                           );
                         }}
-                        onBlur={() =>
-                          handleFieldBlur(
-                            "organizationOfficerDesignation",
-                            organizationOfficerDesignation,
-                          )
-                        }
                         className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                           fieldErrors.organizationOfficerDesignation,
                           "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -1247,12 +1200,6 @@ export default function DonateModal({
                           setOrganizationEmail(val);
                           clearOrRevalidateField("organizationEmail", val);
                         }}
-                        onBlur={() =>
-                          handleFieldBlur(
-                            "organizationEmail",
-                            organizationEmail,
-                          )
-                        }
                         className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 text-sm font-medium placeholder:text-gray-400 placeholder:font-normal ${getFieldBorderClass(
                           fieldErrors.organizationEmail,
                           "border-gray-300 focus:ring-2 focus:ring-blue-500",

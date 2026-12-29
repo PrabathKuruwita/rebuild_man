@@ -178,7 +178,7 @@ export default function ContactPage() {
             </h2>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {contacts.map((item) => {
               const Icon = item.icon;
               const isCopied = copiedId === item.id;
@@ -249,7 +249,7 @@ export default function ContactPage() {
               </div>
             </div>
 
-            <form onSubmit={handleComposeSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleComposeSubmit} className="p-4 sm:p-5 space-y-4">
               <div>
                 <label
                   htmlFor="contact-topic"
