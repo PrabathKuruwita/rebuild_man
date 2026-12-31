@@ -36,7 +36,7 @@ class User(AbstractUser):
     )
     
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='DONOR')
-    phone_number = models.CharField(max_length=15, blank=True)
+    phone_number = models.CharField(max_length=30, blank=True)
     
     # For org admin approval workflow
     approval_status = models.CharField(
@@ -113,7 +113,7 @@ class Organization(models.Model):
     district = models.CharField(max_length=50)
 
     org_type = models.CharField(max_length=20, choices=ORG_TYPE_CHOICES, default='HOSPITAL')
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, max_length=2000)
     phone = models.CharField(max_length=30, blank=True)
     email_contact = models.EmailField(blank=True)
     website = models.URLField(blank=True)
@@ -284,14 +284,14 @@ class Donation(models.Model):
     donor_organization = models.CharField(max_length=200, blank=True)
     donor_address = models.TextField(blank=True)
     donor_email = models.EmailField(blank=True)
-    donor_phone = models.CharField(max_length=20, blank=True)
+    donor_phone = models.CharField(max_length=30, blank=True)
     
     # Organization donor information
     organization_name = models.CharField(max_length=200, blank=True)
     organization_program = models.CharField(max_length=200, blank=True)
     organization_officer_name = models.CharField(max_length=200, blank=True)
     organization_officer_designation = models.CharField(max_length=100, blank=True)
-    organization_officer_contact = models.CharField(max_length=20, blank=True)
+    organization_officer_contact = models.CharField(max_length=30, blank=True)
     organization_email = models.EmailField(blank=True)
     
     # Backward compatibility aliases for government_* fields

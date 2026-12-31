@@ -13,25 +13,21 @@ import {
   getPublicRecentDonations,
   PublicDonation,
 } from "@/lib/api";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
 import { useAuth } from "@/lib/AuthContext";
 import AnimatedStat from "@/components/AnimatedStat";
 import NeedMapLogo from "@/components/NeedMapLogo";
 
 const DonorDashboard = dynamic(() => import("@/components/DonorDashboard"), {
   ssr: false,
-  loading: () => <PageLoading />,
+  loading: () => <StandardLoader />,
 });
 
 const AdvancedSriLankaMap = dynamic(
   () => import("@/components/AdvancedSriLankaMap"),
   {
     ssr: false,
-    loading: () => (
-      <div className="w-full h-full bg-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
-        Loading map...
-      </div>
-    ),
+    loading: () => <StandardLoader variant="section" />,
   },
 );
 
@@ -39,11 +35,7 @@ const AnalyticsLineChart = dynamic(
   () => import("@/components/AnalyticsLineChart"),
   {
     ssr: false,
-    loading: () => (
-      <div className="w-full h-[280px] rounded-lg bg-slate-50 border border-slate-100 animate-pulse flex items-center justify-center text-xs font-medium text-slate-400">
-        Loading analytics...
-      </div>
-    ),
+    loading: () => <StandardLoader variant="section" />,
   },
 );
 import {
@@ -66,6 +58,7 @@ import {
   Phone,
   MapPin,
 } from "lucide-react";
+
 
 interface SuccessStory {
   id?: number;
@@ -697,7 +690,7 @@ export default function Home() {
     };
   }, [fetchData, authLoading, user?.role]);
 
-  if (authLoading) return <PageLoading />;
+  if (authLoading) return <StandardLoader />;
 
   if (user?.role === "DONOR") {
     return <DonorDashboard />;
@@ -714,7 +707,7 @@ export default function Home() {
   const deliverySuccessRate = stats?.delivery_success_rate ?? 0;
 
   return (
-    <div className="min-h-screen bg-white font-sans">
+    <div className="min-h-screen bg-white font-sans overflow-x-clip">
       {/* Hero Section */}
       <section
         id="hero-section"
@@ -751,7 +744,22 @@ export default function Home() {
                         key={i}
                         className="text-white text-sm sm:text-base md:text-lg lg:text-xl font-sans font-normal tracking-wide mr-8 sm:mr-14 shrink-0 flex items-center gap-2 sm:gap-3"
                       >
-                        {donation.donor_name}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{donation.donor_name}</span>
+                          {donation.donor_type && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-wider border ${
+                                donation.donor_type === "organization"
+                                  ? "bg-teal-500/15 text-teal-300 border-teal-400/30"
+                                  : "bg-sky-500/15 text-sky-300 border-sky-400/30"
+                              }`}
+                            >
+                              {donation.donor_type === "organization"
+                                ? "Organization"
+                                : "Private"}
+                            </span>
+                          )}
+                        </span>
                         <span className="text-[9px] sm:text-[10px] font-bold tracking-widest uppercase text-slate-400 mt-0.5">
                           DONATED {donation.quantity} {donation.need_item_name}{" "}
                           TO
@@ -798,19 +806,19 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-3 pt-1 pb-3 lg:pb-0 w-full justify-start items-center">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 pt-1 pb-3 lg:pb-0 w-full justify-start sm:items-center">
                 <Link
                   href="/needs"
-                  className="px-6 sm:px-7 py-3 sm:py-3.5 bg-primary hover:bg-teal-700 text-white text-sm sm:text-base font-bold rounded-full shadow-lg shadow-teal-900/20 transition-all inline-flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 bg-primary hover:bg-teal-700 text-white text-sm sm:text-base font-bold rounded-full shadow-lg shadow-teal-900/20 transition-all inline-flex items-center justify-center gap-2"
                 >
-                  <Heart className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <Heart className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
                   Donate Now
                 </Link>
                 <Link
                   href="/login?tab=org-admin"
-                  className="px-5 sm:px-6 py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm sm:text-base font-semibold rounded-full backdrop-blur-sm transition-colors inline-flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto px-5 sm:px-6 py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm sm:text-base font-semibold rounded-full backdrop-blur-sm transition-colors inline-flex items-center justify-center gap-2"
                 >
-                  <Building className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <Building className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
                   Manage an Organization
                 </Link>
               </div>
@@ -858,7 +866,7 @@ export default function Home() {
                       </p>
                     </div>
                     <div className="space-y-1.5">
-                      <div className="flex justify-between text-xs font-bold font-label tracking-wide">
+                      <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs font-bold font-label tracking-wide">
                         <span className="text-slate-300">
                           <AnimatedStat
                             value={urgentNeed.quantity_received || 0}
@@ -894,11 +902,8 @@ export default function Home() {
                     </Link>
                   </div>
                 ) : loading ? (
-                  <div className="text-center py-6">
-                    <p className="text-slate-300 text-sm mb-3">
-                      Finding critical needs...
-                    </p>
-                    <div className="animate-spin w-7 h-7 border-4 border-white/20 border-t-white rounded-full mx-auto"></div>
+                  <div className="rounded-lg overflow-hidden bg-slate-50">
+                    <StandardLoader variant="section" />
                   </div>
                 ) : (
                   <div className="text-center py-6 space-y-3">
@@ -1484,9 +1489,9 @@ export default function Home() {
       </section>
 
       {/* Trust Section */}
-      <section className="py-24 bg-slate-50 border-y border-slate-100 overflow-hidden">
+      <section className="py-14 sm:py-20 lg:py-24 bg-slate-50 border-y border-slate-100 overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
             <div className="space-y-10 animate-fade-in-up">
               <h2 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight leading-tight">
                 Built on transparency <br />
@@ -1560,7 +1565,7 @@ export default function Home() {
                 }
               >
                 {/* Header row: Double quote icon + Reading Mode / Auto-advancing Badge */}
-                <div className="p-8 pb-0 md:p-11 md:pb-0 flex items-center justify-between">
+                <div className="p-5 pb-0 sm:p-8 sm:pb-0 md:p-11 md:pb-0 flex flex-wrap items-center justify-between gap-2">
                   <svg
                     className="w-12 h-12 text-teal-200/90 transition-all duration-700 ease-out"
                     style={{
@@ -1615,7 +1620,7 @@ export default function Home() {
                       return (
                         <div
                           key={item.id}
-                          className="w-full shrink-0 p-8 pt-4 pb-6 md:p-11 md:pt-6 md:pb-6 flex flex-col justify-between"
+                          className="w-full shrink-0 p-5 pt-4 pb-5 sm:p-8 sm:pt-4 sm:pb-6 md:p-11 md:pt-6 md:pb-6 flex flex-col justify-between"
                         >
                           {/* Quote sentence with live staggered streaming words */}
                           <p className="text-lg md:text-xl text-slate-700 italic font-medium leading-relaxed mb-8 min-h-[110px] md:min-h-[96px]">
@@ -1698,7 +1703,7 @@ export default function Home() {
                 </div>
 
                 {/* Bottom Navigation Toolbar */}
-                <div className="px-8 pb-5 pt-3 md:px-11 md:pb-6 border-t border-slate-100 flex items-center justify-between gap-4 bg-slate-50/40">
+                <div className="px-5 pb-4 pt-3 sm:px-8 sm:pb-5 md:px-11 md:pb-6 border-t border-slate-100 flex items-center justify-between gap-4 bg-slate-50/40">
                   {/* Interactive Pagination Dots */}
                   <div
                     className="flex items-center gap-2"
@@ -1851,7 +1856,7 @@ export default function Home() {
             </p>
           </div>
         </div>
-        <div className="relative h-[480px] sm:h-[560px] md:h-[650px] w-full animate-scale-up z-10 border-y border-slate-200">
+        <div className="relative h-[380px] sm:h-[520px] md:h-[620px] w-full animate-scale-up z-10 border-y border-slate-200">
           <AdvancedSriLankaMap organizations={organizations} />
         </div>
       </section>
@@ -2130,7 +2135,6 @@ export default function Home() {
                 Subscribe to our newsletter for the latest updates on critical
                 needs and success stories.
               </p>
-
               {newsletterSubscribed ? (
                 <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 space-y-1.5">
                   <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
@@ -2185,7 +2189,6 @@ export default function Home() {
                   </button>
                 </form>
               )}
-
               <p className="text-xs text-slate-500 font-medium">
                 We respect your privacy. No spam.
               </p>
@@ -2193,7 +2196,7 @@ export default function Home() {
           </div>
 
           {/* Bottom Legal & Operational Status Bar */}
-          <div className="py-6 border-t border-slate-800/80 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400 lg:pr-60 pb-16 sm:pb-6">
+          <div className="py-6 border-t border-slate-800/80 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400 lg:pr-60 pb-20 sm:pb-6">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
               <p>
                 &copy; {new Date().getFullYear()} NeedMap Sri Lanka. All rights

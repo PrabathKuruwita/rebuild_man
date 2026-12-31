@@ -2,34 +2,38 @@
 
 import { useState } from "react";
 import Link from "next/link";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+import { forgotPassword } from "@/lib/api";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  const validateEmailField = (value: string): string | null => {
+    if (!value.trim()) return "Email address is required.";
+    if (!isValidEmail(value)) return "Please enter a valid email address.";
+    return null;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const nextEmailError = validateEmailField(email);
+    setEmailError(nextEmailError);
+    if (nextEmailError) return;
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/forgot-password/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Something went wrong.");
-      }
-
+      await forgotPassword(email);
       setSuccess(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -42,7 +46,7 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="w-12 h-12 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg">
+          <div className="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-sm">
             <svg
               className="w-8 h-8 text-white"
               fill="none"
@@ -93,13 +97,14 @@ export default function ForgotPasswordPage() {
               </div>
             </div>
           ) : (
-            <form className="space-y-6" onSubmit={handleSubmit}>
+            <form noValidate className="space-y-6" onSubmit={handleSubmit}>
               <div>
                 <label
                   htmlFor="email"
                   className="block text-sm font-medium text-gray-700"
                 >
                   Email address
+                  <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -116,13 +121,22 @@ export default function ForgotPasswordPage() {
                     id="email"
                     name="email"
                     type="email"
-                    required
-                    className="block w-full pl-10 sm:text-sm border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500 p-2 border"
+                    {...getFieldAriaProps(emailError, "forgot-email-error", true)}
+                    className={`block w-full pl-10 sm:text-sm rounded-md p-2 border focus:outline-none ${getFieldBorderClass(
+                      emailError,
+                      "border-gray-300 focus:ring-blue-500 focus:border-blue-500"
+                    )}`}
                     placeholder="you@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (emailError) {
+                        setEmailError(null);
+                      }
+                    }}
                   />
                 </div>
+                <FieldError id="forgot-email-error" error={emailError} />
               </div>
 
               {error && (
@@ -154,35 +168,9 @@ export default function ForgotPasswordPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-colors"
+                  className="btn btn-primary w-full disabled:opacity-50"
                 >
-                  {loading ? (
-                    <div className="flex items-center">
-                      <svg
-                        className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                        xmlns="http://www.w3.org/2000/svg"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        ></circle>
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        ></path>
-                      </svg>
-                      <span>Sending...</span>
-                    </div>
-                  ) : (
-                    "Send reset link"
-                  )}
+                  {loading ? "Sending..." : "Send reset link"}
                 </button>
               </div>
             </form>

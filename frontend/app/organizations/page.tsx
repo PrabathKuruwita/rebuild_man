@@ -10,8 +10,15 @@ import {
   Section,
   deleteNeed,
   deleteSection,
+  isNetworkApiError,
+  sortSectionsByName,
 } from "@/lib/api";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { scrollToTopInstant } from "@/lib/scrollUtils";
 import { useAdminGuard } from "@/lib/useAuthGuard";
 import { useAuth } from "@/lib/AuthContext";
 import SectionAccordion from "@/components/SectionAccordion";
@@ -23,8 +30,8 @@ import { useSearchParams } from "next/navigation";
 import {
   Search,
   Filter,
+  MapPin,
   ChevronDown,
-  X,
   Phone,
   Mail,
   Globe,
@@ -71,8 +78,15 @@ function OrganizationsContent() {
   const [orgToDelete, setOrgToDelete] = useState<Organization | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [orgTypeFilter, setOrgTypeFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
 
   const fetchOrganizations = async () => {
+    setFetchError(null);
+    setNetworkError(false);
     try {
       const orgs = await getOrganizations();
       setOrganizations(orgs);
@@ -88,7 +102,15 @@ function OrganizationsContent() {
         }
       }
       return orgs;
-    } catch {
+    } catch (err) {
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      }
+      setFetchError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load organizations. Please check your connection and try again."
+      );
       setOrganizations([]);
       setOrganization(null);
       return [];
@@ -131,7 +153,7 @@ function OrganizationsContent() {
           window.location.pathname + window.location.search
         );
       }
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollToTopInstant();
       return;
     }
 
@@ -217,15 +239,16 @@ function OrganizationsContent() {
     }
   };
 
-  // Filter out fulfilled needs from sections for display
-  const sectionsWithUnfulfilledNeeds =
-    organization?.sections?.map((section) => ({
-      ...section,
-      needs:
-        section.needs?.filter(
-          (need) => need.quantity_confirmed < need.quantity_required,
-        ) || [],
-    })) || [];
+  // Sort sections alphabetically by name and filter out fulfilled needs for display
+  const sectionsWithUnfulfilledNeeds = sortSectionsByName(
+    organization?.sections || [],
+  ).map((section) => ({
+    ...section,
+    needs:
+      section.needs?.filter(
+        (need) => need.quantity_confirmed < need.quantity_required,
+      ) || [],
+  }));
 
   const orgTypes = [
     "Hospital",
@@ -237,15 +260,58 @@ function OrganizationsContent() {
     "Other"
   ];
 
+  const districts = Array.from(
+    new Set(
+      organizations
+        .map((org) => org.district?.trim())
+        .filter((district): district is string => Boolean(district))
+    )
+  ).sort((a, b) => a.localeCompare(b));
+
   const filteredOrgs = organizations.filter((org) => {
     const matchesSearch = org.name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = orgTypeFilter
       ? org.org_type?.toLowerCase() === orgTypeFilter.toLowerCase()
       : true;
-    return matchesSearch && matchesType;
+    const matchesDistrict = districtFilter
+      ? org.district?.trim().toLowerCase() === districtFilter.toLowerCase()
+      : true;
+    return matchesSearch && matchesType && matchesDistrict;
   });
 
-  if (authLoading || !authorized || loading) return <PageLoading />;
+  const { pageItems: paginatedOrgs, safePage: safeOrgPage } = paginateItems(
+    filteredOrgs,
+    currentPage,
+    pageSize,
+  );
+
+  const handleOrgPageChange = (page: number) => {
+    setCurrentPage(page);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  useConnectionRecovery(() => {
+    if (authorized) {
+      void fetchOrganizations();
+    }
+  });
+
+  if (authLoading || !authorized || loading) return <StandardLoader />;
+
+  if (networkError && organizations.length === 0 && !organization) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={async () => {
+          setLoading(true);
+          await fetchOrganizations();
+          setLoading(false);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
@@ -253,7 +319,7 @@ function OrganizationsContent() {
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               {user?.role === "ADMIN" ? "Organizations" : "Organization"}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -267,7 +333,7 @@ function OrganizationsContent() {
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 href={`/organizations/${organization.id}/edit`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 Edit Organization
@@ -275,7 +341,7 @@ function OrganizationsContent() {
               <button
                 type="button"
                 onClick={() => setShowDeleteConfirm(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete Organization
@@ -287,40 +353,48 @@ function OrganizationsContent() {
 
       {/* Main Content */}
       <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
-      {user?.role === "ADMIN" && !organization ? (
+      {fetchError && !organization ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-rose-200 p-10 text-center max-w-lg mx-auto">
+          <h3 className="text-lg font-bold text-slate-900 mb-2">
+            Unable to Load Organizations
+          </h3>
+          <p className="text-sm text-slate-600 mb-6">{fetchError}</p>
+          <button
+            type="button"
+            onClick={async () => {
+              setLoading(true);
+              await fetchOrganizations();
+              setLoading(false);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white text-sm font-semibold rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : user?.role === "ADMIN" && !organization ? (
         <div className="space-y-4">
           {/* Compact Search & Filter Bar */}
           <div className="bg-white rounded-xl p-3 border border-slate-200 flex flex-col sm:flex-row gap-3 items-center">
-            <div className="relative flex-1 w-full">
+            <SearchBar
+              value={searchTerm}
+              onChange={(val) => {
+                setSearchTerm(val);
+                setCurrentPage(1);
+              }}
+              placeholder="Search by organization name..."
+              containerClassName="flex-1"
+            />
+            <div className="relative w-full sm:w-64 shrink-0">
               <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                <Search size={15} />
-              </span>
-              <input
-                type="text"
-                placeholder="Search by name or organization..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-9 h-9 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            <div className="relative w-full sm:w-56 shrink-0">
-              <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
-                <Filter size={15} />
+                <Filter className="w-4 h-4" />
               </span>
               <select
                 value={orgTypeFilter}
-                onChange={(e) => setOrgTypeFilter(e.target.value)}
-                className="w-full pl-9 pr-9 h-9 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 appearance-none transition-colors"
+                onChange={(e) => {
+                  setOrgTypeFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="form-select pl-9 pr-10"
               >
                 <option value="">All Organization Types</option>
                 {orgTypes.map((type) => (
@@ -329,15 +403,34 @@ function OrganizationsContent() {
                   </option>
                 ))}
               </select>
-              <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-400">
-                <ChevronDown size={15} />
+            </div>
+
+            <div className="relative w-full md:w-52 flex-shrink-0">
+              <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                <MapPin className="w-4 h-4" />
               </span>
+              <select
+                value={districtFilter}
+                onChange={(e) => {
+                  setDistrictFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="form-select pl-9 pr-10"
+              >
+                <option value="">All Districts</option>
+                {districts.map((district) => (
+                  <option key={district} value={district}>
+                    {district}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
           {filteredOrgs.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredOrgs.map((org) => (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {paginatedOrgs.map((org) => (
                 <div
                   key={org.id}
                   className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between hover:border-slate-300 transition-colors"
@@ -396,7 +489,7 @@ function OrganizationsContent() {
                     <button
                       type="button"
                       onClick={() => setOrganization(org)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors text-xs font-semibold cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors text-xs font-semibold leading-none whitespace-nowrap cursor-pointer"
                     >
                       View Details
                     </button>
@@ -413,7 +506,20 @@ function OrganizationsContent() {
                     </button>
                   </div>
                 </div>
-              ))}
+                ))}
+              </div>
+              <Pagination
+                currentPage={safeOrgPage}
+                totalItems={filteredOrgs.length}
+                pageSize={pageSize}
+                onPageChange={handleOrgPageChange}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setCurrentPage(1);
+                }}
+                pageSizeOptions={[6, 12, 24, 48]}
+                itemLabel="organizations"
+              />
             </div>
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
@@ -431,7 +537,7 @@ function OrganizationsContent() {
             <button
               type="button"
               onClick={() => setOrganization(null)}
-              className="mb-3 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
+              className="mb-3 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold leading-none whitespace-nowrap text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Back to Organizations List
@@ -508,44 +614,44 @@ function OrganizationsContent() {
 
           {/* Compact Multi-Column Metadata Grid - Collapsible */}
           {isOrgExpanded && (
-            <div className="pt-3.5 space-y-3">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pb-3 border-b border-slate-100 text-xs">
+            <div className="pt-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 pb-4 border-b border-slate-100 text-xs">
                 <div className="min-w-0">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
                     Registration
                   </h3>
-                  <p className="text-slate-900 font-semibold truncate tabular-nums">
+                  <p className="text-slate-900 font-semibold break-words tabular-nums">
                     {organization.registration_number}
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
                     District
                   </h3>
-                  <p className="text-slate-900 font-semibold truncate">
+                  <p className="text-slate-900 font-semibold break-words">
                     {organization.district}
                   </p>
                 </div>
                 {organization.address && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5">
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
                       Address
                     </h3>
-                    <p className="text-slate-900 font-medium truncate" title={organization.address}>
+                    <p className="text-slate-900 font-medium break-words">
                       {organization.address}
                     </p>
                   </div>
                 )}
                 {organization.phone && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Phone size={11} className="text-slate-400 shrink-0" />
                       Phone
                     </h3>
                     <a
                       href={`tel:${organization.phone}`}
                       onClick={(e) => e.stopPropagation()}
-                      className="block text-xs text-primary hover:text-teal-700 font-medium truncate tabular-nums"
+                      className="block text-xs text-primary hover:text-teal-700 font-medium break-words tabular-nums"
                       title={organization.phone}
                     >
                       {organization.phone}
@@ -554,7 +660,7 @@ function OrganizationsContent() {
                 )}
                 {organization.email_contact && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Mail size={11} className="text-slate-400 shrink-0" />
                       Email
                     </h3>
@@ -562,7 +668,7 @@ function OrganizationsContent() {
                       href={`mailto:${organization.email_contact}`}
                       onClick={(e) => e.stopPropagation()}
                       title={organization.email_contact}
-                      className="block text-xs text-primary hover:text-teal-700 font-medium truncate max-w-full"
+                      className="block text-xs text-primary hover:text-teal-700 font-medium break-all"
                     >
                       {organization.email_contact}
                     </a>
@@ -570,7 +676,7 @@ function OrganizationsContent() {
                 )}
                 {organization.website && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-0.5 flex items-center gap-1">
+                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Globe size={11} className="text-slate-400 shrink-0" />
                       Website
                     </h3>
@@ -582,7 +688,7 @@ function OrganizationsContent() {
                       title={organization.website}
                       className="inline-flex items-center gap-1 text-xs text-primary hover:text-teal-700 font-medium max-w-full group"
                     >
-                      <span className="truncate">
+                      <span className="break-all">
                         {organization.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
                       </span>
                       <ExternalLink size={11} className="shrink-0 text-slate-400 group-hover:text-primary transition-colors" />
@@ -592,9 +698,9 @@ function OrganizationsContent() {
               </div>
 
               {organization.description && (
-                <div className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-2.5 text-xs">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider shrink-0">
-                    About:
+                <div className="space-y-1.5 text-xs">
+                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                    About
                   </h3>
                   <p className="text-slate-600 leading-relaxed">
                     {organization.description}
@@ -614,10 +720,10 @@ function OrganizationsContent() {
                 <button
                   type="button"
                   onClick={() => setShowAddSection(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold leading-none whitespace-nowrap text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add Section
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Add Section</span>
                 </button>
               )}
             </div>
@@ -698,7 +804,7 @@ function OrganizationsContent() {
           </p>
           <Link
             href="/organizations/new"
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-teal-700 transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-primary text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg hover:bg-teal-700 transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Organization
@@ -941,7 +1047,7 @@ function OrganizationsContent() {
                 <button
                   type="button"
                   onClick={confirmEditSection}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors cursor-pointer"
+                  className="h-8 px-3.5 text-xs font-semibold leading-none whitespace-nowrap text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors inline-flex items-center justify-center cursor-pointer"
                 >
                   Edit
                 </button>
@@ -956,7 +1062,7 @@ function OrganizationsContent() {
 
 export default function OrganizationsPage() {
   return (
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={<StandardLoader />}>
       <OrganizationsContent />
     </Suspense>
   );

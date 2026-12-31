@@ -10,22 +10,24 @@ import {
   Donation,
   getDonations,
   unitLabels,
+  isNetworkApiError,
+  sortSectionsByName,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import AnalyticsView from "@/components/AnalyticsView";
 import OrgLobbyMap from "@/components/OrgLobbyMap";
-import CommunityIssuesTable from "@/components/CommunityIssuesTable";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import {
   Building2,
   Layers,
   ClipboardList,
   AlertTriangle,
   HeartHandshake,
-  FileText,
   Inbox,
   TrendingUp,
   ArrowRight,
-  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -71,6 +73,8 @@ export default function OrgAdminDashboard() {
   const [orgNeeds, setOrgNeeds] = useState<NeedItem[]>([]);
   const [orgDonations, setOrgDonations] = useState<Donation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [, setError] = useState("");
 
   useEffect(() => {
@@ -97,6 +101,7 @@ export default function OrgAdminDashboard() {
       try {
         setIsLoading(true);
         setError("");
+        setNetworkError(false);
 
         const orgs = await getOrganizations();
         if (orgs.length === 0) {
@@ -202,7 +207,9 @@ export default function OrgAdminDashboard() {
             : 0;
 
         // Section Metrics
-        const sectionMetrics: SectionMetric[] = (myOrg.sections || []).map(
+        const sectionMetrics: SectionMetric[] = sortSectionsByName(
+          myOrg.sections || [],
+        ).map(
           (section): SectionMetric => {
             const sectionNeeds = myNeeds.filter(
               (n) => n.section === section.id,
@@ -334,6 +341,9 @@ export default function OrgAdminDashboard() {
         setOrgNeeds(myNeeds);
         setOrgDonations(orgDonations);
       } catch (err: unknown) {
+        if (isNetworkApiError(err)) {
+          setNetworkError(true);
+        }
         setError(
           err instanceof Error ? err.message : "Failed to fetch dashboard data",
         );
@@ -343,14 +353,22 @@ export default function OrgAdminDashboard() {
     };
 
     fetchDashboardData();
-  }, [user]);
+  }, [user, retryTick]);
 
-  if (authLoading || isLoading)
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
+
+  if (authLoading || isLoading) return <StandardLoader />;
+
+  if (networkError) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-slate-50">
-        <LoadingSpinner />
-      </div>
+      <LostConnectionState
+        variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
     );
+  }
 
   if (!organization) {
     return (
@@ -382,66 +400,48 @@ export default function OrgAdminDashboard() {
     <div className="admin-flat min-h-screen bg-slate-50 pb-10 font-sans">
       {/* Enterprise Organization Page Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 {organization.name}
               </h1>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0">
                 Org Admin
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 xl:whitespace-nowrap xl:truncate">
               {organization.org_type || "Healthcare Facility"}
               {organization.district ? ` • ${organization.district}` : ""} — Manage hospital sections, urgent needs, and donor deliveries.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="hidden xl:flex items-center gap-4 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Received Rate</span>
-                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary rounded-full"
-                    style={{ width: `${Math.min(100, analytics.fulfillmentRate)}%` }}
-                  />
-                </div>
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {analytics.fulfillmentRate}%
-                </span>
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs shrink-0 self-start xl:self-auto">
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-slate-500 font-medium">Received Rate</span>
+              <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                <div
+                  className="h-full bg-primary rounded-full"
+                  style={{ width: `${Math.min(100, analytics.fulfillmentRate)}%` }}
+                />
               </div>
-              <div className="w-px h-4 bg-slate-200" />
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500 font-medium">Engagement</span>
-                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-indigo-500 rounded-full"
-                    style={{ width: `${Math.min(100, analytics.donationRate)}%` }}
-                  />
-                </div>
-                <span className="font-semibold text-slate-900 tabular-nums">
-                  {analytics.donationRate}%
-                </span>
-              </div>
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {analytics.fulfillmentRate}%
+              </span>
             </div>
-
-            <Link
-              href="/organizations#sections-needs"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors"
-            >
-              <ClipboardList className="w-3.5 h-3.5 text-slate-500" />
-              Manage Needs
-            </Link>
-
-            <Link
-              href="/documents"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition-colors"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              Upload Document
-            </Link>
+            <div className="hidden sm:block w-px h-4 bg-slate-200 shrink-0" />
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-slate-500 font-medium">Engagement</span>
+              <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden shrink-0">
+                <div
+                  className="h-full bg-indigo-500 rounded-full"
+                  style={{ width: `${Math.min(100, analytics.donationRate)}%` }}
+                />
+              </div>
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {analytics.donationRate}%
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -494,11 +494,7 @@ export default function OrgAdminDashboard() {
             </span>
           </div>
 
-          <div
-            className={`bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3 ${
-              criticalNeeds.length > 0 ? "border-t-2 border-t-rose-500" : ""
-            }`}
-          >
+          <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Critical Needs
@@ -587,7 +583,7 @@ export default function OrgAdminDashboard() {
                     </p>
                     <Link
                       href="/organizations#sections-needs"
-                      className="mt-2.5 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors"
+                      className="mt-2.5 inline-flex items-center justify-center gap-1.5 h-8 px-3 text-xs font-semibold leading-none whitespace-nowrap text-primary bg-teal-50 hover:bg-teal-100 border border-teal-200/70 rounded-lg transition-colors"
                     >
                       + Post New Need
                     </Link>
@@ -700,15 +696,6 @@ export default function OrgAdminDashboard() {
             </div>
           </div>
         </div>
-
-        {/* Community Issue Reports Table (Scoped strictly to this Organization) */}
-        <div id="community-issues">
-          <CommunityIssuesTable
-            roleView="ORG_ADMIN"
-            organizationId={organization.id}
-            title={`${organization.name} — Reported Community Issues`}
-          />
-        </div>
       </div>
 
       {/* Quick-View Need Modal */}
@@ -733,14 +720,7 @@ export default function OrgAdminDashboard() {
                     : ""}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <ModalCloseButton onClick={() => setQuickViewNeed(null)} />
             </div>
             <div className="p-5 space-y-4 text-sm">
               {quickViewNeed.description && (
@@ -784,7 +764,7 @@ export default function OrgAdminDashboard() {
                 </button>
                 <Link
                   href={`/organizations?section=${quickViewNeed.section}`}
-                  className="px-3.5 py-2 text-xs font-semibold text-white bg-primary hover:bg-teal-700 rounded-lg inline-flex items-center gap-1 transition-colors"
+                  className="h-9 px-3.5 text-xs font-semibold leading-none whitespace-nowrap text-white bg-primary hover:bg-teal-700 rounded-lg inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   Manage Section <ArrowRight className="w-3.5 h-3.5" />
                 </Link>

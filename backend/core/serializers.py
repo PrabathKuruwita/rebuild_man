@@ -2,6 +2,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport, PlatformTheme
 
 User = get_user_model()
@@ -21,12 +22,14 @@ class DonorUserSerializer(serializers.ModelSerializer):
         fields = ['id', 'username', 'email', 'first_name', 'last_name', 'phone_number', 'date_joined', 'donations_count']
 
     def get_donations_count(self, obj):
-        return obj.donations.filter(status__in=['CONFIRMED', 'FULFILLED']).count()
+        if hasattr(obj, 'received_donations_total'):
+            return obj.received_donations_total or 0
+        return obj.donations.filter(status='FULFILLED').count()
 
 class UpdateProfileSerializer(serializers.ModelSerializer):
-    current_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    new_password = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    new_password2 = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    current_password = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
+    new_password2 = serializers.CharField(write_only=True, required=False, allow_blank=True, trim_whitespace=False)
 
     class Meta:
         model = User
@@ -38,14 +41,31 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
         current_password = attrs.get('current_password', '')
 
         if new_password or new_password2 or current_password:
+            errors = {}
             if not current_password:
-                raise serializers.ValidationError({'current_password': 'Current password is required to set a new password.'})
-            if not self.instance or not self.instance.check_password(current_password):
-                raise serializers.ValidationError({'current_password': 'Current password is incorrect.'})
-            if new_password != new_password2:
-                raise serializers.ValidationError({'new_password2': 'New passwords do not match.'})
-            if len(new_password) < 8:
-                raise serializers.ValidationError({'new_password': 'Password must be at least 8 characters.'})
+                errors['current_password'] = 'Current password is required to set a new password.'
+            elif not self.instance or not self.instance.check_password(current_password):
+                errors['current_password'] = 'Current password is incorrect.'
+
+            if not new_password:
+                errors['new_password'] = 'New password is required.'
+            elif new_password != new_password.strip():
+                errors['new_password'] = 'Password cannot start or end with spaces.'
+            elif len(new_password) < 8:
+                errors['new_password'] = 'Password must be at least 8 characters.'
+            else:
+                try:
+                    validate_password(new_password, user=self.instance)
+                except DjangoValidationError as exc:
+                    errors['new_password'] = exc.messages[0]
+
+            if not new_password2:
+                errors['new_password2'] = 'Please confirm your new password.'
+            elif new_password and new_password != new_password2:
+                errors['new_password2'] = 'New passwords do not match.'
+
+            if errors:
+                raise serializers.ValidationError(errors)
         return attrs
 
     def update(self, instance, validated_data):
@@ -64,14 +84,16 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
 
 class RegisterSerializer(serializers.ModelSerializer):
     username = serializers.CharField()
-    password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
-    password2 = serializers.CharField(write_only=True, required=True)
+    password = serializers.CharField(write_only=True, required=True, trim_whitespace=False, validators=[validate_password])
+    password2 = serializers.CharField(write_only=True, required=True, trim_whitespace=False)
 
     class Meta:
         model = User
         fields = ['username', 'password', 'password2', 'email', 'phone_number', 'first_name', 'last_name']
 
     def validate(self, attrs):
+        if attrs['password'] != attrs['password'].strip():
+            raise serializers.ValidationError({"password": "Password cannot start or end with spaces."})
         if attrs['password'] != attrs['password2']:
             raise serializers.ValidationError({"password": "Password fields didn't match."})
 
@@ -105,8 +127,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
 class OrgAdminRegisterSerializer(serializers.ModelSerializer):
     username = serializers.CharField()
-    password = serializers.CharField(write_only=True, required=True, validators=[validate_password])
-    password2 = serializers.CharField(write_only=True, required=True)
+    password = serializers.CharField(write_only=True, required=True, trim_whitespace=False, validators=[validate_password])
+    password2 = serializers.CharField(write_only=True, required=True, trim_whitespace=False)
     organization_name = serializers.CharField(write_only=True, required=True)
     organization_type = serializers.CharField(write_only=True, required=True)
 
@@ -115,6 +137,8 @@ class OrgAdminRegisterSerializer(serializers.ModelSerializer):
         fields = ['username', 'password', 'password2', 'email', 'phone_number', 'first_name', 'last_name', 'organization_name', 'organization_type']
 
     def validate(self, attrs):
+        if attrs['password'] != attrs['password'].strip():
+            raise serializers.ValidationError({"password": "Password cannot start or end with spaces."})
         if attrs['password'] != attrs['password2']:
             raise serializers.ValidationError({"password": "Password fields didn't match."})
         
@@ -353,6 +377,12 @@ class SectionSerializer(serializers.ModelSerializer):
 class OrganizationSerializer(serializers.ModelSerializer):
     sections = SectionSerializer(many=True, read_only=True)
     admins = serializers.SerializerMethodField()
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=2000,
+        error_messages={'max_length': 'Description cannot exceed 2000 characters.'},
+    )
 
     class Meta:
         model = Organization

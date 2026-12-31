@@ -653,24 +653,22 @@ button:active {
   top: 50%;
   transform: translateY(-50%);
   color: #94a3b8; /* slate-400 */
-  width: 1.125rem; /* 18px */
-  height: 1.125rem;
+  width: 1rem; /* 16px */
+  height: 1rem;
   pointer-events: none;
 }
 
 .search-bar-input {
   width: 100%;
-  padding-left: 2.5rem;
-  padding-right: 2.5rem;
-  padding-top: 0.625rem;
-  padding-bottom: 0.625rem;
+  height: 2.5rem; /* h-10 */
+  padding-left: 2.5rem; /* pl-10 */
+  padding-right: 2.25rem; /* pr-9 */
   background-color: #f8fafc; /* slate-50 */
   border: 1px solid #e2e8f0; /* slate-200 */
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
+  border-radius: 0.5rem; /* rounded-lg */
+  font-size: 0.875rem; /* text-sm */
   color: #0f172a;
-  transition: all 0.2s ease-in-out;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  transition: border-color 0.15s ease-in-out, background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
 .search-bar-input::placeholder {
@@ -678,17 +676,17 @@ button:active {
 }
 
 .search-bar-input:hover {
-  background-color: rgba(248, 250, 252, 0.5);
+  border-color: #cbd5e1;
 }
 
 .search-bar-input:focus {
   background-color: #ffffff;
   outline: none;
   border-color: var(--color-primary, #0d9488);
-  box-shadow: 0 0 0 4px rgb(var(--palette-primary-rgb) / 0.12);
+  box-shadow: 0 0 0 3px rgb(var(--palette-primary-rgb) / 0.18);
 }
 
-/* Base Button Styling */
+/* Base Button Styling — Optical Horizontal & Vertical Centering */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -696,6 +694,9 @@ button:active {
   gap: 0.5rem;
   font-size: 0.875rem; /* text-sm */
   font-weight: 600; /* font-semibold */
+  line-height: normal;
+  min-height: 2.5rem; /* h-10 */
+  white-space: nowrap;
   transition: all 0.2s ease-in-out;
   cursor: pointer;
   user-select: none;
@@ -703,12 +704,40 @@ button:active {
   text-decoration: none;
 }
 
+.btn svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Global single-line button, link-button, and badge optical vertical centering.
+ * Inter's `normal` line-height is symmetric around cap-height (0.2417em above cap
+ * vs 0.2412em below baseline), aligning text dead-level with icons and dots without
+ * clipping descenders. */
+button.inline-flex.items-center:not(.flex-col),
+a.inline-flex.items-center:not(.flex-col),
+button.flex.items-center.justify-center:not(.flex-col),
+a.flex.items-center.justify-center:not(.flex-col),
+span.inline-flex.items-center:not(.flex-col) {
+  line-height: normal;
+  align-items: center;
+}
+
+button.inline-flex.items-center:not(.flex-col) > svg,
+a.inline-flex.items-center:not(.flex-col) > svg,
+button.flex.items-center.justify-center:not(.flex-col) > svg,
+a.flex.items-center.justify-center:not(.flex-col) > svg,
+span.inline-flex.items-center:not(.flex-col) > svg {
+  flex-shrink: 0;
+  display: block;
+}
+
 .btn:active {
   transform: scale(0.98);
 }
 
 .btn-primary {
-  padding: 0.625rem 1.25rem;
+  height: 2.5rem;
+  padding: 0 1.25rem;
   background-color: var(--color-primary, #0d9488);
   color: #ffffff;
   border-radius: 0.5rem;
@@ -727,7 +756,8 @@ button:active {
 }
 
 .btn-secondary {
-  padding: 0.625rem 1.25rem;
+  height: 2.5rem;
+  padding: 0 1.25rem;
   background-color: #ffffff;
   border: 1px solid #e2e8f0; /* slate-200 */
   color: #475569; /* slate-600 */
@@ -747,7 +777,8 @@ button:active {
 }
 
 .btn-danger {
-  padding: 0.625rem 1.25rem;
+  height: 2.5rem;
+  padding: 0 1.25rem;
   background-color: #fef2f2; /* red-50 */
   border: 1px solid #fee2e2; /* red-100 */
   color: #b91c1c; /* red-700 */
@@ -765,7 +796,8 @@ button:active {
 }
 
 .btn-success {
-  padding: 0.625rem 1.25rem;
+  height: 2.5rem;
+  padding: 0 1.25rem;
   background-color: #f0fdf4; /* green-50 */
   border: 1px solid #dcfce7; /* green-100 */
   color: #15803d; /* green-700 */
@@ -779,7 +811,8 @@ button:active {
 
 .btn-purple,
 .btn-indigo {
-  padding: 0.625rem 1.25rem;
+  height: 2.5rem;
+  padding: 0 1.25rem;
   background-color: #faf5ff; /* purple-50 */
   border: 1px solid #f3e8ff; /* purple-100 */
   color: #7e22ce; /* purple-700 */
@@ -850,27 +883,25 @@ button:active {
 }
 
 .form-input:hover {
-  background-color: rgba(248, 250, 252, 0.5);
+  border-color: #cbd5e1;
 }
 
 .form-input:focus {
   background-color: #ffffff;
   outline: none;
-  border-color: #000000;
-  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.1);
+  border-color: var(--color-primary, #0d9488);
+  box-shadow: 0 0 0 3px rgb(var(--palette-primary-rgb) / 0.18);
 }
 
 .form-select {
-  width: 100%;
-  padding-top: 0.625rem;
-  padding-bottom: 0.625rem;
+  height: 2.5rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 0.5rem;
   font-size: 0.875rem;
   color: #0f172a;
-  transition: all 0.2s ease-in-out;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  transition: border-color 0.15s ease-in-out, background-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
   appearance: none;
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
   background-position: right 0.75rem center;
@@ -878,8 +909,17 @@ button:active {
   background-size: 1.25rem 1.25rem;
 }
 
+.form-select:not(.w-auto) {
+  width: 100%;
+}
+
+.form-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .form-select:not([class*='pl-']) {
-  padding-left: 1rem;
+  padding-left: 0.875rem;
 }
 
 .form-select:not([class*='pr-']) {
@@ -887,14 +927,25 @@ button:active {
 }
 
 .form-select:hover {
-  background-color: rgba(248, 250, 252, 0.5);
+  border-color: #cbd5e1;
 }
 
 .form-select:focus {
   background-color: #ffffff;
   outline: none;
-  border-color: #000000;
-  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.1);
+  border-color: var(--color-primary, #0d9488);
+  box-shadow: 0 0 0 3px rgb(var(--palette-primary-rgb) / 0.18);
+}
+
+.form-input[aria-invalid="true"],
+.form-select[aria-invalid="true"] {
+  border-color: #ef4444;
+}
+
+.form-input[aria-invalid="true"]:focus,
+.form-select[aria-invalid="true"]:focus {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
 }
 
 /* Table Styling */
@@ -1379,9 +1430,14 @@ html.dark .shadow-slate-200 {
   --tw-shadow-color: rgba(2, 6, 23, 0.7) !important;
 }
 
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-gray-100 > :not(:last-child),
+html.dark .divide-slate-200 > :not(:last-child),
+html.dark .divide-gray-200 > :not(:last-child),
 html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
 html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
-html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
   border-color: #1e293b !important;
 }
 

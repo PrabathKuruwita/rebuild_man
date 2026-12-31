@@ -1,7 +1,14 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { loginUser, registerUser, registerOrgAdmin, getCurrentUser, User } from '@/lib/api';
+import {
+  ApiError,
+  loginUser,
+  registerUser,
+  registerOrgAdmin,
+  getCurrentUser,
+  User,
+} from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 interface AuthContextType {
@@ -59,11 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           const currentUser = await getCurrentUser();
           setUser(currentUser);
         }
-      } catch {
-        // Token might be invalid
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        setUser(null);
+      } catch (err) {
+        // Clear tokens only on genuine auth/session failure, not temporary offline or 5xx outages
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          localStorage.removeItem('accessToken');
+          localStorage.removeItem('refreshToken');
+          setUser(null);
+        }
       } finally {
         setLoading(false);
       }

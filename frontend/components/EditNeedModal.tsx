@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { NeedItem, updateNeed, unitLabels } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface EditNeedModalProps {
   need: NeedItem;
@@ -113,26 +114,11 @@ export default function EditNeedModal({
               Update the details for this need item
             </p>
           </div>
-          <button
-            type="button"
+          <ModalCloseButton
+            tone="inverse"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+            ariaLabel="Close dialog"
+          />
         </div>
 
         {/* Body */}
@@ -318,7 +304,7 @@ export default function EditNeedModal({
                     }))
                   }
                   aria-label="Unit"
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white text-gray-900"
+                  className="form-select"
                 >
                   {Object.entries(unitLabels).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -388,31 +374,10 @@ export default function EditNeedModal({
             <button
               onClick={handleSubmit}
               disabled={submitting}
-              className="flex-1 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
-                  Saving…
-                </>
+                "Saving…"
               ) : (
                 <>
                   <svg

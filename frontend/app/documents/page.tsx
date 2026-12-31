@@ -1,46 +1,96 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DocumentUpload, getDocuments, statusColors } from "@/lib/api";
+import {
+  DocumentUpload,
+  getDocuments,
+  getOrganizations,
+  processDocumentWithAI,
+  statusColors,
+  uploadDocument,
+  isNetworkApiError,
+} from "@/lib/api";
 import DocumentUploadForm from "@/components/DocumentUploadForm";
 import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useAdminGuard } from "@/lib/useAuthGuard";
+import { useAuth } from "@/lib/AuthContext";
 import { Plus, FileText, FileCheck2 } from "lucide-react";
 
 export default function DocumentsPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const { authorized, isLoading: authLoading } = useAdminGuard();
   const [documents, setDocuments] = useState<DocumentUpload[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [showManualForm, setShowManualForm] = useState(false);
+
+  const loadDocuments = useCallback(async (showSpinner = true) => {
+    if (showSpinner) {
+      setLoading(true);
+      setFetchError(null);
+      setNetworkError(false);
+    }
+    try {
+      const docs = await getDocuments();
+      setDocuments(docs);
+      setFetchError(null);
+      setNetworkError(false);
+    } catch (error) {
+      if (isNetworkApiError(error)) {
+        setNetworkError(true);
+      }
+      setFetchError(
+        error instanceof Error
+          ? error.message
+          : "Failed to load documents. Please check your connection and try again.",
+      );
+      console.error("Failed to fetch documents:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!authorized) return;
+    const t = setTimeout(() => {
+      void loadDocuments(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [authorized, loadDocuments]);
 
-    async function fetchDocuments() {
-      try {
-        const docs = await getDocuments();
-        setDocuments(docs);
-      } catch (error) {
-        console.error("Failed to fetch documents:", error);
-      } finally {
-        setLoading(false);
-      }
+  useConnectionRecovery(() => {
+    if (authorized) {
+      void loadDocuments(false);
     }
-    fetchDocuments();
-  }, [authorized]);
+  });
 
   if (authLoading || !authorized) {
-    return <PageLoading />;
+    return <StandardLoader />;
   }
 
   const handleUpload = async (file: File) => {
-    console.log("Uploading file:", file.name);
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    const docs = await getDocuments();
-    setDocuments(docs);
+    if (!user) {
+      throw new Error("You must be signed in to upload documents.");
+    }
+    const orgs = await getOrganizations();
+    if (!orgs.length) {
+      throw new Error("No organization found for your account.");
+    }
+    const orgId = orgs[0].id;
+    const uploaded = await uploadDocument(file, orgId, user.id);
+
+    try {
+      await processDocumentWithAI(uploaded.id);
+    } finally {
+      const docs = await getDocuments().catch(() => null);
+      if (docs) setDocuments(docs);
+    }
   };
 
   const statusLabels = {
@@ -50,14 +100,14 @@ export default function DocumentsPage() {
     FAILED: "Failed",
   };
 
-  if (loading) return <PageLoading />;
+  if (loading) return <StandardLoader />;
 
   return (
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Document Processing
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -67,10 +117,10 @@ export default function DocumentsPage() {
         <button
           type="button"
           onClick={() => setShowManualForm(true)}
-          className="px-3.5 py-2 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          className="h-9 px-3.5 bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" />
-          Add Need Manually
+          <Plus className="w-3.5 h-3.5 shrink-0" />
+          <span>Add Need Manually</span>
         </button>
       </div>
 
@@ -132,7 +182,24 @@ export default function DocumentsPage() {
               </span>
             </div>
 
-            {documents.length > 0 ? (
+            {networkError && documents.length === 0 ? (
+              <LostConnectionState
+                variant="section"
+                onRetry={() => void loadDocuments(true)}
+              />
+            ) : fetchError ? (
+              <div className="px-6 py-12 text-center">
+                <p className="font-semibold text-gray-900">Unable to load documents</p>
+                <p className="text-sm text-rose-600 mt-1">{fetchError}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadDocuments(true)}
+                  className="mt-4 btn btn-primary"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : documents.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {documents.map((doc) => (
                   <div

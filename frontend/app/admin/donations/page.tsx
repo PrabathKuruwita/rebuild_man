@@ -11,14 +11,26 @@ import {
   confirmDonation,
   cancelDonation,
   receiveDonation,
+  isNetworkApiError,
+  sortSectionsByName,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import ModalCloseButton from "@/components/ModalCloseButton";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { useInView, AnimatedCounter } from "@/components/animations";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 import {
   CheckCircle2,
   XCircle,
   Clock,
   Gift,
-  Search,
   Filter,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -61,6 +73,160 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
   return null;
 };
 
+/**
+ * Checks whether a given date value matches a user search query,
+ * supporting diverse formats, ISO/timestamp strings, full/short month names,
+ * normalized slashes/dashes/dots, and partial day/month/year components.
+ */
+function matchesDateFilter(
+  dateVal: string | Date | undefined | null,
+  rawQuery: string,
+): boolean {
+  if (!dateVal || !rawQuery) return false;
+  const d = new Date(dateVal);
+  if (isNaN(d.getTime())) return false;
+
+  const query = rawQuery.toLowerCase().trim();
+  if (!query) return false;
+
+  const year = d.getFullYear();
+  const month = d.getMonth() + 1; // 1-12
+  const day = d.getDate(); // 1-31
+
+  const yearStr = String(year);
+  const monthStr = String(month);
+  const month2Str = month < 10 ? `0${month}` : monthStr;
+  const dayStr = String(day);
+  const day2Str = day < 10 ? `0${day}` : dayStr;
+
+  const monthNames = [
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+  ];
+  const monthShortNames = [
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
+  ];
+
+  const fullMonth = monthNames[d.getMonth()];
+  const shortMonth = monthShortNames[d.getMonth()];
+  const rawISO =
+    typeof dateVal === "string"
+      ? dateVal.toLowerCase()
+      : d.toISOString().toLowerCase();
+
+  // 1. Comprehensive array of formatted date representations
+  const dateFormats = [
+    rawISO,
+    d.toLocaleDateString().toLowerCase(),
+    d.toDateString().toLowerCase(),
+
+    // US numeric variations: M/D/YYYY, MM/DD/YYYY, M/D, MM/DD
+    `${monthStr}/${dayStr}/${yearStr}`,
+    `${month2Str}/${day2Str}/${yearStr}`,
+    `${monthStr}/${dayStr}`,
+    `${month2Str}/${day2Str}`,
+
+    // International numeric variations: D/M/YYYY, DD/MM/YYYY, D/M, DD/MM
+    `${dayStr}/${monthStr}/${yearStr}`,
+    `${day2Str}/${month2Str}/${yearStr}`,
+    `${dayStr}/${monthStr}`,
+    `${day2Str}/${month2Str}`,
+
+    // Hyphen variations: YYYY-MM-DD, YYYY-M-D, M-D-YYYY, D-M-YYYY
+    `${yearStr}-${month2Str}-${day2Str}`,
+    `${yearStr}-${monthStr}-${dayStr}`,
+    `${monthStr}-${dayStr}-${yearStr}`,
+    `${month2Str}-${day2Str}-${yearStr}`,
+    `${dayStr}-${monthStr}-${yearStr}`,
+    `${day2Str}-${month2Str}-${yearStr}`,
+    `${monthStr}-${dayStr}`,
+    `${month2Str}-${day2Str}`,
+    `${dayStr}-${monthStr}`,
+    `${day2Str}-${month2Str}`,
+
+    // Month text representations
+    `${fullMonth} ${dayStr}, ${yearStr}`,
+    `${fullMonth} ${dayStr} ${yearStr}`,
+    `${shortMonth} ${dayStr}, ${yearStr}`,
+    `${shortMonth} ${dayStr} ${yearStr}`,
+    `${dayStr} ${fullMonth} ${yearStr}`,
+    `${dayStr} ${shortMonth} ${yearStr}`,
+    `${fullMonth} ${dayStr}`,
+    `${shortMonth} ${dayStr}`,
+    `${dayStr} ${fullMonth}`,
+    `${dayStr} ${shortMonth}`,
+    `${fullMonth} ${yearStr}`,
+    `${shortMonth} ${yearStr}`,
+    fullMonth,
+    shortMonth,
+    yearStr,
+  ];
+
+  // Direct substring match
+  if (dateFormats.some((fmt) => fmt.includes(query))) {
+    return true;
+  }
+
+  // 2. Normalized separator check (slashes, hyphens, dots, spaces)
+  const normQuery = query.replace(/[-.\s]+/g, "/");
+  const normFormats = dateFormats.map((f) => f.replace(/[-.\s]+/g, "/"));
+  if (normFormats.some((f) => f.includes(normQuery))) {
+    return true;
+  }
+
+  // 3. Strip leading zeros: e.g. "06/14/2026" matches "6/14/2026"
+  const stripZeros = (s: string) => s.replace(/(^|\/)0+([1-9])/g, "$1$2");
+  const strippedQuery = stripZeros(normQuery);
+  if (normFormats.some((f) => stripZeros(f).includes(strippedQuery))) {
+    return true;
+  }
+
+  // 4. Component-wise date part matching for multi-segment queries
+  const parts = normQuery
+    .split("/")
+    .map((p) => p.replace(/^0+/, ""))
+    .filter(Boolean);
+
+  if (parts.length === 3) {
+    const isYMD =
+      parts[0] === yearStr && parts[1] === monthStr && parts[2] === dayStr;
+    const isMDY =
+      parts[0] === monthStr && parts[1] === dayStr && parts[2] === yearStr;
+    const isDMY =
+      parts[0] === dayStr && parts[1] === monthStr && parts[2] === yearStr;
+    if (isYMD || isMDY || isDMY) return true;
+  } else if (parts.length === 2) {
+    const isMD = parts[0] === monthStr && parts[1] === dayStr;
+    const isDM = parts[0] === dayStr && parts[1] === monthStr;
+    const isMY = parts[0] === monthStr && parts[1] === yearStr;
+    const isYM = parts[0] === yearStr && parts[1] === monthStr;
+    if (isMD || isDM || isMY || isYM) return true;
+  }
+
+  return false;
+}
+
 function DonationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -69,12 +235,22 @@ function DonationsContent() {
   const { user, loading: authLoading } = useAuth();
   const [donations, setDonations] = useState<Donation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
   const [error, setError] = useState("");
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setIsMounted(true), 0);
     return () => clearTimeout(t);
   }, []);
+
+  const {
+    ref: analyticsRef,
+    isInView: isAnalyticsInView,
+    prefersReducedMotion,
+  } = useInView<HTMLDivElement>({
+    threshold: 0.15,
+    once: true,
+  });
   const [filter, setFilter] = useState<string>("PENDING");
   const [confirming, setConfirming] = useState<number | null>(null);
   const [cancelling, setCancelling] = useState<number | null>(null);
@@ -97,13 +273,24 @@ function DonationsContent() {
   const [viewDialog, setViewDialog] = useState<Donation | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelReasonOption, setCancelReasonOption] = useState("");
+  const [cancelErrors, setCancelErrors] = useState<{
+    reasonOption?: string;
+    customReason?: string;
+  }>({});
   const [isReasonStep, setIsReasonStep] = useState(false);
   const [confirmOption, setConfirmOption] = useState<"remaining" | "full">(
     "remaining",
   );
-  const [chartSectionFilter, setChartSectionFilter] = useState<string | number>(
-    "ALL",
-  );
+  // Derive Visual Analytics section filter from the ?section= URL parameter by default
+  // while still letting the user override the chart dropdown independently for the current URL filter.
+  const [chartSectionOverride, setChartSectionOverride] = useState<{
+    source: string | number;
+    value: string | number;
+  } | null>(null);
+  const chartSectionFilter =
+    chartSectionOverride && chartSectionOverride.source === sectionFilter
+      ? chartSectionOverride.value
+      : sectionFilter;
   const [donorTypeFilter, setDonorTypeFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
@@ -120,6 +307,7 @@ function DonationsContent() {
 
     try {
       setError("");
+    setNetworkError(false);
 
       // Get all donations
       const allDonations = await getDonations();
@@ -127,7 +315,7 @@ function DonationsContent() {
       // ORG_ADMIN logic
       const orgs = await getOrganizations();
       if (orgs.length > 0) {
-        setSections(orgs[0].sections || []);
+        setSections(sortSectionsByName(orgs[0].sections || []));
         const nMap = new Map<number, NeedItem>();
         orgs[0].sections?.forEach((section) => {
           section.needs?.forEach((need) => {
@@ -158,7 +346,11 @@ function DonationsContent() {
         setDonations([]);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to fetch data");
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to fetch data");
+      }
       console.error("Error fetching data:", err);
     }
   }, [user]);
@@ -239,6 +431,7 @@ function DonationsContent() {
     const donation = donations.find((d) => d.id === donationId);
     setCancelReason("");
     setCancelReasonOption("");
+    setCancelErrors({});
     setIsReasonStep(false);
     setConfirmDialog({
       isOpen: true,
@@ -251,6 +444,16 @@ function DonationsContent() {
   const handleCancelApprove = async () => {
     if (!confirmDialog.donationId) return;
 
+    const optionErr = cancelReasonOption
+      ? undefined
+      : "Please select a cancellation reason.";
+    const customErr =
+      cancelReasonOption === "Other" && !cancelReason.trim()
+        ? "Please specify your cancellation reason."
+        : undefined;
+    setCancelErrors({ reasonOption: optionErr, customReason: customErr });
+    if (optionErr || customErr) return;
+
     setCancelling(confirmDialog.donationId);
     try {
       await cancelDonation(confirmDialog.donationId, cancelReason);
@@ -262,6 +465,7 @@ function DonationsContent() {
       });
       setCancelReason("");
       setCancelReasonOption("");
+      setCancelErrors({});
       setIsReasonStep(false);
       await fetchDonations();
     } catch (err: unknown) {
@@ -371,7 +575,7 @@ function DonationsContent() {
       });
     }
 
-    // Apply Search Query filter
+    // Apply Search Query filter (matches need item name, donor name/email, need posted date, and pledge date)
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       result = result.filter((d) => {
@@ -382,13 +586,7 @@ function DonationsContent() {
           ""
         ).toLowerCase();
 
-        // 2. Created Date (need item's created_at)
-        const needObj = needsMap.get(d.need_item);
-        const createdDateStr = needObj?.created_at
-          ? new Date(needObj.created_at).toLocaleDateString().toLowerCase()
-          : "";
-
-        // 3. Donor Info (Name, Email)
+        // 2. Donor Info (Name, Email)
         const donorName = (
           d.donor_type === "private"
             ? d.donor_name
@@ -400,17 +598,19 @@ function DonationsContent() {
             : d.organization_email || d.government_email || ""
         ).toLowerCase();
 
-        // 4. Requested Date (donation created_at)
-        const requestedDateStr = d.created_at
-          ? new Date(d.created_at).toLocaleDateString().toLowerCase()
-          : "";
+        // 3. Need Posted Date (need item's created_at)
+        const needObj = needsMap.get(d.need_item);
+        const needPostedDate = needObj?.created_at;
+
+        // 4. Pledged Date (donation created_at)
+        const pledgedDate = d.created_at;
 
         return (
           needItemName.includes(query) ||
-          createdDateStr.includes(query) ||
           donorName.includes(query) ||
           donorEmail.includes(query) ||
-          requestedDateStr.includes(query)
+          matchesDateFilter(needPostedDate, query) ||
+          matchesDateFilter(pledgedDate, query)
         );
       });
     }
@@ -453,11 +653,26 @@ function DonationsContent() {
   const groupedFulfilledDonations: Record<number, Donation[]> =
     filter === "FULFILLED" ? groupDonationsByNeedItem(searchedDonations) : {};
 
+  useConnectionRecovery(() => {
+    if (user && !authLoading) {
+      void fetchDonations();
+    }
+  });
+
   if (authLoading || isLoading) {
+    return <StandardLoader />;
+  }
+
+  if (networkError && donations.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
-      </div>
+      <LostConnectionState
+        variant="page"
+        onRetry={async () => {
+          setIsLoading(true);
+          await fetchDonations();
+          setIsLoading(false);
+        }}
+      />
     );
   }
 
@@ -486,13 +701,7 @@ function DonationsContent() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-lg w-full max-h-[85vh] my-auto shrink-0 flex flex-col overflow-hidden">
           <div className="flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50 shrink-0">
             <h3 className="text-sm font-semibold text-slate-900">Pledge Details</h3>
-            <button
-              type="button"
-              onClick={handleCloseViewDialog}
-              className="text-slate-500 hover:text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Close
-            </button>
+            <ModalCloseButton onClick={handleCloseViewDialog} />
           </div>
 
           <div className="p-5 space-y-3 text-xs overflow-y-auto flex-1">
@@ -831,21 +1040,42 @@ function DonationsContent() {
                 className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
               >
                 Cancellation Reason
+                <RequiredAsterisk />
               </label>
               <select
                 id="admin-cancel-reason"
                 value={cancelReasonOption}
+                {...getFieldAriaProps(
+                  cancelErrors.reasonOption,
+                  "admin-cancel-reason-error",
+                  true,
+                )}
                 onChange={(e) => {
                   const val = e.target.value;
                   setCancelReasonOption(val);
                   if (val !== "Other") {
                     setCancelReason(val);
+                    setCancelErrors({});
                   } else {
                     setCancelReason("");
+                    setCancelErrors((prev) => ({
+                      ...prev,
+                      reasonOption: undefined,
+                    }));
                   }
                 }}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 text-xs bg-white text-slate-900 font-medium transition-colors"
-                required
+                onBlur={() =>
+                  setCancelErrors((prev) => ({
+                    ...prev,
+                    reasonOption: cancelReasonOption
+                      ? undefined
+                      : "Please select a cancellation reason.",
+                  }))
+                }
+                className={`form-select ${getFieldBorderClass(
+                  cancelErrors.reasonOption,
+                  "",
+                )}`}
               >
                 <option value="" disabled>
                   Select a reason...
@@ -864,6 +1094,10 @@ function DonationsContent() {
                 </option>
                 <option value="Other">Other</option>
               </select>
+              <FieldError
+                id="admin-cancel-reason-error"
+                error={cancelErrors.reasonOption}
+              />
             </div>
 
             {cancelReasonOption === "Other" && (
@@ -873,14 +1107,45 @@ function DonationsContent() {
                   className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
                 >
                   Please specify
+                  <RequiredAsterisk />
                 </label>
                 <textarea
                   id="admin-cancel-other"
                   value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
+                  {...getFieldAriaProps(
+                    cancelErrors.customReason,
+                    "admin-cancel-other-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCancelReason(val);
+                    if (cancelErrors.customReason) {
+                      setCancelErrors((prev) => ({
+                        ...prev,
+                        customReason: val.trim()
+                          ? undefined
+                          : "Please specify your cancellation reason.",
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setCancelErrors((prev) => ({
+                      ...prev,
+                      customReason: cancelReason.trim()
+                        ? undefined
+                        : "Please specify your cancellation reason.",
+                    }))
+                  }
                   placeholder="Please specify your cancellation reason..."
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-400 text-xs min-h-[88px] text-slate-900"
-                  required
+                  className={`w-full px-3 py-2 border rounded-lg focus:outline-none text-xs min-h-[88px] text-slate-900 ${getFieldBorderClass(
+                    cancelErrors.customReason,
+                    "border-slate-200 focus:border-slate-400",
+                  )}`}
+                />
+                <FieldError
+                  id="admin-cancel-other-error"
+                  error={cancelErrors.customReason}
                 />
               </div>
             )}
@@ -888,7 +1153,10 @@ function DonationsContent() {
             <div className="flex gap-2 mt-4">
               <button
                 type="button"
-                onClick={() => setIsReasonStep(false)}
+                onClick={() => {
+                  setIsReasonStep(false);
+                  setCancelErrors({});
+                }}
                 className="flex-1 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
                 disabled={cancelling !== null}
               >
@@ -898,11 +1166,7 @@ function DonationsContent() {
                 type="button"
                 onClick={handleCancelApprove}
                 className="flex-1 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                disabled={
-                  cancelling !== null ||
-                  !cancelReasonOption ||
-                  (cancelReasonOption === "Other" && !cancelReason.trim())
-                }
+                disabled={cancelling !== null}
               >
                 {cancelling !== null ? "Cancelling..." : "Submit"}
               </button>
@@ -1215,7 +1479,7 @@ function DonationsContent() {
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
-        <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
           Donation Management
         </h1>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -1280,21 +1544,17 @@ function DonationsContent() {
       </div>
 
       {/* Filter Controls Row: Search bar & dropdown filters */}
-      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         {/* Search bar */}
-        <div className="relative flex-1 lg:max-w-md w-full">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search by need, donor name/email, date..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
-          />
-        </div>
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search by need, donor name/email, need posted/pledge date..."
+          containerClassName="flex-1 xl:min-w-[440px]"
+        />
 
         {/* Filter dropdowns toolbar */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full lg:w-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full xl:w-auto shrink-0">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 shrink-0">
             <Filter size={13} className="text-slate-400" />
             <span>Filter:</span>
@@ -1309,7 +1569,7 @@ function DonationsContent() {
               id="donor-type-filter"
               value={donorTypeFilter}
               onChange={(e) => setDonorTypeFilter(e.target.value)}
-              className="w-full h-9 px-3 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 hover:border-slate-300 focus:outline-none focus:border-slate-400 transition-colors cursor-pointer"
+              className="form-select w-auto min-w-[160px]"
             >
               <option value="ALL">All Donor Types</option>
               <option value="private">Private Donor</option>
@@ -1338,7 +1598,7 @@ function DonationsContent() {
                   `/admin/donations${newSearch ? `?${newSearch}` : ""}`,
                 );
               }}
-              className="w-full h-9 px-3 text-xs font-medium bg-white border border-slate-200 rounded-lg text-slate-800 hover:border-slate-300 focus:outline-none focus:border-slate-400 transition-colors cursor-pointer"
+              className="form-select w-auto min-w-[150px]"
             >
               <option value="ALL">All Sections</option>
               {sections.map((sec) => (
@@ -1548,7 +1808,7 @@ function DonationsContent() {
                                 <button
                                   type="button"
                                   onClick={() => setViewDialog(donation)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold bg-primary hover:bg-teal-700 text-white rounded-md transition-colors cursor-pointer"
+                                  className="h-7 px-2.5 text-[11px] font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
                                 >
                                   View
                                 </button>
@@ -1670,7 +1930,7 @@ function DonationsContent() {
                               <button
                                 type="button"
                                 onClick={() => setViewDialog(donation)}
-                                className="px-2.5 py-1 text-[11px] font-semibold bg-primary hover:bg-teal-700 text-white rounded-md transition-colors cursor-pointer"
+                                className="h-7 px-2.5 text-[11px] font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
                               >
                                 View
                               </button>
@@ -1815,7 +2075,7 @@ function DonationsContent() {
       </div>
 
       {/* Visual Analytics Section */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5">
+      <div ref={analyticsRef} className="bg-white rounded-xl border border-slate-200 p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4 mb-5">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -1839,9 +2099,12 @@ function DonationsContent() {
               value={chartSectionFilter}
               onChange={(e) => {
                 const val = e.target.value;
-                setChartSectionFilter(val === "ALL" ? "ALL" : Number(val));
+                setChartSectionOverride({
+                  source: sectionFilter,
+                  value: val === "ALL" ? "ALL" : Number(val),
+                });
               }}
-              className="h-8 px-2.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-slate-400 bg-white text-slate-900 font-medium transition-colors"
+              className="form-select w-auto min-w-[150px]"
             >
               <option value="ALL">All Sections</option>
               {sections.map((sec) => (
@@ -1872,10 +2135,11 @@ function DonationsContent() {
 
             {totalNeedsCount > 0 ? (
               <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-3 gap-4 min-w-0">
-                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
+                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center relative">
                   {isMounted && (
                     <PieChart width={145} height={145}>
                       <Pie
+                        key={isAnalyticsInView ? "pie1-active" : "pie1-idle"}
                         data={chart1Data}
                         cx="50%"
                         cy="50%"
@@ -1883,6 +2147,10 @@ function DonationsContent() {
                         outerRadius={64}
                         paddingAngle={3}
                         dataKey="value"
+                        isAnimationActive={!prefersReducedMotion && isAnalyticsInView}
+                        animationBegin={150}
+                        animationDuration={900}
+                        animationEasing="ease-out"
                       >
                         {chart1Data.map((entry, index) => (
                           <Cell
@@ -1894,6 +2162,20 @@ function DonationsContent() {
                       <Tooltip content={<CustomTooltip />} />
                     </PieChart>
                   )}
+                  {/* Center Donut Statistic */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-base sm:text-lg font-black text-slate-800 font-heading tracking-tight leading-none">
+                      <AnimatedCounter
+                        value={totalNeedsCount > 0 ? Number(chart1Data[0].percentage) : 0}
+                        suffix="%"
+                        inView={isAnalyticsInView}
+                        duration={900}
+                      />
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                      Fulfilled
+                    </span>
+                  </div>
                 </div>
 
                 {/* Custom Legend */}
@@ -1959,10 +2241,11 @@ function DonationsContent() {
 
             {totalRequiredQuantity > 0 ? (
               <div className="flex flex-col sm:flex-row items-center justify-center sm:justify-between flex-1 mt-3 gap-4 min-w-0">
-                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
+                <div className="w-[145px] h-[145px] shrink-0 mx-auto sm:mx-0 flex items-center justify-center relative">
                   {isMounted && (
                     <PieChart width={145} height={145}>
                       <Pie
+                        key={isAnalyticsInView ? "pie2-active" : "pie2-idle"}
                         data={chart2Data}
                         cx="50%"
                         cy="50%"
@@ -1970,6 +2253,10 @@ function DonationsContent() {
                         outerRadius={64}
                         paddingAngle={3}
                         dataKey="value"
+                        isAnimationActive={!prefersReducedMotion && isAnalyticsInView}
+                        animationBegin={200}
+                        animationDuration={900}
+                        animationEasing="ease-out"
                       >
                         {chart2Data.map((entry, index) => (
                           <Cell
@@ -1981,6 +2268,20 @@ function DonationsContent() {
                       <Tooltip content={<CustomTooltip />} />
                     </PieChart>
                   )}
+                  {/* Center Donut Statistic */}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-base sm:text-lg font-black text-slate-800 font-heading tracking-tight leading-none">
+                      <AnimatedCounter
+                        value={totalRequiredQuantity > 0 ? Number(chart2Data[0].percentage) : 0}
+                        suffix="%"
+                        inView={isAnalyticsInView}
+                        duration={900}
+                      />
+                    </span>
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                      Received
+                    </span>
+                  </div>
                 </div>
 
                 {/* Custom Legend */}
@@ -2039,13 +2340,7 @@ function DonationsContent() {
 
 export default function DonationsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center min-h-screen">
-          <LoadingSpinner />
-        </div>
-      }
-    >
+    <Suspense fallback={<StandardLoader />}>
       <DonationsContent />
     </Suspense>
   );

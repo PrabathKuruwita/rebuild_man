@@ -4,6 +4,269 @@ import type { PaletteId } from "./colorPalettes";
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
+/**
+ * Error class preserving HTTP status and DRF field-level validation errors.
+ */
+export class ApiError extends Error {
+  status: number;
+  fieldErrors: Record<string, string>;
+  isNetworkError: boolean;
+  isTimeout: boolean;
+  code: string;
+
+  constructor(
+    message: string,
+    status: number,
+    fieldErrors: Record<string, string> = {},
+    isNetworkError = false,
+    isTimeout = false,
+    code = "",
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+    this.isNetworkError = isNetworkError;
+    this.isTimeout = isTimeout;
+    this.code = code;
+  }
+}
+
+let apiOfflineFlag =
+  typeof navigator !== "undefined" ? !navigator.onLine : false;
+
+export function setOfflineMode(offline: boolean) {
+  apiOfflineFlag = offline;
+}
+
+export function isCurrentlyOffline(): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return true;
+  }
+  return apiOfflineFlag;
+}
+
+export function isOfflineError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === "OFFLINE";
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("offline", () => {
+    apiOfflineFlag = true;
+  });
+}
+
+export function isNetworkApiError(err: unknown): boolean {
+  if (err instanceof ApiError) {
+    return err.isNetworkError || err.isTimeout || err.code === "OFFLINE";
+  }
+  if (err instanceof TypeError) {
+    return true;
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return true;
+  }
+  return false;
+}
+
+const EXTERNAL_CONNECTIVITY_PROBES = [
+  "https://www.gstatic.com/generate_204",
+  "https://www.cloudflare.com/cdn-cgi/trace",
+];
+
+export function isLoopbackEnvironment(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window.location.hostname;
+  const pageIsLoopback =
+    host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  const apiIsLoopback =
+    /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(
+      API_BASE_URL,
+    ) || API_BASE_URL.startsWith("/");
+  return pageIsLoopback && apiIsLoopback;
+}
+
+async function probeSingleExternalUrl(
+  url: string,
+  timeoutMs: number,
+): Promise<void> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await fetch(url, {
+      method: "GET",
+      mode: "no-cors",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function checkInternetReachability(timeoutMs = 5000): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return false;
+  }
+  try {
+    await Promise.any(
+      EXTERNAL_CONNECTIVITY_PROBES.map((url) =>
+        probeSingleExternalUrl(url, timeoutMs),
+      ),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Pure connectivity probe returning true when both internet (on loopback dev
+ * hosts) and the backend API respond. State transitions and failure debouncing
+ * are managed centrally by useNetworkStatus.ts.
+ */
+export async function checkServerConnectivity(
+  timeoutMs = 5000,
+): Promise<boolean> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return false;
+  }
+
+  // On localhost dev environments (e.g. Docker/WSL loopback), turning off Wi-Fi
+  // leaves localhost:8000 returning 200 OK while navigator.onLine may stay true.
+  // Verify actual external internet reachability so real disconnects are caught.
+  if (isLoopbackEnvironment()) {
+    const hasInternet = await checkInternetReachability(timeoutMs);
+    if (!hasInternet) {
+      return false;
+    }
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/theme/`,
+      {
+        method: "GET",
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      },
+      timeoutMs,
+      true,
+    );
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function dispatchNetworkStatus(reachable: boolean) {
+  if (typeof window === "undefined") return;
+  apiOfflineFlag = !reachable;
+  window.dispatchEvent(
+    new CustomEvent("api:network_status", { detail: { reachable } }),
+  );
+}
+
+function dispatchNetworkSuspect() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("api:network_suspect"));
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 15000,
+  allowWhenOffline = false,
+): Promise<Response> {
+  if (!allowWhenOffline && isCurrentlyOffline()) {
+    dispatchNetworkStatus(false);
+    throw new ApiError(
+      "No internet connection. Operations are paused until you are back online.",
+      0,
+      {},
+      true,
+      false,
+      "OFFLINE",
+    );
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const callerSignal = options.signal;
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener("abort", () => controller.abort(), {
+        once: true,
+      });
+    }
+  }
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    if (
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+    ) {
+      if (!allowWhenOffline) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          dispatchNetworkStatus(false);
+        } else {
+          dispatchNetworkSuspect();
+        }
+      }
+    } else if (!allowWhenOffline && (!isLoopbackEnvironment() || !apiOfflineFlag)) {
+      // On loopback hosts, do not let a local 200 OK override a confirmed internet outage.
+      // Full recovery is verified exclusively via checkServerConnectivity().
+      apiOfflineFlag = false;
+      if (!isLoopbackEnvironment()) {
+        dispatchNetworkStatus(true);
+      }
+    }
+    return response;
+  } catch (err: unknown) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    if (!callerSignal?.aborted && !allowWhenOffline) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        dispatchNetworkStatus(false);
+      } else {
+        // Trigger a confirmed connectivity probe instead of locking the entire app
+        // on a single transient reload, slow query, or navigation-canceled fetch.
+        dispatchNetworkSuspect();
+      }
+    }
+    if (isAbort) {
+      throw new ApiError(
+        "Request timed out. Please check your connection and try again.",
+        408,
+        {},
+        true,
+        true,
+        "TIMEOUT",
+      );
+    }
+    throw new ApiError(
+      "No internet connection. Operations are paused until you are back online.",
+      0,
+      {},
+      true,
+      false,
+      "OFFLINE",
+    );
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 // Types based on Django models
 export interface User {
   id: number;
@@ -118,6 +381,16 @@ export interface Section {
   created_by_role?: "ADMIN" | "ORG_ADMIN" | "DONOR";
 }
 
+/** Sort sections alphabetically by name (case-insensitive, natural numeric order). */
+export function sortSectionsByName<T extends { name: string }>(sections: T[]): T[] {
+  return [...sections].sort((a, b) =>
+    (a.name || "").trim().localeCompare((b.name || "").trim(), undefined, {
+      sensitivity: "base",
+      numeric: true,
+    }),
+  );
+}
+
 export interface Organization {
   id: number;
   name: string;
@@ -222,35 +495,47 @@ export function isTokenExpired(token: string): boolean {
   return Date.now() >= payload.exp * 1000 - 15000;
 }
 
-// Token refresh mutex to prevent duplicate concurrent refresh requests
-let refreshPromise: Promise<string | null> | null = null;
+interface RefreshResult {
+  token: string | null;
+  invalidSession: boolean;
+}
 
-// Token refresh function
-export async function refreshAccessToken(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
+// Token refresh mutex to prevent duplicate concurrent refresh requests
+let refreshPromise: Promise<RefreshResult> | null = null;
+
+async function refreshAccessTokenWithStatus(): Promise<RefreshResult> {
+  if (typeof window === "undefined") {
+    return { token: null, invalidSession: false };
+  }
 
   const refreshToken = localStorage.getItem("refreshToken");
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    return { token: null, invalidSession: true };
+  }
 
   if (isTokenExpired(refreshToken)) {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
-    return null;
+    return { token: null, invalidSession: true };
   }
 
   if (refreshPromise) {
     return refreshPromise;
   }
 
-  refreshPromise = (async () => {
+  refreshPromise = (async (): Promise<RefreshResult> => {
     try {
-      const response = await fetch(`${API_BASE_URL}/auth/refresh/`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await fetchWithTimeout(
+        `${API_BASE_URL}/auth/refresh/`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refresh: refreshToken }),
         },
-        body: JSON.stringify({ refresh: refreshToken }),
-      });
+        10000,
+      );
 
       if (response.ok) {
         const data = await response.json();
@@ -260,22 +545,36 @@ export async function refreshAccessToken(): Promise<string | null> {
         if (data.refresh) {
           localStorage.setItem("refreshToken", data.refresh);
         }
-        return newAccessToken;
-      } else {
-        // Refresh token is invalid or expired, clear tokens
+        return { token: newAccessToken, invalidSession: false };
+      }
+
+      // Clear tokens only when the refresh token is actually rejected (400/401/403)
+      if (
+        response.status === 400 ||
+        response.status === 401 ||
+        response.status === 403
+      ) {
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
-        return null;
+        return { token: null, invalidSession: true };
       }
+
+      return { token: null, invalidSession: false };
     } catch (error) {
       console.warn("Token refresh network failure:", error);
-      return null;
+      return { token: null, invalidSession: false };
     } finally {
       refreshPromise = null;
     }
   })();
 
   return refreshPromise;
+}
+
+// Token refresh function
+export async function refreshAccessToken(): Promise<string | null> {
+  const result = await refreshAccessTokenWithStatus();
+  return result.token;
 }
 
 const PUBLIC_ENDPOINTS = [
@@ -303,11 +602,20 @@ function isEndpointPublic(endpoint: string): boolean {
   return PUBLIC_ENDPOINTS.some((prefix) => endpoint.startsWith(prefix));
 }
 
+interface FetchAPIOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
 // API Functions
 async function fetchAPI<T>(
   endpoint: string,
-  options?: RequestInit,
+  options?: FetchAPIOptions,
 ): Promise<T> {
+  const { timeoutMs = 15000, ...fetchOptions } = options || {};
+  const isFormData =
+    typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
+  const isPublic = isEndpointPublic(endpoint);
+
   // Get token from localStorage if available
   let token: string | null = null;
   if (typeof window !== "undefined") {
@@ -317,14 +625,25 @@ async function fetchAPI<T>(
     // Proactively refresh access token before firing request if expired or close to expiring
     if (token && isTokenExpired(token)) {
       if (refreshToken && !isTokenExpired(refreshToken)) {
-        const refreshedToken = await refreshAccessToken();
-        if (refreshedToken) {
-          token = refreshedToken;
-        } else {
+        const refreshResult = await refreshAccessTokenWithStatus();
+        if (refreshResult.token) {
+          token = refreshResult.token;
+        } else if (refreshResult.invalidSession) {
           token = null;
           localStorage.removeItem("accessToken");
           localStorage.removeItem("refreshToken");
           window.dispatchEvent(new Event("auth:session_expired"));
+        } else {
+          token = null;
+          if (!isPublic) {
+            throw new ApiError(
+              "Unable to reach the server. Please check your internet connection.",
+              0,
+              {},
+              true,
+              false,
+            );
+          }
         }
       } else {
         token = null;
@@ -335,57 +654,74 @@ async function fetchAPI<T>(
     }
   }
 
-  const isPublic = isEndpointPublic(endpoint);
-
   // If endpoint requires authentication and there is no valid token, prevent doomed request
   if (!token && !isPublic) {
-    throw new Error("Authentication required: Session expired or not logged in");
+    throw new ApiError(
+      "Authentication required: Session expired or not logged in",
+      401,
+    );
   }
 
+  const baseHeaders: Record<string, string> = isFormData
+    ? {}
+    : { "Content-Type": "application/json" };
+
   const headers: HeadersInit = {
-    "Content-Type": "application/json",
+    ...baseHeaders,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options?.headers as HeadersInit),
+    ...(fetchOptions.headers as Record<string, string>),
   };
 
   const fullUrl = `${API_BASE_URL}${endpoint}`;
   console.debug(`[API] Fetching: ${fullUrl}`);
-  let response = await fetch(fullUrl, {
-    ...options,
-    headers,
-  });
+  let response = await fetchWithTimeout(
+    fullUrl,
+    {
+      ...fetchOptions,
+      headers,
+    },
+    timeoutMs,
+  );
 
   // If we get a 401 fallback (e.g. backend revoked token unexpectedly) and have a refresh token, try to refresh and retry
   if (response.status === 401 && typeof window !== "undefined") {
     const refreshToken = localStorage.getItem("refreshToken");
     if (refreshToken && !isTokenExpired(refreshToken)) {
-      const newAccessToken = await refreshAccessToken();
-      if (newAccessToken) {
+      const refreshResult = await refreshAccessTokenWithStatus();
+      if (refreshResult.token) {
         // Retry with new token
         const retryHeaders: HeadersInit = {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${newAccessToken}`,
-          ...(options?.headers as HeadersInit),
+          ...baseHeaders,
+          Authorization: `Bearer ${refreshResult.token}`,
+          ...(fetchOptions.headers as Record<string, string>),
         };
-        response = await fetch(`${API_BASE_URL}${endpoint}`, {
-          ...options,
-          headers: retryHeaders,
-        });
-      } else {
+        response = await fetchWithTimeout(
+          fullUrl,
+          {
+            ...fetchOptions,
+            headers: retryHeaders,
+          },
+          timeoutMs,
+        );
+      } else if (refreshResult.invalidSession) {
         // Refresh token failed/expired; clear tokens and notify auth context
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
         window.dispatchEvent(new Event("auth:session_expired"));
 
         // Only retry anonymously if endpoint is known to be public
-        if (isPublic && (!options?.method || options.method === "GET")) {
-          const publicHeaders = { ...(options?.headers as Record<string, string>) };
+        if (isPublic && (!fetchOptions.method || fetchOptions.method === "GET")) {
+          const publicHeaders = { ...(fetchOptions.headers as Record<string, string>) };
           delete publicHeaders["Authorization"];
           delete publicHeaders["authorization"];
-          response = await fetch(`${API_BASE_URL}${endpoint}`, {
-            ...options,
-            headers: publicHeaders,
-          });
+          response = await fetchWithTimeout(
+            fullUrl,
+            {
+              ...fetchOptions,
+              headers: publicHeaders,
+            },
+            timeoutMs,
+          );
         }
       }
     } else {
@@ -395,32 +731,47 @@ async function fetchAPI<T>(
       window.dispatchEvent(new Event("auth:session_expired"));
 
       // Only retry anonymously if endpoint is known to be public
-      if (isPublic && (!options?.method || options.method === "GET")) {
-        const publicHeaders = { ...(options?.headers as Record<string, string>) };
+      if (isPublic && (!fetchOptions.method || fetchOptions.method === "GET")) {
+        const publicHeaders = { ...(fetchOptions.headers as Record<string, string>) };
         delete publicHeaders["Authorization"];
         delete publicHeaders["authorization"];
-        response = await fetch(`${API_BASE_URL}${endpoint}`, {
-          ...options,
-          headers: publicHeaders,
-        });
+        response = await fetchWithTimeout(
+          fullUrl,
+          {
+            ...fetchOptions,
+            headers: publicHeaders,
+          },
+          timeoutMs,
+        );
       }
     }
   }
 
   if (!response.ok) {
     const errorText = await response.text();
-    let errorMessage = `API Error: ${response.status} ${response.statusText}`;
+    let errorMessage =
+      response.status >= 500
+        ? "Server error occurred. Please try again shortly."
+        : `API Error: ${response.status} ${response.statusText}`;
+    const fieldErrors: Record<string, string> = {};
     try {
       const errorJson = JSON.parse(errorText);
       if (errorJson.detail) {
         errorMessage = errorJson.detail;
+      } else if (errorJson.error) {
+        errorMessage = errorJson.error;
+      } else if (errorJson.message) {
+        errorMessage = errorJson.message;
       } else {
         // Django REST Framework returns field-level errors like {"password": ["Too common."]}
         const messages: string[] = [];
         for (const [field, errors] of Object.entries(errorJson)) {
           if (Array.isArray(errors)) {
-            messages.push(`${field}: ${(errors as string[]).join(", ")}`);
+            const joined = (errors as string[]).join(", ");
+            fieldErrors[field] = joined;
+            messages.push(`${field}: ${joined}`);
           } else if (typeof errors === "string") {
+            fieldErrors[field] = errors;
             messages.push(`${field}: ${errors}`);
           }
         }
@@ -430,7 +781,7 @@ async function fetchAPI<T>(
       }
     } catch {}
 
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status, fieldErrors);
   }
 
   // Handle 204 No Content
@@ -525,6 +876,24 @@ export async function getRejectedOrgAdmins(): Promise<AdminApprovalRequest[]> {
 export async function getCurrentUser(): Promise<User> {
   return fetchAPI<User>("/auth/me/", {
     method: "GET",
+  });
+}
+
+export async function forgotPassword(email: string): Promise<{ message: string }> {
+  return fetchAPI<{ message: string }>("/auth/forgot-password/", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(payload: {
+  uid: string;
+  token: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return fetchAPI<{ message: string }>("/auth/reset-password/", {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }
 
@@ -642,32 +1011,27 @@ export const uploadDocument = async (
   file: File,
   organizationId: number,
   userId: number,
-) => {
+): Promise<DocumentUpload> => {
   const formData = new FormData();
   formData.append("file", file);
   formData.append("organization", organizationId.toString());
   formData.append("uploaded_by", userId.toString());
 
-  // Get token for authenticated upload
-  let token: string | null = null;
-  if (typeof window !== "undefined") {
-    token = localStorage.getItem("accessToken");
-  }
-
-  const response = await fetch(`${API_BASE_URL}/documents/`, {
+  return fetchAPI<DocumentUpload>("/documents/", {
     method: "POST",
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
     body: formData,
+    timeoutMs: 60000,
   });
-
-  if (!response.ok) {
-    throw new Error(`Upload Error: ${response.status}`);
-  }
-
-  return response.json();
 };
+
+export const processDocumentWithAI = (documentId: number) =>
+  fetchAPI<{ message: string; data?: Record<string, unknown> }>(
+    `/documents/${documentId}/process_with_ai/`,
+    {
+      method: "POST",
+      timeoutMs: 60000,
+    },
+  );
 
 // Donations
 export const createDonation = (data: Partial<Donation>) =>
@@ -679,6 +1043,7 @@ export const createDonation = (data: Partial<Donation>) =>
 export interface PublicDonation {
   id: number;
   donor_name: string;
+  donor_type?: "private" | "organization";
   need_item_name: string;
   quantity: number;
   unit: string;
@@ -789,18 +1154,9 @@ export async function search(
     offset: String(options?.offset || 0),
   });
 
-  const response = await fetch(`${API_BASE_URL}/search/?${params.toString()}`, {
+  return fetchAPI<SearchResult>(`/search/?${params.toString()}`, {
     method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-    },
   });
-
-  if (!response.ok) {
-    throw new Error("Search failed");
-  }
-
-  return response.json();
 }
 
 // Donors
@@ -971,24 +1327,24 @@ export const createNewsBroadcast = async (
       token = localStorage.getItem("accessToken");
     }
 
-    let response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+    let response = await fetchWithTimeout(`${API_BASE_URL}/broadcasts/`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: formData,
-    });
+    }, 30000);
 
     if (response.status === 401 && typeof window !== "undefined") {
       const newToken = await refreshAccessToken();
       if (newToken) {
-        response = await fetch(`${API_BASE_URL}/broadcasts/`, {
+        response = await fetchWithTimeout(`${API_BASE_URL}/broadcasts/`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${newToken}`,
           },
           body: formData,
-        });
+        }, 30000);
       }
     }
 
@@ -1141,7 +1497,7 @@ export interface SubmitIssueReportInput {
 }
 
 export const getIssueChallenge = async (): Promise<IssueChallengeResponse> => {
-  const response = await fetch(`${API_BASE_URL}/issue-reports/challenge/`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/challenge/`, {
     method: "GET",
     cache: "no-store",
   });
@@ -1201,24 +1557,24 @@ export const submitIssueReport = async (
     token = localStorage.getItem("accessToken");
   }
 
-  let response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+  let response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/`, {
     method: "POST",
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: formData,
-  });
+  }, 30000);
 
   // If access token expired while logged in, attempt refresh once; if guest, leave unauthenticated
   if (response.status === 401 && token && typeof window !== "undefined") {
     const newToken = await refreshAccessToken();
-    response = await fetch(`${API_BASE_URL}/issue-reports/`, {
+    response = await fetchWithTimeout(`${API_BASE_URL}/issue-reports/`, {
       method: "POST",
       headers: {
         ...(newToken ? { Authorization: `Bearer ${newToken}` } : {}),
       },
       body: formData,
-    });
+    }, 30000);
   }
 
   if (!response.ok) {
@@ -1315,7 +1671,7 @@ export interface PlatformTheme {
 }
 
 export const getPlatformTheme = async (): Promise<PlatformTheme> => {
-  const response = await fetch(`${API_BASE_URL}/theme/`, {
+  const response = await fetchWithTimeout(`${API_BASE_URL}/theme/`, {
     method: "GET",
     cache: "no-store",
     headers: { Accept: "application/json" },

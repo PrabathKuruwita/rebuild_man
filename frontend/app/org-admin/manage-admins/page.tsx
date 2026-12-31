@@ -8,10 +8,20 @@ import {
   inviteOrgAdmin,
   Organization,
   User,
+  isNetworkApiError,
 } from "@/lib/api";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useRouter } from "next/navigation";
 import { Mail, UserPlus, Eye, EyeOff, Phone, Users } from "lucide-react";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
 
 export default function ManageAdminsPage() {
   const { user } = useAuth();
@@ -19,6 +29,8 @@ export default function ManageAdminsPage() {
   const [admins, setAdmins] = useState<User[]>([]);
   const [org, setOrg] = useState<Organization | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [error, setError] = useState("");
 
   const [isInviting, setIsInviting] = useState(false);
@@ -33,6 +45,28 @@ export default function ManageAdminsPage() {
   const [inviteError, setInviteError] = useState("");
   const [inviteSuccess, setInviteSuccess] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [inviteFieldErrors, setInviteFieldErrors] = useState<{
+    username?: string;
+    email?: string;
+    password?: string;
+  }>({});
+
+  const validateInviteField = (
+    field: "username" | "email" | "password",
+    val: string,
+  ): string | undefined => {
+    if (field === "username") {
+      return val.trim() ? undefined : "Username is required.";
+    }
+    if (field === "email") {
+      if (!val.trim()) return "Email address is required.";
+      if (!isValidEmail(val)) return "Please enter a valid email address.";
+      return undefined;
+    }
+    if (!val) return "Temporary password is required.";
+    if (val.length < 8) return "Password must be at least 8 characters.";
+    return undefined;
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -42,6 +76,9 @@ export default function ManageAdminsPage() {
     }
 
     const fetchAdmins = async () => {
+      setIsLoading(true);
+      setNetworkError(false);
+      setError("");
       try {
         const orgs = await getOrganizations();
         if (orgs && orgs.length > 0) {
@@ -52,18 +89,37 @@ export default function ManageAdminsPage() {
         }
       } catch (err) {
         console.error(err);
-        setError("Failed to load admins.");
+        if (isNetworkApiError(err)) {
+          setNetworkError(true);
+        } else {
+          setError("Failed to load admins.");
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchAdmins();
-  }, [user, router]);
+  }, [user, router, retryTick]);
+
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!org) return;
+
+    const usernameErr = validateInviteField("username", inviteData.username);
+    const emailErr = validateInviteField("email", inviteData.email);
+    const passwordErr = validateInviteField("password", inviteData.password);
+    setInviteFieldErrors({
+      username: usernameErr,
+      email: emailErr,
+      password: passwordErr,
+    });
+    if (usernameErr || emailErr || passwordErr) return;
+
     setIsInviting(true);
     setInviteError("");
     setInviteSuccess("");
@@ -78,6 +134,7 @@ export default function ManageAdminsPage() {
         first_name: "",
         last_name: "",
       });
+      setInviteFieldErrors({});
 
       const adminsList = await getOrgAdmins(org.id);
       setAdmins(adminsList);
@@ -93,10 +150,15 @@ export default function ManageAdminsPage() {
   };
 
   if (isLoading) {
+    return <StandardLoader />;
+  }
+
+  if (networkError && admins.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <LoadingSpinner />
-      </div>
+      <LostConnectionState
+        variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
     );
   }
 
@@ -105,7 +167,7 @@ export default function ManageAdminsPage() {
       {/* Compact Enterprise Header */}
       <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
             Manage Organization Admins
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -193,7 +255,7 @@ export default function ManageAdminsPage() {
               </h2>
             </div>
 
-            <form onSubmit={handleInvite} className="p-4 space-y-3">
+            <form noValidate onSubmit={handleInvite} className="p-4 space-y-3">
               {inviteSuccess && (
                 <div className="p-2.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium border border-emerald-200">
                   {inviteSuccess}
@@ -206,27 +268,54 @@ export default function ManageAdminsPage() {
               )}
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-username" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Username
+                  <RequiredAsterisk />
                 </label>
                 <input
+                  id="invite-username"
                   type="text"
                   value={inviteData.username}
-                  onChange={(e) =>
-                    setInviteData({ ...inviteData, username: e.target.value })
+                  {...getFieldAriaProps(
+                    inviteFieldErrors.username,
+                    "invite-username-error",
+                    true,
+                  )}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setInviteData({ ...inviteData, username: val });
+                    if (inviteFieldErrors.username) {
+                      setInviteFieldErrors((prev) => ({
+                        ...prev,
+                        username: validateInviteField("username", val),
+                      }));
+                    }
+                  }}
+                  onBlur={() =>
+                    setInviteFieldErrors((prev) => ({
+                      ...prev,
+                      username: validateInviteField("username", inviteData.username),
+                    }))
                   }
-                  required
-                  className="w-full px-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                  className={`w-full px-3 py-2 text-xs sm:text-sm rounded-lg border bg-slate-50 text-slate-900 focus:bg-white focus:outline-none transition-colors ${getFieldBorderClass(
+                    inviteFieldErrors.username,
+                    "border-slate-200 focus:border-slate-400",
+                  )}`}
                   placeholder="e.g. john_smith"
+                />
+                <FieldError
+                  id="invite-username-error"
+                  error={inviteFieldErrors.username}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                  <label htmlFor="invite-first-name" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                     First Name
                   </label>
                   <input
+                    id="invite-first-name"
                     type="text"
                     value={inviteData.first_name}
                     onChange={(e) =>
@@ -240,10 +329,11 @@ export default function ManageAdminsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                  <label htmlFor="invite-last-name" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                     Last Name
                   </label>
                   <input
+                    id="invite-last-name"
                     type="text"
                     value={inviteData.last_name}
                     onChange={(e) =>
@@ -259,8 +349,9 @@ export default function ManageAdminsPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-email" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Email Address
+                  <RequiredAsterisk />
                 </label>
                 <div className="relative">
                   <Mail
@@ -268,20 +359,45 @@ export default function ManageAdminsPage() {
                     size={15}
                   />
                   <input
+                    id="invite-email"
                     type="email"
                     value={inviteData.email}
-                    onChange={(e) =>
-                      setInviteData({ ...inviteData, email: e.target.value })
+                    {...getFieldAriaProps(
+                      inviteFieldErrors.email,
+                      "invite-email-error",
+                      true,
+                    )}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setInviteData({ ...inviteData, email: val });
+                      if (inviteFieldErrors.email) {
+                        setInviteFieldErrors((prev) => ({
+                          ...prev,
+                          email: validateInviteField("email", val),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setInviteFieldErrors((prev) => ({
+                        ...prev,
+                        email: validateInviteField("email", inviteData.email),
+                      }))
                     }
-                    required
-                    className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                    className={`w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border bg-slate-50 text-slate-900 focus:bg-white focus:outline-none transition-colors ${getFieldBorderClass(
+                      inviteFieldErrors.email,
+                      "border-slate-200 focus:border-slate-400",
+                    )}`}
                     placeholder="john@example.com"
                   />
                 </div>
+                <FieldError
+                  id="invite-email-error"
+                  error={inviteFieldErrors.email}
+                />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-phone" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Phone
                 </label>
                 <div className="relative">
@@ -290,6 +406,7 @@ export default function ManageAdminsPage() {
                     size={15}
                   />
                   <input
+                    id="invite-phone"
                     type="text"
                     value={inviteData.phone_number}
                     onChange={(e) =>
@@ -305,18 +422,40 @@ export default function ManageAdminsPage() {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-password" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Temporary Password
+                  <RequiredAsterisk />
                 </label>
                 <div className="relative">
                   <input
+                    id="invite-password"
                     type={showPassword ? "text" : "password"}
                     value={inviteData.password}
-                    onChange={(e) =>
-                      setInviteData({ ...inviteData, password: e.target.value })
+                    {...getFieldAriaProps(
+                      inviteFieldErrors.password,
+                      "invite-password-error",
+                      true,
+                    )}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setInviteData({ ...inviteData, password: val });
+                      if (inviteFieldErrors.password) {
+                        setInviteFieldErrors((prev) => ({
+                          ...prev,
+                          password: validateInviteField("password", val),
+                        }));
+                      }
+                    }}
+                    onBlur={() =>
+                      setInviteFieldErrors((prev) => ({
+                        ...prev,
+                        password: validateInviteField("password", inviteData.password),
+                      }))
                     }
-                    required
-                    className="w-full pl-3 pr-9 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                    className={`w-full pl-3 pr-9 py-2 text-xs sm:text-sm rounded-lg border bg-slate-50 text-slate-900 focus:bg-white focus:outline-none transition-colors ${getFieldBorderClass(
+                      inviteFieldErrors.password,
+                      "border-slate-200 focus:border-slate-400",
+                    )}`}
                     placeholder="••••••••"
                   />
                   <button
@@ -329,12 +468,16 @@ export default function ManageAdminsPage() {
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
+                <FieldError
+                  id="invite-password-error"
+                  error={inviteFieldErrors.password}
+                />
               </div>
 
               <button
                 type="submit"
                 disabled={isInviting}
-                className="w-full py-2 px-4 bg-primary hover:bg-teal-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 mt-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                className="w-full h-10 px-4 bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 mt-1 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isInviting ? (
                   "Sending Invite..."

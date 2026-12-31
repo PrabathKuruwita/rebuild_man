@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/lib/ThemeContext";
 import { useAuth } from "@/lib/AuthContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import AdminPaletteModal from "./AdminPaletteModal";
 import NeedMapLogo from "./NeedMapLogo";
 
@@ -46,6 +47,7 @@ export default function SysAdminSidebar({
   const pathname = usePathname();
   const { theme, toggleTheme } = useTheme();
   const { user } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
   const navGroups: NavGroup[] = [
@@ -83,9 +85,9 @@ export default function SysAdminSidebar({
         },
         {
           label: "Community Issues",
-          href: "/admin#community-issues",
+          href: "/admin/community-issues",
           icon: <Camera className="w-[17px] h-[17px]" strokeWidth={1.75} />,
-          active: false,
+          active: pathname.startsWith("/admin/community-issues"),
         },
       ],
     },
@@ -123,7 +125,11 @@ export default function SysAdminSidebar({
         >
           <Link
             href="/"
-            className="flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
+            aria-disabled={isOffline}
+            tabIndex={isOffline ? -1 : undefined}
+            className={`flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1 ${
+              isOffline ? "opacity-50 pointer-events-none" : ""
+            }`}
           >
             <NeedMapLogo
               size="sm"
@@ -134,7 +140,11 @@ export default function SysAdminSidebar({
         </div>
 
         {/* Grouped Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-5">
+        <nav
+          className={`flex-1 px-3 py-4 space-y-5 ${
+            isOffline ? "opacity-50 pointer-events-none select-none" : ""
+          }`}
+        >
           {navGroups.map((group, groupIdx) => (
             <div key={group.title}>
               {isCollapsed ? (
@@ -150,7 +160,15 @@ export default function SysAdminSidebar({
                   <Link
                     key={item.label}
                     href={item.href}
-                    title={isCollapsed ? item.label : undefined}
+                    tabIndex={isOffline ? -1 : undefined}
+                    aria-disabled={isOffline}
+                    title={
+                      isOffline
+                        ? "Unavailable while offline"
+                        : isCollapsed
+                          ? item.label
+                          : undefined
+                    }
                     className={`group relative transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                       isCollapsed
                         ? "flex items-center justify-center w-10 h-10 mx-auto rounded-lg"
@@ -191,9 +209,18 @@ export default function SysAdminSidebar({
           {user?.role === "ADMIN" && (
             <button
               type="button"
-              onClick={() => setIsPaletteOpen(true)}
-              title="Customize System Color Palette"
-              className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              disabled={isOffline}
+              aria-disabled={isOffline}
+              onClick={() => {
+                if (isOffline) return;
+                setIsPaletteOpen(true);
+              }}
+              title={
+                isOffline
+                  ? "Unavailable while offline"
+                  : "Customize System Color Palette"
+              }
+              className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isCollapsed
                   ? "flex items-center justify-center w-10 h-10 mx-auto"
                   : "flex items-center justify-between px-3 py-2 text-[13px] font-medium"
@@ -222,9 +249,20 @@ export default function SysAdminSidebar({
 
           <button
             type="button"
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
-            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            disabled={isOffline}
+            aria-disabled={isOffline}
+            onClick={() => {
+              if (isOffline) return;
+              toggleTheme();
+            }}
+            title={
+              isOffline
+                ? "Unavailable while offline"
+                : theme === "dark"
+                  ? "Switch to Light Mode"
+                  : "Switch to Dark Mode"
+            }
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isCollapsed
                 ? "flex items-center justify-center w-10 h-10 mx-auto"
                 : "flex items-center justify-between px-3 py-2 text-[13px] font-medium"
@@ -258,9 +296,20 @@ export default function SysAdminSidebar({
 
           <button
             type="button"
-            onClick={onToggle}
-            title={isCollapsed ? "Expand Sidebar" : "Collapse Sidebar"}
-            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            disabled={isOffline}
+            aria-disabled={isOffline}
+            onClick={() => {
+              if (isOffline) return;
+              onToggle();
+            }}
+            title={
+              isOffline
+                ? "Unavailable while offline"
+                : isCollapsed
+                  ? "Expand Sidebar"
+                  : "Collapse Sidebar"
+            }
+            className={`w-full text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               isCollapsed
                 ? "flex items-center justify-center w-10 h-10 mx-auto"
                 : "flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium"

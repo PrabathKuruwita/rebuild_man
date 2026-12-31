@@ -2,6 +2,13 @@
 
 import { useState } from "react";
 import { Section, updateSection } from "@/lib/api";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface EditSectionModalProps {
   section: Section;
@@ -20,13 +27,15 @@ export default function EditSectionModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Section name is required.");
+      setNameError("Section name is required.");
       return;
     }
+    setNameError(null);
     setSubmitting(true);
     setError(null);
     try {
@@ -61,25 +70,7 @@ export default function EditSectionModal({
               Update department or ward details
             </p>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+          <ModalCloseButton onClick={onClose} ariaLabel="Close dialog" />
         </div>
 
         {error && (
@@ -88,11 +79,12 @@ export default function EditSectionModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {/* Section Name */}
           <div>
             <label htmlFor="edit-section-name" className="block text-sm font-medium text-gray-700 mb-1.5">
-              Section Name <span className="text-red-500">*</span>
+              Section Name
+              <RequiredAsterisk />
             </label>
             <input
               id="edit-section-name"
@@ -100,12 +92,25 @@ export default function EditSectionModal({
               autoComplete="off"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              {...getFieldAriaProps(nameError, "edit-section-name-error", true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setName(val);
+                if (nameError) {
+                  setNameError(val.trim() ? null : "Section name is required.");
+                }
+              }}
+              onBlur={() =>
+                setNameError(name.trim() ? null : "Section name is required.")
+              }
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
-              required
               autoFocus
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 placeholder:text-gray-400"
+              className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
+                nameError,
+                "border-gray-200 focus:ring-2 focus:ring-blue-500"
+              )}`}
             />
+            <FieldError id="edit-section-name-error" error={nameError} />
           </div>
 
           {/* Head of Section */}
@@ -138,31 +143,10 @@ export default function EditSectionModal({
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
-                  Saving…
-                </>
+                "Saving…"
               ) : (
                 <>
                   <svg

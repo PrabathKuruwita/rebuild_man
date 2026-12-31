@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useAuth } from './AuthContext';
+import { useConnectionRecovery } from './useNetworkStatus';
 import { 
   Notification, 
   getNotifications, 
@@ -9,7 +10,8 @@ import {
   markAllNotificationsAsRead as apiMarkAllAsRead,
   deleteNotification as apiDelete,
   clearAllNotifications as apiClearAll,
-  isTokenExpired
+  isTokenExpired,
+  isCurrentlyOffline
 } from './api';
 
 interface NotificationContextProps {
@@ -42,7 +44,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!user) return;
+    if (!user || isCurrentlyOffline()) return;
     const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
     const refreshToken = typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null;
     if (!token && !refreshToken) return;
@@ -57,6 +59,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       console.debug('Notifications unavailable or session expired:', error);
     }
   }, [user]);
+
+  useConnectionRecovery(() => {
+    if (user) {
+      void refresh();
+    }
+  });
 
   // Initial load and periodic polling
   useEffect(() => {
@@ -86,6 +94,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   }, [user, refresh]);
 
   const markAsRead = async (id: number) => {
+    if (isCurrentlyOffline()) return;
     try {
       // Optimistic update
       setNotifications(prev => 
@@ -102,6 +111,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const markAllAsRead = async () => {
+    if (isCurrentlyOffline()) return;
     try {
       // Optimistic update
       setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
@@ -115,6 +125,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const deleteNotification = async (id: number) => {
+    if (isCurrentlyOffline()) return;
     try {
       // Optimistic update
       const target = notifications.find(n => n.id === id);
@@ -131,6 +142,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   };
 
   const clearAll = async () => {
+    if (isCurrentlyOffline()) return;
     try {
       setNotifications([]);
       setUnreadCount(0);

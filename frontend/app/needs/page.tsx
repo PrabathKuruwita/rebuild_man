@@ -2,11 +2,11 @@
 
 import { Suspense } from 'react';
 import NeedsContent from './NeedsContent';
-import { PageLoading } from '@/components/LoadingSpinner';
+import StandardLoader from '@/components/StandardLoader';
 
 export default function NeedsPage() {
   return (
-    <Suspense fallback={<PageLoading />}>
+    <Suspense fallback={<StandardLoader />}>
       <NeedsContent />
     </Suspense>
   );

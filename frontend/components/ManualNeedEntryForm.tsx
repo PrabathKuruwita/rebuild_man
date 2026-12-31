@@ -6,8 +6,12 @@ import {
   createNeed,
   Organization,
   unitLabels,
+  sortSectionsByName,
 } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
+import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface ManualNeedEntryFormProps {
   onClose: () => void;
@@ -32,6 +36,8 @@ export default function ManualNeedEntryForm({
   initialOrgId,
   initialSectionId,
 }: ManualNeedEntryFormProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const [form, setForm] = useState({
     ...defaultForm,
     organization_id: initialOrgId ? String(initialOrgId) : "",
@@ -46,12 +52,14 @@ export default function ManualNeedEntryForm({
   useEffect(() => {
     getOrganizations()
       .then((orgs) => {
-        setOrganizations(orgs);
+        const sortedOrgs = sortSectionsByName(orgs);
+        setOrganizations(sortedOrgs);
         const targetOrg = initialOrgId
-          ? orgs.find((o) => o.id === initialOrgId) || orgs[0]
-          : orgs.length > 0
-            ? orgs[0]
-            : undefined;
+          ? sortedOrgs.find((o) => o.id === initialOrgId) ||
+            (isAdmin ? undefined : sortedOrgs[0])
+          : isAdmin
+            ? undefined
+            : sortedOrgs[0];
 
         if (targetOrg) {
           setForm((f) => ({
@@ -69,12 +77,15 @@ export default function ManualNeedEntryForm({
         ),
       )
       .finally(() => setLoadingOrgs(false));
-  }, [initialOrgId, initialSectionId]);
+  }, [initialOrgId, initialSectionId, isAdmin]);
 
-  const selectedOrg = Array.isArray(organizations) && organizations.length > 0
-    ? organizations.find((o) => o.id.toString() === form.organization_id) || organizations[0]
-    : undefined;
-  const sections = selectedOrg?.sections ?? [];
+  const selectedOrg =
+    Array.isArray(organizations) && organizations.length > 0 && form.organization_id
+      ? organizations.find((o) => o.id.toString() === form.organization_id)
+      : undefined;
+  const sections = selectedOrg?.sections
+    ? sortSectionsByName(selectedOrg.sections)
+    : [];
 
   async function submitForm() {
     setError(null);
@@ -84,6 +95,10 @@ export default function ManualNeedEntryForm({
         ? form.quantity_required
         : parseInt(String(form.quantity_required), 10);
 
+    if (!form.organization_id) {
+      setError("Please select an organization.");
+      return;
+    }
     if (!form.section_id) {
       setError("Please select a section / department.");
       return;
@@ -174,26 +189,11 @@ export default function ManualNeedEntryForm({
               Enter a new need directly into the system
             </p>
           </div>
-          <button
-            type="button"
+          <ModalCloseButton
+            tone="inverse"
             onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full bg-white/20 hover:bg-white/30 text-white transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+            ariaLabel="Close dialog"
+          />
         </div>
 
         {/* Form body */}
@@ -224,11 +224,36 @@ export default function ManualNeedEntryForm({
                   Organization <span className="text-red-500">*</span>
                 </label>
                 {loadingOrgs ? (
-                  <div className="h-10 bg-gray-100 rounded-lg animate-pulse" />
+                  <div className="rounded-lg border border-gray-200 overflow-hidden bg-slate-50">
+                    <StandardLoader variant="section" />
+                  </div>
                 ) : organizations.length === 0 ? (
                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
                     No organizations found. Please create an organization first.
                   </div>
+                ) : isAdmin ? (
+                  <select
+                    value={form.organization_id}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        organization_id: e.target.value,
+                        section_id: "",
+                      }))
+                    }
+                    required
+                    aria-label="Organization"
+                    title="Organization"
+                    className="form-select"
+                  >
+                    <option value="">Select organization…</option>
+                    {organizations.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name}
+                        {org.district ? ` — ${org.district}` : ""}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <input
                     type="text"
@@ -259,7 +284,7 @@ export default function ManualNeedEntryForm({
                   disabled={!form.organization_id || sections.length === 0}
                   aria-label="Section"
                   title="Section"
-                  className="form-select w-full bg-white text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="form-select"
                 >
                   <option value="">
                     {!form.organization_id
@@ -416,7 +441,7 @@ export default function ManualNeedEntryForm({
                       }))
                     }
                     aria-label="Unit"
-                    className="form-select w-full bg-white text-gray-900"
+                    className="form-select"
                   >
                     {Object.entries(unitLabels).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -485,31 +510,10 @@ export default function ManualNeedEntryForm({
             <button
               onClick={() => submitForm()}
               disabled={submitting || loadingOrgs}
-              className="bg-primary hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
-                  Saving…
-                </>
+                "Saving…"
               ) : (
                 <>
                   <svg

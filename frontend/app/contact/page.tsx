@@ -178,7 +178,7 @@ export default function ContactPage() {
             </h2>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {contacts.map((item) => {
               const Icon = item.icon;
               const isCopied = copiedId === item.id;
@@ -249,7 +249,7 @@ export default function ContactPage() {
               </div>
             </div>
 
-            <form onSubmit={handleComposeSubmit} className="p-5 space-y-4">
+            <form onSubmit={handleComposeSubmit} className="p-4 sm:p-5 space-y-4">
               <div>
                 <label
                   htmlFor="contact-topic"
@@ -261,7 +261,7 @@ export default function ContactPage() {
                   id="contact-topic"
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
-                  className="w-full h-9 px-3 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                  className="form-select"
                 >
                   {INQUIRY_TOPICS.map((item) => (
                     <option key={item.value} value={item.value}>

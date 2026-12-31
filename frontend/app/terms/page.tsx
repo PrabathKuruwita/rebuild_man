@@ -204,7 +204,7 @@ export default function TermsPage() {
               <article
                 key={term.id}
                 id={term.id}
-                className="scroll-mt-24 bg-white rounded-xl border border-slate-200 p-6"
+                className="scroll-mt-24 bg-white rounded-xl border border-slate-200 p-4 sm:p-6"
               >
                 <div className="flex items-center gap-2.5 mb-2">
                   <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
@@ -232,7 +232,7 @@ export default function TermsPage() {
             ))}
 
             {/* Need Help Card */}
-            <div className="rounded-xl border border-amber-100 bg-amber-50 p-6">
+            <div className="rounded-xl border border-amber-100 bg-amber-50 p-4 sm:p-6">
               <div className="flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg bg-white border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
                   <HelpCircle className="w-4 h-4" />

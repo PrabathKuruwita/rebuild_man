@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
   Camera,
-  X,
   Upload,
   ShieldCheck,
   CheckCircle2,
@@ -13,10 +12,11 @@ import {
   Building2,
   MapPin,
   Sparkles,
-  Loader2,
   UserCheck,
-  ChevronDown,
 } from "lucide-react";
+import { STANDARD_LOADER_LABEL } from "@/components/StandardLoader";
+import ModalCloseButton from "@/components/ModalCloseButton";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import { useAuth } from "@/lib/AuthContext";
 import {
   Organization,
@@ -172,6 +172,7 @@ export default function ReportIssueModal({
   const [honeypot, setHoneypot] = useState("");
 
   // Submission state
+  const { isOffline } = useNetworkStatus();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [submittedReport, setSubmittedReport] = useState<CommunityIssueReport | null>(null);
@@ -433,6 +434,10 @@ export default function ReportIssueModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isOffline) {
+      setError("You are offline. Your entries are saved — reconnect to submit.");
+      return;
+    }
     setError("");
 
     if (!selectedOrgId) {
@@ -481,6 +486,10 @@ export default function ReportIssueModal({
     }
   };
 
+  if (isOffline) {
+    return null;
+  }
+
   return createPortal(
     <div
       className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4"
@@ -488,34 +497,31 @@ export default function ReportIssueModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[94vh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+      <div className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
-              <Camera className="w-5 h-5 text-white" />
+        <div className="flex items-center justify-between gap-2.5 px-4 py-3.5 sm:px-5 sm:py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <Camera className="w-4.5 h-4.5 sm:w-5 sm:h-5 text-white" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-extrabold leading-tight text-white">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-extrabold leading-snug text-white">
                 Report an Issue or Improvement
               </h2>
-              <p className="text-[11px] sm:text-xs text-emerald-100">
+              <p className="text-[11px] sm:text-xs text-emerald-100 leading-snug">
                 Snap a photo &amp; alert an organization directly — mobile &amp; web friendly
               </p>
             </div>
           </div>
-          <button
-            type="button"
+          <ModalCloseButton
+            tone="inverse"
             onClick={onClose}
-            className="p-2 rounded-xl text-white/80 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
-            aria-label="Close modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
+            ariaLabel="Close modal"
+          />
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4">
           {submittedReport ? (
             <div className="py-6 text-center space-y-4">
               <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
@@ -559,10 +565,10 @@ export default function ReportIssueModal({
             <form id="report-issue-form" onSubmit={handleSubmit} className="space-y-4">
               {/* Role Badge */}
               {user ? (
-                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                  <div className="flex items-center gap-2 font-semibold">
+                <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 sm:px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                  <div className="flex items-center gap-2 font-semibold min-w-0">
                     <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
+                    <span className="leading-snug break-words">
                       Reporting as Verified{" "}
                       {user.role === "DONOR"
                         ? "Donor"
@@ -572,7 +578,7 @@ export default function ReportIssueModal({
                       ({user.username})
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                  <span className="text-[11px] font-bold text-emerald-700 bg-white px-2.5 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap shrink-0">
                     Fast-Track
                   </span>
                 </div>
@@ -635,13 +641,9 @@ export default function ReportIssueModal({
                         type="button"
                         onClick={() => void handleCaptureFromWebcam()}
                         disabled={isCompressing}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-bold leading-none whitespace-nowrap text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
                       >
-                        {isCompressing ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Camera className="w-4 h-4" />
-                        )}
+                        <Camera className="w-4 h-4" />
                         <span>Capture Photo</span>
                       </button>
                     </div>
@@ -678,27 +680,23 @@ export default function ReportIssueModal({
                       type="button"
                       onClick={() => void handleTakePhotoClick()}
                       disabled={isCompressing || isStartingCamera}
-                      className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-700 transition-colors cursor-pointer"
+                      className="flex flex-col items-center justify-center gap-1 py-3 px-2 sm:py-4 sm:px-3 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-700 text-center transition-colors cursor-pointer"
                     >
-                      {isCompressing || isStartingCamera ? (
-                        <Loader2 className="w-6 h-6 animate-spin" />
-                      ) : (
-                        <Camera className="w-6 h-6" />
-                      )}
-                      <span className="text-xs font-bold">
-                        {isStartingCamera ? "Opening Camera..." : "Take Photo (Camera)"}
+                      <Camera className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+                      <span className="text-xs font-bold leading-tight">
+                        {isStartingCamera ? "Opening..." : "Take Photo"}
                       </span>
-                      <span className="text-[10px] text-emerald-600">Camera / Webcam</span>
+                      <span className="text-[10px] text-emerald-600 leading-tight">Camera / Webcam</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => galleryInputRef.current?.click()}
                       disabled={isCompressing}
-                      className="flex flex-col items-center justify-center gap-1.5 py-4 px-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
+                      className="flex flex-col items-center justify-center gap-1 py-3 px-2 sm:py-4 sm:px-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-center transition-colors cursor-pointer"
                     >
-                      <Upload className="w-6 h-6 text-slate-500" />
-                      <span className="text-xs font-bold">Choose from Gallery</span>
-                      <span className="text-[10px] text-slate-500">Auto-compressed &lt;250KB</span>
+                      <Upload className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 shrink-0" />
+                      <span className="text-xs font-bold leading-tight">Choose Gallery</span>
+                      <span className="text-[10px] text-slate-500 leading-tight">Auto-compressed &lt;250KB</span>
                     </button>
                   </div>
                 )}
@@ -719,22 +717,19 @@ export default function ReportIssueModal({
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-t-xl border border-b-0 border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
-                <div className="relative">
-                  <select
-                    required
-                    value={selectedOrgId}
-                    onChange={(e) => setSelectedOrgId(e.target.value)}
-                    className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-b-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                  >
-                    <option value="">-- Select Hospital / School / Organization --</option>
-                    {filteredOrgs.map((org) => (
-                      <option key={org.id} value={org.id}>
-                        {org.name} ({org.district})
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                <select
+                  required
+                  value={selectedOrgId}
+                  onChange={(e) => setSelectedOrgId(e.target.value)}
+                  className="form-select rounded-t-none"
+                >
+                  <option value="">Select an organization…</option>
+                  {filteredOrgs.map((org) => (
+                    <option key={org.id} value={org.id}>
+                      {org.name} ({org.district})
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Step 3: Issue Details */}
@@ -743,20 +738,17 @@ export default function ReportIssueModal({
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                     Category *
                   </label>
-                  <div className="relative">
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
-                      className="w-full appearance-none pl-3.5 pr-10 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
-                    >
-                      {CATEGORY_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value as IssueReportCategory)}
+                    className="form-select"
+                  >
+                    {CATEGORY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
@@ -792,7 +784,8 @@ export default function ReportIssueModal({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Describe What Needs Fixing or Improvement *
+                  Describe What Needs Fixing or{" "}
+                  <span className="whitespace-nowrap">Improvement *</span>
                 </label>
                 <textarea
                   required
@@ -852,24 +845,25 @@ export default function ReportIssueModal({
 
               {/* Anti-Bot Human Verification (Guest Users Only) */}
               {!user && (
-                <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-amber-600" />
-                      Anti-Bot Human Check
+                <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 space-y-2.5 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5 min-w-0">
+                      <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Anti-Bot Human Check</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => void loadChallenge()}
-                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 inline-flex items-center gap-1 cursor-pointer"
+                      disabled={loadingChallenge}
+                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <RefreshCw className={`w-3 h-3 ${loadingChallenge ? "animate-spin" : ""}`} />
-                      New Question
+                      <RefreshCw className="w-3 h-3 shrink-0" />
+                      <span>New Question</span>
                     </button>
                   </div>
-                  <div className="flex items-center gap-3">
-                    <span className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-sm font-extrabold text-slate-900 whitespace-nowrap">
-                      {challengeQuestion || "Loading..."}
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    <span className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-sm font-extrabold text-slate-900 whitespace-nowrap shrink-0 self-start sm:self-auto">
+                      {challengeQuestion || STANDARD_LOADER_LABEL}
                     </span>
                     <input
                       type="number"
@@ -878,7 +872,7 @@ export default function ReportIssueModal({
                       value={challengeAnswer}
                       onChange={(e) => setChallengeAnswer(e.target.value)}
                       placeholder="Enter answer"
-                      className="flex-1 px-3 py-2 text-sm rounded-lg border border-amber-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full sm:flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border border-amber-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
                 </div>
@@ -889,15 +883,15 @@ export default function ReportIssueModal({
 
         {/* Footer Submit Bar */}
         {!submittedReport && (
-          <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-4 shrink-0">
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
             <p className="text-[11px] leading-snug text-slate-500 hidden sm:block min-w-0 flex-1">
               Auto-cleaned from server storage after resolution.
             </p>
-            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end shrink-0">
+            <div className="flex items-center gap-2.5 w-full sm:w-auto sm:justify-end shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="flex-1 sm:flex-initial min-w-0 inline-flex items-center justify-center h-10 px-3 sm:px-4 rounded-lg text-sm font-semibold border border-slate-200 sm:border-transparent bg-white sm:bg-transparent text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Cancel
               </button>
@@ -905,13 +899,10 @@ export default function ReportIssueModal({
                 type="submit"
                 form="report-issue-form"
                 disabled={submitting || isCompressing}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="flex-[1.5] sm:flex-initial min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 px-3 sm:px-5 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
               >
                 {submitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>Sending...</span>
-                  </>
+                  <span>Sending...</span>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 shrink-0" />

@@ -1,12 +1,20 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { Organization, getOrganization, createSection } from "@/lib/api";
+import { Organization, getOrganization, createSection, isNetworkApiError, sortSectionsByName } from "@/lib/api";
 import SectionAccordion from "@/components/SectionAccordion";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useAuth } from "@/lib/AuthContext";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
 
 const orgTypeConfig: Record<string, { label: string; gradient: string }> = {
   HOSPITAL: { label: "Hospital", gradient: "from-blue-600 to-blue-900" },
@@ -25,6 +33,7 @@ export default function OrganizationDetailPage() {
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
 
   // Add Section modal state
   const [showAddSection, setShowAddSection] = useState(false);
@@ -32,16 +41,46 @@ export default function OrganizationDetailPage() {
   const [sectionHead, setSectionHead] = useState("");
   const [sectionSaving, setSectionSaving] = useState(false);
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [sectionNameError, setSectionNameError] = useState<string | null>(null);
+  const isClosingAddSectionRef = useRef(false);
+
+  const openAddSectionModal = () => {
+    isClosingAddSectionRef.current = false;
+    setSectionName("");
+    setSectionHead("");
+    setSectionError(null);
+    setSectionNameError(null);
+    setShowAddSection(true);
+  };
+
+  const closeAddSectionModal = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    isClosingAddSectionRef.current = true;
+    setShowAddSection(false);
+    setSectionName("");
+    setSectionHead("");
+    setSectionError(null);
+    setSectionNameError(null);
+  };
 
   const fetchOrganization = useCallback(async () => {
+    setError(null);
+    setNetworkError(false);
     try {
       const id = Number(params.id);
       const org = await getOrganization(id);
       setOrganization(org);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load organization",
-      );
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setError(
+          err instanceof Error ? err.message : "Failed to load organization",
+        );
+      }
     }
   }, [params.id]);
 
@@ -58,6 +97,11 @@ export default function OrganizationDetailPage() {
 
   const handleAddSection = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!sectionName.trim()) {
+      setSectionNameError("Section name is required.");
+      return;
+    }
+    setSectionNameError(null);
     setSectionSaving(true);
     setSectionError(null);
     try {
@@ -71,6 +115,7 @@ export default function OrganizationDetailPage() {
       setShowAddSection(false);
       setSectionName("");
       setSectionHead("");
+      setSectionNameError(null);
     } catch (err) {
       setSectionError(
         err instanceof Error ? err.message : "Failed to create section",
@@ -80,7 +125,26 @@ export default function OrganizationDetailPage() {
     }
   };
 
-  if (loading) return <PageLoading />;
+  useConnectionRecovery(() => {
+    if (params.id) {
+      void fetchOrganization();
+    }
+  });
+
+  if (loading) return <StandardLoader />;
+
+  if (networkError && !organization) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={async () => {
+          setLoading(true);
+          await fetchOrganization();
+          setLoading(false);
+        }}
+      />
+    );
+  }
 
   if (error || !organization) {
     return (
@@ -102,13 +166,14 @@ export default function OrganizationDetailPage() {
 
   const typeConfig = orgTypeConfig[organization.org_type || "OTHER"];
 
-  // Filter sections for ADMIN users to only show sections created by ORG_ADMINs
-  const filteredSections =
+  // Filter sections for ADMIN users to only show sections created by ORG_ADMINs, sorted alphabetically by name
+  const filteredSections = sortSectionsByName(
     user?.role === "ADMIN"
       ? organization.sections?.filter(
           (section) => section.created_by_role === "ORG_ADMIN",
         ) || []
-      : organization.sections || [];
+      : organization.sections || [],
+  );
 
   // Filter out fulfilled needs from sections for public display
   const sectionsWithUnfulfilledNeeds =
@@ -259,9 +324,9 @@ export default function OrganizationDetailPage() {
               </span>
             )}
             {organization.phone && (
-              <span className="flex items-center gap-1.5 bg-white/15 px-3 py-1.5 rounded-full text-xs text-white/90">
+              <span className="flex items-center gap-1.5 bg-white/15 px-3 py-1.5 rounded-full text-xs text-white/90 max-w-full min-w-0">
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -273,16 +338,16 @@ export default function OrganizationDetailPage() {
                     d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
                   />
                 </svg>
-                {organization.phone}
+                <span className="truncate">{organization.phone}</span>
               </span>
             )}
             {organization.email_contact && (
               <a
                 href={`mailto:${organization.email_contact}`}
-                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors"
+                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors max-w-full min-w-0"
               >
                 <svg
-                  className="w-3.5 h-3.5"
+                  className="w-3.5 h-3.5 shrink-0"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -294,7 +359,7 @@ export default function OrganizationDetailPage() {
                     d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
                   />
                 </svg>
-                {organization.email_contact}
+                <span className="truncate">{organization.email_contact}</span>
               </a>
             )}
             {organization.website && (
@@ -303,7 +368,7 @@ export default function OrganizationDetailPage() {
                 target="_blank"
                 rel="noopener noreferrer"
                 title={organization.website}
-                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors max-w-[260px] sm:max-w-sm"
+                className="flex items-center gap-1.5 bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full text-xs text-white/90 transition-colors max-w-full sm:max-w-sm min-w-0"
               >
                 <svg
                   className="w-3.5 h-3.5 shrink-0"
@@ -343,7 +408,7 @@ export default function OrganizationDetailPage() {
         </div>
 
         {/* Stats strip */}
-        <div className="bg-black/20 px-6 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="bg-black/20 px-4 sm:px-6 py-4 grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="text-center">
             <p className="text-2xl font-bold text-white">
               {filteredSections?.length || 0}
@@ -373,12 +438,12 @@ export default function OrganizationDetailPage() {
 
       {/* Sections */}
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h2 className="text-xl font-bold text-gray-900">Sections & Needs</h2>
           {isOrgAdmin && (
             <button
-              onClick={() => setShowAddSection(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-600 bg-blue-50 rounded-lg hover:bg-blue-100 transition-colors"
+              onClick={openAddSectionModal}
+              className="inline-flex items-center justify-center gap-2 h-9 px-4 text-sm font-medium leading-none whitespace-nowrap text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
             >
               <svg
                 className="w-4 h-4"
@@ -432,8 +497,8 @@ export default function OrganizationDetailPage() {
             </p>
             {isOrgAdmin && (
               <button
-                onClick={() => setShowAddSection(true)}
-                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                onClick={openAddSectionModal}
+                className="btn btn-primary"
               >
                 Add First Section
               </button>
@@ -449,10 +514,10 @@ export default function OrganizationDetailPage() {
             {/* Backdrop */}
             <div
               className="fixed inset-0 bg-black/30 transition-opacity"
-              onClick={() => {
-                setShowAddSection(false);
-                setSectionError(null);
+              onMouseDown={() => {
+                isClosingAddSectionRef.current = true;
               }}
+              onClick={closeAddSectionModal}
             />
 
             {/* Modal */}
@@ -461,22 +526,58 @@ export default function OrganizationDetailPage() {
                 Add New Section
               </h3>
 
-              <form onSubmit={handleAddSection} className="space-y-4">
+              <form noValidate onSubmit={handleAddSection} className="space-y-4">
                 <div>
                   <label
                     htmlFor="sectionName"
                     className="block text-sm font-medium text-gray-700 mb-1"
                   >
-                    Section Name <span className="text-red-500">*</span>
+                    Section Name
+                    <RequiredAsterisk />
                   </label>
                   <input
                     id="sectionName"
                     type="text"
-                    required
+                    {...getFieldAriaProps(
+                      sectionNameError,
+                      "org-add-section-name-error",
+                      true,
+                    )}
                     placeholder="e.g. OPD, Kitchen, Maternity Ward"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm"
+                    className={`w-full px-3 py-2 border rounded-lg text-sm focus:outline-none ${getFieldBorderClass(
+                      sectionNameError,
+                      "border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500",
+                    )}`}
                     value={sectionName}
-                    onChange={(e) => setSectionName(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSectionName(val);
+                      if (sectionNameError) {
+                        setSectionNameError(
+                          val.trim() ? null : "Section name is required.",
+                        );
+                      }
+                    }}
+                    onFocus={() => {
+                      isClosingAddSectionRef.current = false;
+                    }}
+                    onBlur={(e) => {
+                      if (
+                        isClosingAddSectionRef.current ||
+                        (e.relatedTarget as HTMLElement | null)?.getAttribute?.(
+                          "data-modal-close",
+                        ) === "true"
+                      ) {
+                        return;
+                      }
+                      setSectionNameError(
+                        sectionName.trim() ? null : "Section name is required.",
+                      );
+                    }}
+                  />
+                  <FieldError
+                    id="org-add-section-name-error"
+                    error={sectionNameError}
                   />
                 </div>
 
@@ -506,18 +607,19 @@ export default function OrganizationDetailPage() {
                 <div className="flex justify-end gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowAddSection(false);
-                      setSectionError(null);
+                    data-modal-close="true"
+                    onMouseDown={() => {
+                      isClosingAddSectionRef.current = true;
                     }}
-                    className="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
+                    onClick={closeAddSectionModal}
+                    className="btn btn-secondary"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={sectionSaving}
-                    className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                    className="btn btn-primary disabled:opacity-50"
                   >
                     {sectionSaving ? "Creating..." : "Create Section"}
                   </button>

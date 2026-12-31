@@ -5,7 +5,18 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Organization, createOrganization, getOrganizations } from '@/lib/api';
 import { useAdminGuard } from '@/lib/useAuthGuard';
-import { PageLoading } from '@/components/LoadingSpinner';
+import StandardLoader from '@/components/StandardLoader';
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+  isValidUrl,
+} from '@/components/FormPrimitives';
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from '@/components/PhoneNumberInput';
 
 export default function NewOrganizationPage() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -27,6 +38,7 @@ export default function NewOrganizationPage() {
     latitude: '',
     longitude: '',
   });
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!authorized) return;
@@ -40,7 +52,7 @@ export default function NewOrganizationPage() {
   }, [authorized, router]);
 
   if (authLoading || !authorized || checkingOrg) {
-    return <PageLoading />;
+    return <StandardLoader />;
   }
 
   const districts = [
@@ -51,10 +63,78 @@ export default function NewOrganizationPage() {
     'Monaragala', 'Ratnapura', 'Kegalle'
   ];
 
+  const validateField = (
+    name: string,
+    value: string,
+  ): string | undefined => {
+    switch (name) {
+      case 'name':
+        return value.trim() ? undefined : 'Organization name is required.';
+      case 'registration_number':
+        return value.trim() ? undefined : 'Registration number is required.';
+      case 'district':
+        return value.trim() ? undefined : 'Please select a district.';
+      case 'org_type':
+        return value.trim() ? undefined : 'Please select an organization type.';
+      case 'description':
+        if (value.length > 2000) {
+          return 'Description cannot exceed 2000 characters.';
+        }
+        return undefined;
+      case 'phone':
+        return validatePhoneNumber(value, {
+          required: false,
+          label: 'Phone number',
+        });
+      case 'email_contact':
+        if (value.trim() && !isValidEmail(value)) {
+          return 'Please enter a valid email address.';
+        }
+        return undefined;
+      case 'website':
+        if (value.trim() && !isValidUrl(value)) {
+          return 'Please enter a valid URL starting with http:// or https://.';
+        }
+        return undefined;
+      case 'established_year':
+        if (value.trim()) {
+          const year = Number(value);
+          const maxYear = new Date().getFullYear();
+          if (isNaN(year) || year < 1800 || year > maxYear) {
+            return `Enter a year between 1800 and ${maxYear}.`;
+          }
+        }
+        return undefined;
+      default:
+        return undefined;
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
     setError(null);
+
+    const nextErrors: Record<string, string> = {};
+    for (const key of [
+      'name',
+      'registration_number',
+      'district',
+      'org_type',
+      'description',
+      'phone',
+      'email_contact',
+      'website',
+      'established_year',
+    ]) {
+      const err = validateField(key, formData[key as keyof typeof formData]);
+      if (err) nextErrors[key] = err;
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    setIsSubmitting(true);
 
     try {
       await createOrganization({
@@ -72,10 +152,30 @@ export default function NewOrganizationPage() {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [e.target.name]: e.target.value
+      [name]: value
     }));
+    if (fieldErrors[name]) {
+      const err = validateField(name, value);
+      setFieldErrors(prev => {
+        const next = { ...prev };
+        if (err) next[name] = err;
+        else delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const handleBlur = (name: string) => {
+    const err = validateField(name, formData[name as keyof typeof formData]);
+    setFieldErrors(prev => {
+      const next = { ...prev };
+      if (err) next[name] = err;
+      else delete next[name];
+      return next;
+    });
   };
 
   return (
@@ -90,7 +190,7 @@ export default function NewOrganizationPage() {
       </nav>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Add New Organization</h1>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mb-6">Add New Organization</h1>
 
         {error && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
@@ -98,59 +198,81 @@ export default function NewOrganizationPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form noValidate onSubmit={handleSubmit} className="space-y-6">
           {/* Organization Name */}
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">
-              Organization Name *
+              Organization Name
+              <RequiredAsterisk />
             </label>
             <input
               type="text"
               id="name"
               name="name"
-              required
+              {...getFieldAriaProps(fieldErrors.name, 'new-org-name-error', true)}
               value={formData.name}
               onChange={handleChange}
+              onBlur={() => handleBlur('name')}
               placeholder="e.g., National Hospital Colombo"
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.name,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             />
+            <FieldError id="new-org-name-error" error={fieldErrors.name} />
           </div>
 
           {/* Registration Number */}
           <div>
             <label htmlFor="registration_number" className="block text-sm font-medium text-gray-700 mb-2">
-              Registration Number *
+              Registration Number
+              <RequiredAsterisk />
             </label>
             <input
               type="text"
               id="registration_number"
               name="registration_number"
-              required
+              {...getFieldAriaProps(
+                fieldErrors.registration_number,
+                'new-org-reg-error',
+                true
+              )}
               value={formData.registration_number}
               onChange={handleChange}
+              onBlur={() => handleBlur('registration_number')}
               placeholder="e.g., REG-2024-001"
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.registration_number,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+              )}`}
             />
+            <FieldError id="new-org-reg-error" error={fieldErrors.registration_number} />
           </div>
 
           {/* District */}
           <div>
             <label htmlFor="district" className="block text-sm font-medium text-gray-700 mb-2">
-              District *
+              District
+              <RequiredAsterisk />
             </label>
             <select
               id="district"
               name="district"
-              required
+              {...getFieldAriaProps(fieldErrors.district, 'new-org-district-error', true)}
               value={formData.district}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white text-gray-900"
+              onBlur={() => handleBlur('district')}
+              className={`form-select ${getFieldBorderClass(
+                fieldErrors.district,
+                '',
+              )}`}
             >
               <option value="">Select a district</option>
               {districts.map(district => (
                 <option key={district} value={district}>{district}</option>
               ))}
             </select>
+            <FieldError id="new-org-district-error" error={fieldErrors.district} />
           </div>
 
           {/* Address */}
@@ -172,15 +294,20 @@ export default function NewOrganizationPage() {
           {/* Org Type */}
           <div>
             <label htmlFor="org_type" className="block text-sm font-medium text-gray-700 mb-2">
-              Organization Type *
+              Organization Type
+              <RequiredAsterisk />
             </label>
             <select
               id="org_type"
               name="org_type"
-              required
+              {...getFieldAriaProps(fieldErrors.org_type, 'new-org-type-error', true)}
               value={formData.org_type}
               onChange={handleChange}
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white text-gray-900"
+              onBlur={() => handleBlur('org_type')}
+              className={`form-select ${getFieldBorderClass(
+                fieldErrors.org_type,
+                '',
+              )}`}
             >
               <option value="HOSPITAL">Hospital</option>
               <option value="CLINIC">Clinic</option>
@@ -190,38 +317,71 @@ export default function NewOrganizationPage() {
               <option value="GOVERNMENT">Government</option>
               <option value="OTHER">Other</option>
             </select>
+            <FieldError id="new-org-type-error" error={fieldErrors.org_type} />
           </div>
 
           {/* Description */}
           <div>
-            <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
-              About / Description
-            </label>
+            <div className="flex items-center justify-between mb-2">
+              <label htmlFor="description" className="block text-sm font-medium text-gray-700">
+                About / Description
+              </label>
+              <span
+                className={`text-xs tabular-nums ${
+                  formData.description.length >= 2000
+                    ? 'text-red-600 font-semibold'
+                    : formData.description.length >= 1800
+                      ? 'text-amber-600 font-medium'
+                      : 'text-gray-400'
+                }`}
+              >
+                {formData.description.length}/2000
+              </span>
+            </div>
             <textarea
               id="description"
               name="description"
               rows={4}
+              maxLength={2000}
+              {...getFieldAriaProps(
+                fieldErrors.description,
+                'new-org-description-error',
+                false,
+              )}
               value={formData.description}
               onChange={handleChange}
+              onBlur={() => handleBlur('description')}
               placeholder="Brief description of the organization, its services, and the community it serves..."
-              className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none text-gray-900 placeholder-gray-400"
+              className={`w-full px-4 py-2 border rounded-lg focus:outline-none resize-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                fieldErrors.description,
+                'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent',
+              )}`}
             />
+            <FieldError id="new-org-description-error" error={fieldErrors.description} />
           </div>
 
           {/* Contact row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+            <div className="sm:col-span-2">
               <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-2">
                 Phone Number
               </label>
-              <input
-                type="tel"
+              <PhoneNumberInput
                 id="phone"
                 name="phone"
                 value={formData.phone}
-                onChange={handleChange}
-                placeholder="e.g. +94 11 269 1111"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                onChange={(val) => {
+                  setFormData(prev => ({ ...prev, phone: val }));
+                  if (fieldErrors.phone) {
+                    setFieldErrors(prev => {
+                      const next = { ...prev };
+                      delete next.phone;
+                      return next;
+                    });
+                  }
+                }}
+                error={fieldErrors.phone}
+                errorId="new-org-phone-error"
               />
             </div>
             <div>
@@ -234,11 +394,21 @@ export default function NewOrganizationPage() {
                 name="established_year"
                 min="1800"
                 max={new Date().getFullYear()}
+                {...getFieldAriaProps(
+                  fieldErrors.established_year,
+                  'new-org-year-error',
+                  false
+                )}
                 value={formData.established_year}
                 onChange={handleChange}
+                onBlur={() => handleBlur('established_year')}
                 placeholder="e.g. 1952"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.established_year,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="new-org-year-error" error={fieldErrors.established_year} />
             </div>
           </div>
 
@@ -251,11 +421,21 @@ export default function NewOrganizationPage() {
                 type="email"
                 id="email_contact"
                 name="email_contact"
+                {...getFieldAriaProps(
+                  fieldErrors.email_contact,
+                  'new-org-email-error',
+                  false
+                )}
                 value={formData.email_contact}
                 onChange={handleChange}
+                onBlur={() => handleBlur('email_contact')}
                 placeholder="e.g. info@hospital.lk"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.email_contact,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="new-org-email-error" error={fieldErrors.email_contact} />
             </div>
             <div>
               <label htmlFor="website" className="block text-sm font-medium text-gray-700 mb-2">
@@ -265,11 +445,21 @@ export default function NewOrganizationPage() {
                 type="url"
                 id="website"
                 name="website"
+                {...getFieldAriaProps(
+                  fieldErrors.website,
+                  'new-org-website-error',
+                  false
+                )}
                 value={formData.website}
                 onChange={handleChange}
+                onBlur={() => handleBlur('website')}
                 placeholder="e.g. https://hospital.lk"
-                className="w-full px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder-gray-400"
+                className={`w-full px-4 py-2 border rounded-lg focus:outline-none text-gray-900 placeholder-gray-400 ${getFieldBorderClass(
+                  fieldErrors.website,
+                  'border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent'
+                )}`}
               />
+              <FieldError id="new-org-website-error" error={fieldErrors.website} />
             </div>
           </div>
 
@@ -338,19 +528,9 @@ export default function NewOrganizationPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 disabled:bg-blue-300 disabled:cursor-not-allowed transition-colors"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? (
-                <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  Creating...
-                </span>
-              ) : (
-                'Create Organization'
-              )}
+              {isSubmitting ? 'Creating...' : 'Create Organization'}
             </button>
             <Link
               href="/organizations"

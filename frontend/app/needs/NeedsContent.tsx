@@ -1,19 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { NeedItem, getNeeds, priorityLabels } from "@/lib/api";
+import { NeedItem, getNeeds, priorityLabels, isNetworkApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import NeedCard from "@/components/NeedCard";
 import PriorityFilter from "@/components/PriorityFilter";
-import { PageLoading } from "@/components/LoadingSpinner";
-import { Search, ClipboardList } from "lucide-react";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
+import { ClipboardList } from "lucide-react";
 
 export default function NeedsContent() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const [needs, setNeeds] = useState<NeedItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [networkError, setNetworkError] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState<string | null>(
     searchParams.get("priority"),
   );
@@ -21,26 +27,47 @@ export default function NeedsContent() {
     "priority",
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
-  const fetchNeeds = async () => {
+  const fetchNeedsWithLoader = useCallback(async (showSpinner = true) => {
+    if (showSpinner) {
+      setLoading(true);
+      setError(null);
+      setNetworkError(false);
+    }
     try {
       // Fetch all needs to ensure stats correlate to total unfulfilled needs
       const data = await getNeeds(undefined, true);
       setNeeds(data);
-    } catch (error) {
-      console.error("Failed to fetch needs:", error);
-    }
-  };
-
-  useEffect(() => {
-    async function fetchNeedsWithLoader() {
-      setLoading(true);
-      await fetchNeeds();
+      setError(null);
+      setNetworkError(false);
+    } catch (err: unknown) {
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load needs. Please check your connection and try again.",
+      );
+      console.error("Failed to fetch needs:", err);
+    } finally {
       setLoading(false);
     }
-    // Fetch only once so tab switches are fast and stats don't change
-    fetchNeedsWithLoader();
   }, []);
+
+  useEffect(() => {
+    // Fetch only once so tab switches are fast and stats don't change
+    const t = setTimeout(() => {
+      void fetchNeedsWithLoader(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [fetchNeedsWithLoader]);
+
+  useConnectionRecovery(() => {
+    void fetchNeedsWithLoader(false);
+  });
 
   // Filter locally by search query and priority filter
   const searchedNeeds = (() => {
@@ -85,6 +112,19 @@ export default function NeedsContent() {
     return 0;
   });
 
+  const { pageItems: paginatedNeeds, safePage } = paginateItems(
+    sortedNeeds,
+    currentPage,
+    pageSize,
+  );
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   // Stats
   const stats = {
     total: needs.length,
@@ -95,15 +135,28 @@ export default function NeedsContent() {
       .length,
   };
 
-  if (loading) return <PageLoading />;
+  if (loading) return <StandardLoader />;
+
+  if (networkError && needs.length === 0) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={() => void fetchNeedsWithLoader(true)}
+      />
+    );
+  }
 
   return (
-    <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
+    <div
+      className={`admin-flat min-h-screen bg-slate-50 font-sans ${
+        user?.role === "ADMIN" || user?.role === "ORG_ADMIN" ? "pb-8" : "pb-24"
+      }`}
+    >
       {/* Compact Enterprise Header */}
-      <div className="bg-white border-b border-slate-200 px-5 sm:px-6 lg:px-8 py-4">
+      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
-            <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               All Needs
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -136,37 +189,40 @@ export default function NeedsContent() {
       </div>
 
       {/* Main Workspace */}
-      <div className="w-full px-5 sm:px-6 lg:px-8 py-5 space-y-4">
+      <div className="w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4">
         {/* Unified Search, Priority Filter & Sort Bar */}
-        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1 lg:max-w-sm w-full">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search by need, organization, or section..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 text-xs rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
-            />
-          </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <SearchBar
+            value={searchQuery}
+            onChange={(val) => {
+              setSearchQuery(val);
+              setCurrentPage(1);
+            }}
+            placeholder="Search by need, organization, or section..."
+            containerClassName="flex-1 xl:min-w-[340px]"
+          />
 
-          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3">
+          <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3 w-full xl:w-auto shrink-0">
             <PriorityFilter
               selected={priorityFilter}
-              onChange={setPriorityFilter}
+              onChange={(val) => {
+                setPriorityFilter(val);
+                setCurrentPage(1);
+              }}
             />
 
             <div className="flex items-center gap-2">
-              <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium">
+              <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium whitespace-nowrap">
                 Sort by:
               </label>
               <select
                 id="sort-select"
                 value={sortBy}
-                onChange={(e) =>
-                  setSortBy(e.target.value as "priority" | "date" | "progress")
-                }
-                className="h-9 px-2.5 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-slate-400 bg-white text-slate-900 cursor-pointer"
+                onChange={(e) => {
+                  setSortBy(e.target.value as "priority" | "date" | "progress");
+                  setCurrentPage(1);
+                }}
+                className="form-select w-auto min-w-[140px] cursor-pointer"
               >
                 <option value="priority">Priority</option>
                 <option value="date">Most Recent</option>
@@ -195,15 +251,29 @@ export default function NeedsContent() {
 
         {/* Compact 4-Column Needs Grid */}
         {sortedNeeds.length > 0 ? (
-          <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {sortedNeeds.map((need) => (
-              <NeedCard
-                key={need.id}
-                need={need}
-                showSection
-                organizationName={need.section_detail?.organization_name}
-              />
-            ))}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {paginatedNeeds.map((need) => (
+                <NeedCard
+                  key={need.id}
+                  need={need}
+                  showSection
+                  organizationName={need.section_detail?.organization_name}
+                />
+              ))}
+            </div>
+            <Pagination
+              currentPage={safePage}
+              totalItems={sortedNeeds.length}
+              pageSize={pageSize}
+              onPageChange={handlePageChange}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[8, 12, 24, 48]}
+              itemLabel="needs"
+            />
           </div>
         ) : (
           <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">

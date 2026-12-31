@@ -2,8 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { X, ArrowRight, Calendar, Sparkles } from "lucide-react";
+import { ArrowRight, Calendar, Sparkles } from "lucide-react";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import { useAuth } from "@/lib/AuthContext";
+import { useNetworkStatus } from "@/lib/useNetworkStatus";
 import {
   getLatestPopupBroadcast,
   NewsBroadcast,
@@ -34,12 +36,13 @@ const CATEGORY_BADGES: Record<
 
 export default function NewsBroadcastPopup() {
   const { user, loading: authLoading } = useAuth();
+  const { isOffline } = useNetworkStatus();
   const [broadcast, setBroadcast] = useState<NewsBroadcast | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [animateIn, setAnimateIn] = useState(false);
 
   useEffect(() => {
-    if (authLoading || !user) {
+    if (authLoading || !user || isOffline) {
       return;
     }
 
@@ -83,7 +86,7 @@ export default function NewsBroadcastPopup() {
       if (timerId) clearTimeout(timerId);
       if (animId) clearTimeout(animId);
     };
-  }, [user, authLoading]);
+  }, [user, authLoading, isOffline]);
 
   const handleDismiss = () => {
     setAnimateIn(false);
@@ -95,7 +98,7 @@ export default function NewsBroadcastPopup() {
     }, 200);
   };
 
-  if (authLoading || !user || !isVisible || !broadcast) return null;
+  if (authLoading || !user || isOffline || !isVisible || !broadcast) return null;
 
   const badge =
     CATEGORY_BADGES[broadcast.category] || CATEGORY_BADGES.ANNOUNCEMENT;
@@ -119,16 +122,14 @@ export default function NewsBroadcastPopup() {
           animateIn ? "scale-100 translate-y-0" : "scale-95 translate-y-2"
         }`}
       >
-        {/* Top-Right Cross (✕) Button */}
-        <button
-          type="button"
+        {/* Top-Right Cross (X) Button */}
+        <ModalCloseButton
+          tone="inverse"
           onClick={handleDismiss}
-          aria-label="Close announcement"
+          ariaLabel="Close announcement"
           title="Dismiss announcement"
-          className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 text-white flex items-center justify-center absolute top-3 right-3 z-10 transition cursor-pointer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+          className="bg-black/50 hover:bg-black/70 absolute top-3 right-3 z-10"
+        />
 
         {/* Banner Image Header with Floating Category Pill Badge */}
         <div className="relative h-52 w-full bg-gradient-to-br from-emerald-800 via-teal-800 to-slate-900 overflow-hidden">

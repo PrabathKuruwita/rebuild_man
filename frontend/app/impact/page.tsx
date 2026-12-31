@@ -8,6 +8,7 @@ import {
   getNeeds,
   getOrganizations,
   Organization,
+  isNetworkApiError,
 } from "@/lib/api";
 import {
   HeartHandshake,
@@ -23,7 +24,9 @@ import {
 } from "lucide-react";
 import AdvancedSriLankaMap from "@/components/AdvancedSriLankaMap";
 import AnimatedStat from "@/components/AnimatedStat";
-import { PageLoading } from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import AnalyticsLineChart from "@/components/AnalyticsLineChart";
 import PublicPageFooter from "@/components/PublicPageFooter";
 
@@ -48,14 +51,18 @@ export default function ImpactPage() {
     districts: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     async function loadImpactData() {
+      setLoading(true);
+      setNetworkError(false);
       try {
         const [statsData, orgsData, needsData] = await Promise.all([
-          getSystemStats().catch(() => null),
-          getOrganizations(true).catch(() => []),
-          getNeeds(undefined, false, true).catch(() => []),
+          getSystemStats(),
+          getOrganizations(true),
+          getNeeds(undefined, false, true),
         ]);
 
         setStats(statsData);
@@ -133,15 +140,31 @@ export default function ImpactPage() {
 
         setSuccessStories(storiesList);
       } catch (error) {
+        if (isNetworkApiError(error)) {
+          setNetworkError(true);
+        }
         console.error("Failed to load impact data", error);
       } finally {
         setLoading(false);
       }
     }
     loadImpactData();
-  }, []);
+  }, [retryTick]);
 
-  if (loading) return <PageLoading />;
+  useConnectionRecovery(() => {
+    setRetryTick((t) => t + 1);
+  });
+
+  if (loading) return <StandardLoader />;
+
+  if (networkError && !stats && organizations.length === 0) {
+    return (
+      <LostConnectionState
+        variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
+  }
 
   // Calculate real stats based on active platform data
   const provinces = stats ? stats.provinces_covered : 0;
@@ -264,8 +287,8 @@ export default function ImpactPage() {
         </div>
 
         {/* Live Fulfillment Snapshot Strip */}
-        <div className="bg-white rounded-xl border border-slate-200 px-5 py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-100">
-          <div className="flex items-center gap-3 pt-1 sm:pt-0">
+        <div className="bg-white rounded-xl border border-slate-200 px-4 sm:px-5 py-3.5 grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4 lg:divide-x divide-slate-100">
+          <div className="flex items-center gap-2.5 sm:gap-3">
             <ClipboardList className="w-4 h-4 text-primary shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-slate-500">
@@ -277,7 +300,7 @@ export default function ImpactPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 lg:pl-4">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-slate-500">
@@ -289,7 +312,7 @@ export default function ImpactPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 lg:pl-4">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-slate-500">
@@ -301,7 +324,7 @@ export default function ImpactPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 pt-2 sm:pt-0 lg:pl-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 lg:pl-4">
             <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-slate-500">
@@ -316,12 +339,12 @@ export default function ImpactPage() {
 
         {/* Analytics Chart Section */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-8 h-8 rounded-lg bg-teal-50 text-primary border border-teal-200/70 flex items-center justify-center shrink-0">
                 <BarChart3 className="w-4 h-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900">
                   Donation &amp; Fulfillment Analytics
                 </h2>
@@ -330,11 +353,11 @@ export default function ImpactPage() {
                 </p>
               </div>
             </div>
-            <span className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+            <span className="self-start sm:self-auto text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0 whitespace-nowrap">
               Live Platform Data
             </span>
           </div>
-          <div className="p-5 sm:p-6">
+          <div className="p-3 sm:p-5 lg:p-6">
             <AnalyticsLineChart data={stats?.monthly_trends} />
           </div>
         </div>
@@ -346,8 +369,8 @@ export default function ImpactPage() {
         >
           {/* Left Column: Geographical Impact */}
           <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+              <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-semibold text-slate-900">
                   Needs Distributed Across Regions
                 </h2>
@@ -356,12 +379,12 @@ export default function ImpactPage() {
                   receiving support.
                 </p>
               </div>
-              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0 tabular-nums">
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0 tabular-nums whitespace-nowrap">
                 {organizations.length} Facilities
               </span>
             </div>
-            <div className="p-4 flex-1 min-h-[500px]">
-              <div className="w-full h-full min-h-[470px] bg-slate-50 rounded-lg overflow-hidden relative border border-slate-200">
+            <div className="p-3 sm:p-4 flex-1 min-h-[340px] sm:min-h-[420px] lg:min-h-[500px]">
+              <div className="w-full h-full min-h-[310px] sm:min-h-[390px] lg:min-h-[470px] bg-slate-50 rounded-lg overflow-hidden relative border border-slate-200">
                 <AdvancedSriLankaMap organizations={organizations} />
               </div>
             </div>

@@ -268,6 +268,9 @@ def reset_password(request):
     if not uid or not token or not new_password:
         return Response({'error': 'uid, token, and new_password are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    if new_password != new_password.strip():
+        return Response({'error': 'Password cannot start or end with spaces.'}, status=status.HTTP_400_BAD_REQUEST)
+
     if len(new_password) < 8:
         return Response({'error': 'Password must be at least 8 characters.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -279,6 +282,13 @@ def reset_password(request):
 
     if not default_token_generator.check_token(user, token):
         return Response({'error': 'This reset link is invalid or has already been used.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    try:
+        validate_password(new_password, user=user)
+    except DjangoValidationError as exc:
+        return Response({'error': exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
 
     user.set_password(new_password)
     user.save()
@@ -619,11 +629,12 @@ class DocumentUploadViewSet(viewsets.ModelViewSet):
                 }, status=status.HTTP_400_BAD_REQUEST)
                 
         except Exception as e:
+            logger.exception("Document AI processing failed for document %s", document.id)
             document.status = 'FAILED'
             document.save()
             return Response({
                 'message': 'Processing failed',
-                'error': str(e)
+                'error': str(e) if settings.DEBUG else 'An unexpected error occurred while processing the document. Please try again.'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
     @action(detail=True, methods=['post'])
@@ -665,9 +676,10 @@ class DocumentUploadViewSet(viewsets.ModelViewSet):
             }, status=status.HTTP_201_CREATED)
             
         except Exception as e:
+            logger.exception("Failed creating needs from document %s", document.id)
             return Response({
                 'message': 'Failed to create needs',
-                'error': str(e)
+                'error': str(e) if settings.DEBUG else 'An unexpected error occurred while creating needs. Please try again.'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class DonorUserViewSet(viewsets.ReadOnlyModelViewSet):
@@ -678,7 +690,10 @@ class DonorUserViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAdminUser]
 
     def get_queryset(self):
-        return User.objects.filter(role='DONOR').order_by('-date_joined')
+        from django.db.models import Count
+        return User.objects.filter(role='DONOR').annotate(
+            received_donations_total=Count('donations', filter=Q(donations__status='FULFILLED'))
+        ).order_by('-date_joined')
 
 # 4.5 Admin Approval ViewSet (for managing org admin approval requests)
 class AdminApprovalViewSet(viewsets.ViewSet):
@@ -1164,15 +1179,18 @@ class DonationViewSet(viewsets.ModelViewSet):
         data = []
         for donation in interleaved_donations:
             donor_display = "Anonymous Donor"
+            is_org_donor = donation.donor_type in ('organization', 'government') or bool(donation.donor_organization)
             if donation.donor_type in ('organization', 'government') and donation.organization_name:
                 donor_display = donation.organization_name
             elif donation.donor_organization:
                 donor_display = donation.donor_organization
             elif donation.donor_name:
-                # Keep only first name or show general donor
+                # Keep only first name for public privacy
                 parts = donation.donor_name.split()
-                donor_display = (parts[0] if parts else "Private") + " (Private)"
-                
+                donor_display = parts[0] if parts else "Private Donor"
+
+            normalized_donor_type = 'organization' if is_org_donor else 'private'
+
             org_name = (
                 donation.need_item.section.organization.name
                 if donation.need_item and donation.need_item.section and donation.need_item.section.organization
@@ -1180,10 +1198,11 @@ class DonationViewSet(viewsets.ModelViewSet):
             )
             item_name = donation.need_item.name if donation.need_item else "Essential Supplies"
             item_unit = donation.need_item.unit if donation.need_item else "units"
-                
+
             data.append({
                 'id': donation.id,
                 'donor_name': donor_display,
+                'donor_type': normalized_donor_type,
                 'need_item_name': item_name,
                 'quantity': donation.quantity,
                 'unit': item_unit,

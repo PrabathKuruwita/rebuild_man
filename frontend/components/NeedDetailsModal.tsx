@@ -2,7 +2,8 @@
 
 import { NeedItem, priorityColors, priorityLabels, unitLabels } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
-import { X, Building2, Layers, Calendar, Heart, LogIn, Edit3, CheckCircle2 } from "lucide-react";
+import { Building2, Layers, Calendar, Heart, LogIn, Edit3, CheckCircle2 } from "lucide-react";
+import ModalCloseButton from "@/components/ModalCloseButton";
 import Link from "next/link";
 
 interface NeedDetailsModalProps {
@@ -56,14 +57,7 @@ export default function NeedDetailsModal({
               Review full specifications and fulfillment status
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 flex items-center justify-center transition-colors cursor-pointer"
-            aria-label="Close dialog"
-          >
-            <X size={18} />
-          </button>
+          <ModalCloseButton onClick={onClose} ariaLabel="Close dialog" />
         </div>
 
         {/* Scrollable Content Body */}
@@ -197,7 +191,7 @@ export default function NeedDetailsModal({
                       onClose();
                       onOpenDonate?.();
                     }}
-                    className="w-full py-3 px-5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-sm active:scale-[0.99] cursor-pointer text-sm flex items-center justify-center gap-2"
+                    className="btn btn-primary w-full h-11"
                   >
                     <Heart size={16} />
                     Donate to this Need

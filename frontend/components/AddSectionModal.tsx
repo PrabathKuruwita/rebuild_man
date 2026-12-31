@@ -1,7 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createSection } from "@/lib/api";
+import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+} from "@/components/FormPrimitives";
+import ModalCloseButton from "@/components/ModalCloseButton";
 
 interface AddSectionModalProps {
   organizationId: number;
@@ -18,13 +25,29 @@ export default function AddSectionModal({
   const [headOfSection, setHeadOfSection] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const isClosingRef = useRef(false);
+
+  const handleClose = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    isClosingRef.current = true;
+    setName("");
+    setHeadOfSection("");
+    setError(null);
+    setNameError(null);
+    onClose();
+  };
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
-      setError("Section name is required.");
+      setNameError("Section name is required.");
       return;
     }
+    setNameError(null);
     setSubmitting(true);
     setError(null);
     try {
@@ -45,8 +68,13 @@ export default function AddSectionModal({
   return (
     <div
       className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          isClosingRef.current = true;
+        }
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose(e);
       }}
     >
       <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
@@ -58,25 +86,14 @@ export default function AddSectionModal({
               Create a new department or ward
             </p>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Close dialog"
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-500 transition-colors"
-          >
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+          <ModalCloseButton
+            dataModalClose
+            ariaLabel="Close dialog"
+            onMouseDown={() => {
+              isClosingRef.current = true;
+            }}
+            onClick={handleClose}
+          />
         </div>
 
         {error && (
@@ -85,11 +102,12 @@ export default function AddSectionModal({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
           {/* Section Name */}
           <div>
             <label htmlFor="add-section-name" className="block text-sm font-medium text-gray-700 mb-1.5">
-              Section Name <span className="text-red-500">*</span>
+              Section Name
+              <RequiredAsterisk />
             </label>
             <input
               id="add-section-name"
@@ -97,12 +115,36 @@ export default function AddSectionModal({
               autoComplete="off"
               type="text"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              {...getFieldAriaProps(nameError, "add-section-name-error", true)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setName(val);
+                if (nameError) {
+                  setNameError(val.trim() ? null : "Section name is required.");
+                }
+              }}
+              onFocus={() => {
+                isClosingRef.current = false;
+              }}
+              onBlur={(e) => {
+                if (
+                  isClosingRef.current ||
+                  (e.relatedTarget as HTMLElement | null)?.getAttribute?.(
+                    "data-modal-close"
+                  ) === "true"
+                ) {
+                  return;
+                }
+                setNameError(name.trim() ? null : "Section name is required.");
+              }}
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
-              required
               autoFocus
-              className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary text-gray-900 placeholder:text-gray-400"
+              className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
+                nameError,
+                "border-gray-200 focus:ring-2 focus:ring-primary"
+              )}`}
             />
+            <FieldError id="add-section-name-error" error={nameError} />
           </div>
 
           {/* Head of Section */}
@@ -127,39 +169,22 @@ export default function AddSectionModal({
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
-              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+              data-modal-close="true"
+              onMouseDown={() => {
+                isClosingRef.current = true;
+              }}
+              onClick={handleClose}
+              className="btn btn-secondary flex-1"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="flex-1 px-4 py-2.5 bg-primary hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+              className="btn btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {submitting ? (
-                <>
-                  <svg
-                    className="w-4 h-4 animate-spin"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8v8H4z"
-                    />
-                  </svg>
-                  Creating…
-                </>
+                "Creating…"
               ) : (
                 <>
                   <svg

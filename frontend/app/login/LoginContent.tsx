@@ -6,13 +6,26 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import { registerOrgAdmin, getSystemStats } from "@/lib/api";
 import {
+  FieldError,
+  RequiredAsterisk,
+  getFieldAriaProps,
+  getFieldBorderClass,
+  isValidEmail,
+} from "@/components/FormPrimitives";
+import {
+  PasswordInfoButton,
+  PasswordGuidelinesPanel,
+} from "@/components/PasswordInfoPopover";
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from "@/components/PhoneNumberInput";
+import {
   LogIn,
   HandHeart,
   Building2,
   User,
   Mail,
   Lock,
-  Phone,
   Eye,
   EyeOff,
   ShieldCheck,
@@ -57,11 +70,17 @@ const PasswordInput = ({
   id,
   value,
   onChange,
+  onBlur,
+  error,
+  errorId,
   placeholder = "••••••••",
 }: {
   id: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: () => void;
+  error?: string;
+  errorId?: string;
   placeholder?: string;
 }) => {
   const [show, setShow] = useState(false);
@@ -69,13 +88,14 @@ const PasswordInput = ({
     <div className="relative">
       <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
       <input
-        {...{ id }}
+        id={id}
         type={show ? "text" : "password"}
-        required
         placeholder={placeholder}
-        className="form-input block w-full pl-9 pr-10 bg-white"
+        {...getFieldAriaProps(error, errorId || `${id}-error`, true)}
+        className={`form-input block w-full pl-9 pr-10 bg-white ${getFieldBorderClass(error, "")}`}
         value={value}
         onChange={onChange}
+        onBlur={onBlur}
       />
       <button
         type="button"
@@ -97,6 +117,9 @@ const IconInput = ({
   icon: Icon,
   value,
   onChange,
+  onBlur,
+  error,
+  errorId,
 }: {
   id: string;
   type?: string;
@@ -104,17 +127,21 @@ const IconInput = ({
   icon: React.ElementType;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onBlur?: () => void;
+  error?: string;
+  errorId?: string;
 }) => (
   <div className="relative">
     <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
     <input
       id={id}
       type={type}
-      required
       placeholder={placeholder}
-      className="form-input block w-full pl-9 pr-3 bg-white"
+      {...getFieldAriaProps(error, errorId || `${id}-error`, true)}
+      className={`form-input block w-full pl-9 pr-3 bg-white ${getFieldBorderClass(error, "")}`}
       value={value}
       onChange={onChange}
+      onBlur={onBlur}
     />
   </div>
 );
@@ -155,18 +182,25 @@ export default function LoginContent() {
   const [lastName, setLastName] = useState("");
   const [selectedOrgName, setSelectedOrgName] = useState("");
   const [selectedOrgType, setSelectedOrgType] = useState("");
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [showPasswordGuidelines, setShowPasswordGuidelines] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const tab = (searchParams.get("tab") as Mode) || "login";
     queueMicrotask(() => {
       setActiveTab(tab);
       setError(null);
+      setFieldErrors({});
+      setAgreedToTerms(false);
+      setShowPasswordGuidelines(false);
     });
   }, [searchParams]);
 
   const handleTabChange = (tab: Mode) => {
     setActiveTab(tab);
     setError(null);
+    setFieldErrors({});
     // Reset form fields when switching tabs
     setUsername("");
     setEmail("");
@@ -177,20 +211,150 @@ export default function LoginContent() {
     setLastName("");
     setSelectedOrgName("");
     setSelectedOrgType("");
+    setAgreedToTerms(false);
+    setShowPasswordGuidelines(false);
+  };
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const validateField = (
+    field: string,
+    overrideValue?: string,
+  ): string | undefined => {
+    const val = overrideValue !== undefined ? overrideValue : "";
+    switch (field) {
+      case "firstName":
+        return (overrideValue ?? firstName).trim()
+          ? undefined
+          : "First name is required.";
+      case "lastName":
+        return (overrideValue ?? lastName).trim()
+          ? undefined
+          : "Last name is required.";
+      case "username":
+        return (overrideValue ?? username).trim()
+          ? undefined
+          : "Username is required.";
+      case "phoneNumber":
+        return validatePhoneNumber(overrideValue ?? phoneNumber, {
+          required: true,
+          label: "Phone number",
+        });
+      case "email": {
+        const em = (overrideValue ?? email).trim();
+        if (!em) return "Email address is required.";
+        if (!isValidEmail(em)) return "Please enter a valid email address.";
+        return undefined;
+      }
+      case "password": {
+        const pw = overrideValue ?? password;
+        if (!pw) return "Password is required.";
+        if (activeTab !== "login") {
+          if (pw !== pw.trim()) {
+            return "Password cannot start or end with spaces.";
+          }
+          if (pw.length < 8) {
+            return "Password must be at least 8 characters.";
+          }
+        }
+        return undefined;
+      }
+      case "confirmPassword": {
+        const cpw = overrideValue ?? confirmPassword;
+        if (!cpw) return "Please confirm your password.";
+        if (cpw !== password) return "Passwords do not match.";
+        return undefined;
+      }
+      case "orgName":
+        return (overrideValue ?? selectedOrgName).trim()
+          ? undefined
+          : "Organization name is required.";
+      case "orgType":
+        return (overrideValue ?? selectedOrgType).trim()
+          ? undefined
+          : "Please select an organization type.";
+      case "terms":
+        return val === "true" || agreedToTerms
+          ? undefined
+          : "You must agree to the Terms of Service and Privacy Policy to continue.";
+      default:
+        return undefined;
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const nextErrors: Record<string, string> = {};
+    if (activeTab === "login") {
+      for (const f of ["username", "password"]) {
+        const msg = validateField(f);
+        if (msg) nextErrors[f] = msg;
+      }
+    } else if (activeTab === "register") {
+      for (const f of [
+        "firstName",
+        "lastName",
+        "username",
+        "phoneNumber",
+        "email",
+        "password",
+        "confirmPassword",
+        "terms",
+      ]) {
+        const msg = validateField(f);
+        if (msg) nextErrors[f] = msg;
+      }
+    } else if (activeTab === "org-admin") {
+      for (const f of [
+        "orgName",
+        "orgType",
+        "firstName",
+        "lastName",
+        "username",
+        "email",
+        "phoneNumber",
+        "password",
+        "confirmPassword",
+        "terms",
+      ]) {
+        const msg = validateField(f);
+        if (msg) nextErrors[f] = msg;
+      }
+    }
+
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    // Hard gate: never submit registrations unless Terms & Conditions is ticked
+    if (
+      (activeTab === "register" || activeTab === "org-admin") &&
+      !agreedToTerms
+    ) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        terms:
+          "You must agree to the Terms of Service and Privacy Policy to continue.",
+      }));
+      return;
+    }
+
     setLoading(true);
 
     try {
       if (activeTab === "login") {
         await login(username, password);
       } else if (activeTab === "register") {
-        if (password !== confirmPassword) {
-          throw new Error("Passwords do not match");
-        }
         await authRegister({
           username,
           email,
@@ -201,19 +365,6 @@ export default function LoginContent() {
           last_name: lastName,
         });
       } else if (activeTab === "org-admin") {
-        if (password !== confirmPassword) {
-          throw new Error("Passwords do not match");
-        }
-        if (!selectedOrgName.trim()) {
-          throw new Error("Please select an organization");
-        }
-        if (!selectedOrgType.trim()) {
-          throw new Error("Please select an organization type");
-        }
-        if (!firstName.trim() || !lastName.trim()) {
-          throw new Error("Please enter your first and last name");
-        }
-
         await registerOrgAdmin({
           username,
           email,
@@ -238,12 +389,12 @@ export default function LoginContent() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gray-50 flex flex-col justify-center sm:px-6 lg:px-8 overflow-x-hidden">
-      <div className="relative flex-grow flex flex-col justify-center">
+    <div className="min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-gray-50 flex flex-col justify-center overflow-x-clip">
+      <div className="relative flex-1 flex flex-col justify-center min-w-0">
         {/* Decorative top background */}
         <div className="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-blue-100/60 to-transparent pointer-events-none" />
 
-        <section className="container mx-auto px-4 relative py-4 sm:py-5">
+        <section className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative pt-5 pb-24 sm:py-6">
           {/* Header Text */}
           <div className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
@@ -261,7 +412,7 @@ export default function LoginContent() {
 
           {/* Mode selector */}
           <div className="mx-auto mt-4 max-w-3xl">
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               {modes.map((m) => {
                 const Icon = m.icon;
                 const active = activeTab === m.id;
@@ -322,11 +473,11 @@ export default function LoginContent() {
           </div>
 
           {/* Main content grid */}
-          <div className="mx-auto mt-4 grid max-w-5xl gap-5 lg:grid-cols-[1fr_310px] lg:items-stretch">
+          <div className="mx-auto mt-4 grid grid-cols-1 min-w-0 max-w-5xl gap-5 lg:grid-cols-[minmax(0,1fr)_310px] lg:items-stretch">
             {/* Active Card Container */}
-            <div className="w-full">
-              <div className="h-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
-                <form onSubmit={handleSubmit} className="p-5 sm:p-6">
+            <div className="w-full min-w-0">
+              <div className="h-full w-full min-w-0 bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
+                <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 min-w-0">
                   {/* Common Error Display */}
                   {error && (
                     <div className="rounded-md bg-red-50 p-3 mb-4">
@@ -386,8 +537,14 @@ export default function LoginContent() {
                             placeholder="jane_doe"
                             icon={User}
                             value={username}
-                            onChange={(e) => setUsername(e.target.value)}
+                            onChange={(e) => {
+                              setUsername(e.target.value);
+                              clearFieldError("username");
+                            }}
+                            error={fieldErrors.username}
+                            errorId="login-username-error"
                           />
+                          <FieldError id="login-username-error" error={fieldErrors.username} />
                         </div>
                         <div>
                           <div className="flex items-center justify-between mb-1">
@@ -407,8 +564,14 @@ export default function LoginContent() {
                           <PasswordInput
                             id="password"
                             value={password}
-                            onChange={(e) => setPassword(e.target.value)}
+                            onChange={(e) => {
+                              setPassword(e.target.value);
+                              clearFieldError("password");
+                            }}
+                            error={fieldErrors.password}
+                            errorId="login-password-error"
                           />
+                          <FieldError id="login-password-error" error={fieldErrors.password} />
                         </div>
 
                         <div className="flex items-center gap-2 pt-1 pb-1">
@@ -473,15 +636,27 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Donor first name
+                              <RequiredAsterisk />
                             </label>
                             <input
                               id="donorFirstName"
                               type="text"
-                              required
                               placeholder="John"
-                              className="form-input block w-full bg-white"
+                              {...getFieldAriaProps(
+                                fieldErrors.firstName,
+                                "donor-first-name-error",
+                                true,
+                              )}
+                              className={`form-input block w-full bg-white ${getFieldBorderClass(fieldErrors.firstName, "")}`}
                               value={firstName}
-                              onChange={(e) => setFirstName(e.target.value)}
+                              onChange={(e) => {
+                                setFirstName(e.target.value);
+                                clearFieldError("firstName");
+                              }}
+                            />
+                            <FieldError
+                              id="donor-first-name-error"
+                              error={fieldErrors.firstName}
                             />
                           </div>
                           <div>
@@ -490,50 +665,75 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Donor last name
+                              <RequiredAsterisk />
                             </label>
                             <input
                               id="donorLastName"
                               type="text"
-                              required
                               placeholder="Doe"
-                              className="form-input block w-full bg-white"
+                              {...getFieldAriaProps(
+                                fieldErrors.lastName,
+                                "donor-last-name-error",
+                                true,
+                              )}
+                              className={`form-input block w-full bg-white ${getFieldBorderClass(fieldErrors.lastName, "")}`}
                               value={lastName}
-                              onChange={(e) => setLastName(e.target.value)}
+                              onChange={(e) => {
+                                setLastName(e.target.value);
+                                clearFieldError("lastName");
+                              }}
+                            />
+                            <FieldError
+                              id="donor-last-name-error"
+                              error={fieldErrors.lastName}
                             />
                           </div>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div>
-                            <label
-                              htmlFor="reg-username"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Donor username
-                            </label>
-                            <IconInput
-                              id="reg-username"
-                              placeholder="john_doe"
-                              icon={User}
-                              value={username}
-                              onChange={(e) => setUsername(e.target.value)}
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="phone"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Phone number
-                            </label>
-                            <IconInput
-                              id="phone"
-                              type="tel"
-                              placeholder="+94 77 123 4567"
-                              icon={Phone}
-                              value={phoneNumber}
-                              onChange={(e) => setPhoneNumber(e.target.value)}
-                            />
-                          </div>
+                        <div>
+                          <label
+                            htmlFor="reg-username"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Donor username
+                            <RequiredAsterisk />
+                          </label>
+                          <IconInput
+                            id="reg-username"
+                            placeholder="john_doe"
+                            icon={User}
+                            value={username}
+                            onChange={(e) => {
+                              setUsername(e.target.value);
+                              clearFieldError("username");
+                            }}
+                            error={fieldErrors.username}
+                            errorId="donor-username-error"
+                          />
+                          <FieldError
+                            id="donor-username-error"
+                            error={fieldErrors.username}
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="phone"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Phone number
+                            <RequiredAsterisk />
+                          </label>
+                          <PhoneNumberInput
+                            id="phone"
+                            name="phone_number"
+                            value={phoneNumber}
+                            required
+                            onChange={(val) => {
+                              setPhoneNumber(val);
+                              clearFieldError("phoneNumber");
+                            }}
+                            error={fieldErrors.phoneNumber}
+                            errorId="donor-phone-error"
+                          />
                         </div>
                         <div>
                           <label
@@ -541,6 +741,7 @@ export default function LoginContent() {
                             className="block text-xs font-medium text-gray-700 mb-1"
                           >
                             Email address
+                            <RequiredAsterisk />
                           </label>
                           <IconInput
                             id="email"
@@ -548,22 +749,50 @@ export default function LoginContent() {
                             placeholder="you@example.com"
                             icon={Mail}
                             value={email}
-                            onChange={(e) => setEmail(e.target.value)}
+                            onChange={(e) => {
+                              setEmail(e.target.value);
+                              clearFieldError("email");
+                            }}
+                            error={fieldErrors.email}
+                            errorId="donor-email-error"
+                          />
+                          <FieldError
+                            id="donor-email-error"
+                            error={fieldErrors.email}
                           />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label
-                              htmlFor="reg-password"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Password
-                            </label>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <label
+                                htmlFor="reg-password"
+                                className="block text-xs font-medium text-gray-700"
+                              >
+                                Password
+                                <RequiredAsterisk />
+                              </label>
+                              <PasswordInfoButton
+                                open={showPasswordGuidelines}
+                                onToggle={() =>
+                                  setShowPasswordGuidelines((prev) => !prev)
+                                }
+                                controlsId="donor-password-guidelines"
+                              />
+                            </div>
                             <PasswordInput
                               id="reg-password"
                               value={password}
-                              onChange={(e) => setPassword(e.target.value)}
+                              onChange={(e) => {
+                                setPassword(e.target.value);
+                                clearFieldError("password");
+                              }}
+                              error={fieldErrors.password}
+                              errorId="donor-password-error"
+                            />
+                            <FieldError
+                              id="donor-password-error"
+                              error={fieldErrors.password}
                             />
                           </div>
                           <div>
@@ -572,44 +801,86 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Confirm
+                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="confirmPassword"
                               value={confirmPassword}
-                              onChange={(e) =>
-                                setConfirmPassword(e.target.value)
-                              }
+                              onChange={(e) => {
+                                setConfirmPassword(e.target.value);
+                                clearFieldError("confirmPassword");
+                              }}
+                              error={fieldErrors.confirmPassword}
+                              errorId="donor-confirm-error"
+                            />
+                            <FieldError
+                              id="donor-confirm-error"
+                              error={fieldErrors.confirmPassword}
                             />
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-2.5 border border-gray-100">
-                          <input
-                            id="terms"
-                            type="checkbox"
-                            required
-                            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-sky-500 focus:ring-sky-500"
+                        {showPasswordGuidelines && (
+                          <PasswordGuidelinesPanel
+                            id="donor-password-guidelines"
+                            onClose={() => setShowPasswordGuidelines(false)}
                           />
-                          <label
-                            htmlFor="terms"
-                            className="text-xs text-gray-500 leading-relaxed"
+                        )}
+
+                        <div>
+                          <div
+                            className={`flex items-start gap-2 rounded-md p-2.5 border transition-colors ${
+                              fieldErrors.terms
+                                ? "bg-red-50/50 border-red-400"
+                                : "bg-gray-50 border-gray-100"
+                            }`}
                           >
-                            I agree to NeedMap&apos;s{" "}
-                            <Link href="/terms" className="text-sky-600 hover:underline">
-                              Terms of Service
-                            </Link>{" "}
-                            and{" "}
-                            <Link href="/privacy" className="text-sky-600 hover:underline">
-                              Privacy Policy
-                            </Link>
-                            .
-                          </label>
+                            <input
+                              id="terms"
+                              type="checkbox"
+                              checked={agreedToTerms}
+                              aria-required="true"
+                              aria-invalid={Boolean(fieldErrors.terms) || undefined}
+                              aria-describedby={
+                                fieldErrors.terms ? "donor-terms-error" : undefined
+                              }
+                              onChange={(e) => {
+                                setAgreedToTerms(e.target.checked);
+                                if (e.target.checked) clearFieldError("terms");
+                              }}
+                              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-sky-500 focus:ring-sky-500 cursor-pointer"
+                            />
+                            <label
+                              htmlFor="terms"
+                              className="text-xs text-gray-500 leading-relaxed cursor-pointer"
+                            >
+                              I agree to NeedMap&apos;s{" "}
+                              <Link href="/terms" className="text-sky-600 hover:underline">
+                                Terms of Service
+                              </Link>{" "}
+                              and{" "}
+                              <Link href="/privacy" className="text-sky-600 hover:underline">
+                                Privacy Policy
+                              </Link>
+                              .
+                            </label>
+                          </div>
+                          <FieldError
+                            id="donor-terms-error"
+                            error={fieldErrors.terms}
+                          />
                         </div>
 
                         <button
                           type="submit"
-                          disabled={loading}
-                          className="btn rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-sky-500/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50"
+                          disabled={loading || !agreedToTerms}
+                          aria-disabled={loading || !agreedToTerms}
+                          title={
+                            !agreedToTerms
+                              ? "Please agree to the Terms of Service and Privacy Policy first"
+                              : undefined
+                          }
+                          className="btn rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-sky-500/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {loading ? "Creating..." : "Create Donor Account"}{" "}
                           <ArrowRight className="w-4 h-4" />
@@ -643,13 +914,23 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Organization name
+                              <RequiredAsterisk />
                             </label>
                             <IconInput
                               id="orgName"
                               placeholder="National Hospital Colombo"
                               icon={Building2}
                               value={selectedOrgName}
-                              onChange={(e) => setSelectedOrgName(e.target.value)}
+                              onChange={(e) => {
+                                setSelectedOrgName(e.target.value);
+                                clearFieldError("orgName");
+                              }}
+                              error={fieldErrors.orgName}
+                              errorId="org-name-error"
+                            />
+                            <FieldError
+                              id="org-name-error"
+                              error={fieldErrors.orgName}
                             />
                           </div>
 
@@ -659,13 +940,21 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Organization type
+                              <RequiredAsterisk />
                             </label>
                             <select
                               id="orgType"
-                              required
-                              className="form-select block w-full bg-white text-gray-900"
+                              {...getFieldAriaProps(
+                                fieldErrors.orgType,
+                                "org-type-error",
+                                true,
+                              )}
+                              className={`form-select ${getFieldBorderClass(fieldErrors.orgType, "")}`}
                               value={selectedOrgType}
-                              onChange={(e) => setSelectedOrgType(e.target.value)}
+                              onChange={(e) => {
+                                setSelectedOrgType(e.target.value);
+                                clearFieldError("orgType");
+                              }}
                             >
                               <option value="" disabled>
                                 Select type
@@ -676,6 +965,10 @@ export default function LoginContent() {
                                 </option>
                               ))}
                             </select>
+                            <FieldError
+                              id="org-type-error"
+                              error={fieldErrors.orgType}
+                            />
                           </div>
                         </div>
 
@@ -686,15 +979,27 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Admin first name
+                              <RequiredAsterisk />
                             </label>
                             <input
                               id="firstName"
                               type="text"
-                              required
                               placeholder="Jane"
-                              className="form-input block w-full bg-white"
+                              {...getFieldAriaProps(
+                                fieldErrors.firstName,
+                                "org-first-name-error",
+                                true,
+                              )}
+                              className={`form-input block w-full bg-white ${getFieldBorderClass(fieldErrors.firstName, "")}`}
                               value={firstName}
-                              onChange={(e) => setFirstName(e.target.value)}
+                              onChange={(e) => {
+                                setFirstName(e.target.value);
+                                clearFieldError("firstName");
+                              }}
+                            />
+                            <FieldError
+                              id="org-first-name-error"
+                              error={fieldErrors.firstName}
                             />
                           </div>
                           <div>
@@ -703,33 +1008,55 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Admin last name
+                              <RequiredAsterisk />
                             </label>
                             <input
                               id="lastName"
                               type="text"
-                              required
                               placeholder="Smith"
-                              className="form-input block w-full bg-white"
+                              {...getFieldAriaProps(
+                                fieldErrors.lastName,
+                                "org-last-name-error",
+                                true,
+                              )}
+                              className={`form-input block w-full bg-white ${getFieldBorderClass(fieldErrors.lastName, "")}`}
                               value={lastName}
-                              onChange={(e) => setLastName(e.target.value)}
+                              onChange={(e) => {
+                                setLastName(e.target.value);
+                                clearFieldError("lastName");
+                              }}
+                            />
+                            <FieldError
+                              id="org-last-name-error"
+                              error={fieldErrors.lastName}
                             />
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.25fr_1fr] gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label
                               htmlFor="orgUsername"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Admin username
+                              <RequiredAsterisk />
                             </label>
                             <IconInput
                               id="orgUsername"
                               placeholder="jane_smith"
                               icon={User}
                               value={username}
-                              onChange={(e) => setUsername(e.target.value)}
+                              onChange={(e) => {
+                                setUsername(e.target.value);
+                                clearFieldError("username");
+                              }}
+                              error={fieldErrors.username}
+                              errorId="org-username-error"
+                            />
+                            <FieldError
+                              id="org-username-error"
+                              error={fieldErrors.username}
                             />
                           </div>
                           <div>
@@ -738,6 +1065,7 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Official email
+                              <RequiredAsterisk />
                             </label>
                             <IconInput
                               id="orgEmail"
@@ -745,39 +1073,73 @@ export default function LoginContent() {
                               placeholder="admin@hospital.lk"
                               icon={Mail}
                               value={email}
-                              onChange={(e) => setEmail(e.target.value)}
+                              onChange={(e) => {
+                                setEmail(e.target.value);
+                                clearFieldError("email");
+                              }}
+                              error={fieldErrors.email}
+                              errorId="org-email-error"
                             />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="orgPhone"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Phone
-                            </label>
-                            <IconInput
-                              id="orgPhone"
-                              type="tel"
-                              placeholder="+94 11 269 1111"
-                              icon={Phone}
-                              value={phoneNumber}
-                              onChange={(e) => setPhoneNumber(e.target.value)}
+                            <FieldError
+                              id="org-email-error"
+                              error={fieldErrors.email}
                             />
                           </div>
                         </div>
 
+                        <div>
+                          <label
+                            htmlFor="orgPhone"
+                            className="block text-xs font-medium text-gray-700 mb-1"
+                          >
+                            Phone
+                            <RequiredAsterisk />
+                          </label>
+                          <PhoneNumberInput
+                            id="orgPhone"
+                            name="phone_number"
+                            value={phoneNumber}
+                            required
+                            onChange={(val) => {
+                              setPhoneNumber(val);
+                              clearFieldError("phoneNumber");
+                            }}
+                            error={fieldErrors.phoneNumber}
+                            errorId="org-phone-error"
+                          />
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
-                            <label
-                              htmlFor="orgPassword"
-                              className="block text-xs font-medium text-gray-700 mb-1"
-                            >
-                              Password
-                            </label>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <label
+                                htmlFor="orgPassword"
+                                className="block text-xs font-medium text-gray-700"
+                              >
+                                Password
+                                <RequiredAsterisk />
+                              </label>
+                              <PasswordInfoButton
+                                open={showPasswordGuidelines}
+                                onToggle={() =>
+                                  setShowPasswordGuidelines((prev) => !prev)
+                                }
+                                controlsId="org-password-guidelines"
+                              />
+                            </div>
                             <PasswordInput
                               id="orgPassword"
                               value={password}
-                              onChange={(e) => setPassword(e.target.value)}
+                              onChange={(e) => {
+                                setPassword(e.target.value);
+                                clearFieldError("password");
+                              }}
+                              error={fieldErrors.password}
+                              errorId="org-password-error"
+                            />
+                            <FieldError
+                              id="org-password-error"
+                              error={fieldErrors.password}
                             />
                           </div>
                           <div>
@@ -786,44 +1148,86 @@ export default function LoginContent() {
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
                               Confirm
+                              <RequiredAsterisk />
                             </label>
                             <PasswordInput
                               id="orgConfirm"
                               value={confirmPassword}
-                              onChange={(e) =>
-                                setConfirmPassword(e.target.value)
-                              }
+                              onChange={(e) => {
+                                setConfirmPassword(e.target.value);
+                                clearFieldError("confirmPassword");
+                              }}
+                              error={fieldErrors.confirmPassword}
+                              errorId="org-confirm-error"
+                            />
+                            <FieldError
+                              id="org-confirm-error"
+                              error={fieldErrors.confirmPassword}
                             />
                           </div>
                         </div>
 
-                        <div className="flex items-start gap-2 rounded-md bg-gray-50 p-2.5 border border-gray-100">
-                          <input
-                            id="org-terms"
-                            type="checkbox"
-                            required
-                            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-rose-500 focus:ring-rose-500"
+                        {showPasswordGuidelines && (
+                          <PasswordGuidelinesPanel
+                            id="org-password-guidelines"
+                            onClose={() => setShowPasswordGuidelines(false)}
                           />
-                          <label
-                            htmlFor="org-terms"
-                            className="text-xs text-gray-500 leading-relaxed"
+                        )}
+
+                        <div>
+                          <div
+                            className={`flex items-start gap-2 rounded-md p-2.5 border transition-colors ${
+                              fieldErrors.terms
+                                ? "bg-red-50/50 border-red-400"
+                                : "bg-gray-50 border-gray-100"
+                            }`}
                           >
-                            I agree to NeedMap&apos;s{" "}
-                            <Link href="/terms" className="text-rose-600 hover:underline">
-                              Terms of Service
-                            </Link>{" "}
-                            and{" "}
-                            <Link href="/privacy" className="text-rose-600 hover:underline">
-                              Privacy Policy
-                            </Link>
-                            .
-                          </label>
+                            <input
+                              id="org-terms"
+                              type="checkbox"
+                              checked={agreedToTerms}
+                              aria-required="true"
+                              aria-invalid={Boolean(fieldErrors.terms) || undefined}
+                              aria-describedby={
+                                fieldErrors.terms ? "org-terms-error" : undefined
+                              }
+                              onChange={(e) => {
+                                setAgreedToTerms(e.target.checked);
+                                if (e.target.checked) clearFieldError("terms");
+                              }}
+                              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-rose-500 focus:ring-rose-500 cursor-pointer"
+                            />
+                            <label
+                              htmlFor="org-terms"
+                              className="text-xs text-gray-500 leading-relaxed cursor-pointer"
+                            >
+                              I agree to NeedMap&apos;s{" "}
+                              <Link href="/terms" className="text-rose-600 hover:underline">
+                                Terms of Service
+                              </Link>{" "}
+                              and{" "}
+                              <Link href="/privacy" className="text-rose-600 hover:underline">
+                                Privacy Policy
+                              </Link>
+                              .
+                            </label>
+                          </div>
+                          <FieldError
+                            id="org-terms-error"
+                            error={fieldErrors.terms}
+                          />
                         </div>
 
                         <button
                           type="submit"
-                          disabled={loading}
-                          className="btn rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50"
+                          disabled={loading || !agreedToTerms}
+                          aria-disabled={loading || !agreedToTerms}
+                          title={
+                            !agreedToTerms
+                              ? "Please agree to the Terms of Service and Privacy Policy first"
+                              : undefined
+                          }
+                          className="btn rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {loading
                             ? "Submitting..."
@@ -837,33 +1241,33 @@ export default function LoginContent() {
               </div>
             </div>
 
-            {/* Trust Panel sidebar */}
-            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden hidden lg:flex lg:flex-col">
-              <div className="p-5 flex flex-col flex-1">
+            {/* Trust Panel sidebar (stacked below form on mobile/tablet, sidebar on desktop) */}
+            <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col min-w-0">
+              <div className="p-4 sm:p-5 flex flex-col flex-1">
                 <h3 className="text-base font-semibold text-gray-900">
                   Why NeedMap?
                 </h3>
                 <ul className="mt-3 space-y-3 text-xs leading-relaxed">
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">AI-Powered Need Extraction:</strong>
                       <p>Automatically extract and list resource needs directly from uploaded official request documents using our integrated AI processor.</p>
-                    </span>
+                    </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">Verified Organization Demands:</strong>
                       <p>Direct connection to authenticated organization administrators who register real-time, verified urgent requirements.</p>
-                    </span>
+                    </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
-                    <span className="text-gray-600">
+                    <div className="text-gray-600 min-w-0">
                       <strong className="text-gray-900">Structured Delivery Tracking:</strong>
                       <p>Clear workflow to pledge contributions, track confirmation status, and receive physical validation receipts upon successful delivery.</p>
-                    </span>
+                    </div>
                   </li>
                 </ul>
                 <div className="mt-auto pt-4">

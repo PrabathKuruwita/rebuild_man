@@ -14,6 +14,7 @@ import {
   priorityColors,
   priorityLabels,
   unitLabels,
+  isNetworkApiError,
 } from "@/lib/api";
 import Link from "next/link";
 import {
@@ -22,7 +23,6 @@ import {
   CheckCircle2,
   XCircle,
   AlertCircle,
-  Search,
   Eye,
   Trash2,
   Calendar,
@@ -31,7 +31,6 @@ import {
   Info,
   ChevronUp,
   ChevronDown,
-  X,
   User as UserIcon,
   Building2,
   BarChart3,
@@ -55,7 +54,16 @@ import {
   YAxis,
   CartesianGrid,
 } from "recharts";
-import LoadingSpinner from "@/components/LoadingSpinner";
+import StandardLoader from "@/components/StandardLoader";
+import LostConnectionState from "@/components/LostConnectionState";
+import SearchBar from "@/components/SearchBar";
+import Pagination, { paginateItems } from "@/components/Pagination";
+import ModalCloseButton from "@/components/ModalCloseButton";
+import { getTodayLocalDateString } from "@/components/FormPrimitives";
+import PhoneNumberInput, {
+  validatePhoneNumber,
+} from "@/components/PhoneNumberInput";
+import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import DonateModal from "@/components/DonateModal";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
 
@@ -68,6 +76,7 @@ export default function DonorDashboard() {
   const [needsMap, setNeedsMap] = useState<Map<number, NeedItem>>(new Map());
   const [organizationsList, setOrganizationsList] = useState<Organization[]>([]);
   const [loading, setLoading] = useState(true);
+  const [networkError, setNetworkError] = useState(false);
   const [error, setError] = useState("");
   const [isMounted, setIsMounted] = useState(false);
 
@@ -88,6 +97,10 @@ export default function DonorDashboard() {
   const [hospitalFilter, setHospitalFilter] = useState<string>("ALL");
   const [districtFilter, setDistrictFilter] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [discoveryPage, setDiscoveryPage] = useState(1);
+  const [discoveryPageSize, setDiscoveryPageSize] = useState(12);
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyPageSize, setHistoryPageSize] = useState(10);
   const [quickViewNeed, setQuickViewNeed] = useState<NeedItem | null>(null);
   const [donateModalNeed, setDonateModalNeed] = useState<NeedItem | null>(null);
 
@@ -160,9 +173,14 @@ export default function DonorDashboard() {
         });
       });
       setNeedsMap(nMap);
+      setNetworkError(false);
     } catch (err) {
       console.error("Failed to load donor dashboard data:", err);
-      setError("Failed to load dashboard data. Please try again later.");
+      if (isNetworkApiError(err)) {
+        setNetworkError(true);
+      } else {
+        setError("Failed to load dashboard data. Please try again later.");
+      }
     } finally {
       setLoading(false);
     }
@@ -300,14 +318,39 @@ export default function DonorDashboard() {
     }
     const validatedQty = realTimeRequired ? Math.min(realTimeRequired, numQty) : numQty;
     setEditQuantity(validatedQty);
+    const todayDate = getTodayLocalDateString();
+    if (
+      editDeliveryDate &&
+      editDeliveryDate !== initialEditValues?.deliveryDate &&
+      editDeliveryDate < todayDate
+    ) {
+      setError("Estimated delivery date cannot be in the past.");
+      return;
+    }
     if (isEditOrg) {
       if (!editOrgName.trim() || !editOfficerName.trim() || !editOfficerDesignation.trim() || !editOfficerPhone.trim() || !editOrgEmail.trim()) {
         setError("Please fill in all required organization contact fields.");
         return;
       }
+      const officerPhoneErr = validatePhoneNumber(editOfficerPhone, {
+        required: true,
+        label: "Officer contact number",
+      });
+      if (officerPhoneErr) {
+        setError(officerPhoneErr);
+        return;
+      }
     } else {
       if (!editDonorName.trim() || !editDonorPhone.trim() || !editDonorEmail.trim() || !editDonorAddress.trim()) {
         setError("Please fill in all required donor contact fields.");
+        return;
+      }
+      const donorPhoneErr = validatePhoneNumber(editDonorPhone, {
+        required: true,
+        label: "Contact number",
+      });
+      if (donorPhoneErr) {
+        setError(donorPhoneErr);
         return;
       }
     }
@@ -419,21 +462,20 @@ export default function DonorDashboard() {
     ).sort();
   }, [organizationsList]);
 
-  // All needs for Zero-Scroll Quick Discovery
+  // Active (unfulfilled / in-progress) needs for Quick Discovery
   const allDiscoveryNeeds = useMemo(() => {
     const priorityRank: Record<string, number> = {
       CRITICAL: 0,
       ESSENTIAL: 1,
       NICE: 2,
     };
-    return Array.from(needsMap.values()).sort((a, b) => {
-      const remA = a.quantity_required - a.quantity_confirmed;
-      const remB = b.quantity_required - b.quantity_confirmed;
-      if ((remA > 0) !== (remB > 0)) return remA > 0 ? -1 : 1;
-      const rankDiff = (priorityRank[a.priority] ?? 3) - (priorityRank[b.priority] ?? 3);
-      if (rankDiff !== 0) return rankDiff;
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-    });
+    return Array.from(needsMap.values())
+      .filter((n) => n.quantity_confirmed < n.quantity_required)
+      .sort((a, b) => {
+        const rankDiff = (priorityRank[a.priority] ?? 3) - (priorityRank[b.priority] ?? 3);
+        if (rankDiff !== 0) return rankDiff;
+        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      });
   }, [needsMap]);
 
   const urgentHospitalNeedsCount = useMemo(
@@ -479,6 +521,9 @@ export default function DonorDashboard() {
     searchQuery,
     orgLookupMap,
   ]);
+
+  const { pageItems: paginatedDiscoveryNeeds, safePage: safeDiscoveryPage } =
+    paginateItems(filteredDiscoveryNeeds, discoveryPage, discoveryPageSize);
 
   // Pie Chart Data: Status breakdown
   const statusCounts = donations.reduce(
@@ -567,6 +612,9 @@ export default function DonorDashboard() {
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
 
+  const { pageItems: paginatedHistory, safePage: safeHistoryPage } =
+    paginateItems(filteredHistory, historyPage, historyPageSize);
+
   // Handle Cancel Pledge Submit
   const handleCancelSubmit = async () => {
     if (cancelTargetId === null) return;
@@ -588,7 +636,17 @@ export default function DonorDashboard() {
     }
   };
 
-  if (loading) return <LoadingSpinner />;
+  useConnectionRecovery(() => {
+    void fetchData();
+  });
+
+  if (loading) return <StandardLoader />;
+
+  if (networkError && donations.length === 0 && organizationsList.length === 0) {
+    return (
+      <LostConnectionState variant="page" onRetry={() => void fetchData()} />
+    );
+  }
 
   const quickViewOrg = quickViewNeed?.section_detail?.organization
     ? orgLookupMap.get(quickViewNeed.section_detail.organization)
@@ -609,7 +667,7 @@ export default function DonorDashboard() {
     Boolean(searchQuery.trim());
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-14 font-sans">
+    <div className="min-h-screen bg-slate-50 pb-24 font-sans overflow-x-clip">
       {/* Executive Donor Hero Banner */}
       <div
         id="donor-header"
@@ -641,7 +699,7 @@ export default function DonorDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab("pledges")}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold backdrop-blur-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap backdrop-blur-sm transition-colors cursor-pointer"
               >
                 <Clock className="w-4 h-4 text-emerald-300" />
                 <span>My Pledges</span>
@@ -724,21 +782,19 @@ export default function DonorDashboard() {
             </div>
           </button>
 
-          {/* Card 3: Urgent Hospital Needs */}
+          {/* Card 3: Urgent Organization Needs */}
           <button
             type="button"
             onClick={() => {
               setActiveTab("discover");
               setNeedFilterPill("CRITICAL");
             }}
-            className={`h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-rose-300/80 transition-all text-left cursor-pointer group ${
-              urgentHospitalNeedsCount > 0 ? "border-t-2 border-t-rose-500" : ""
-            }`}
+            className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-rose-300/80 transition-all text-left cursor-pointer group"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                  Urgent Hospital Needs
+                  Urgent Organization Needs
                 </p>
                 {urgentHospitalNeedsCount > 0 && (
                   <span className="relative flex h-2 w-2 shrink-0">
@@ -791,22 +847,22 @@ export default function DonorDashboard() {
           </div>
         </div>
 
-        {/* Two-Zone Control Bar */}
-        <div className="sticky top-16 sm:top-20 z-20 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+        {/* Two-Zone Control Bar (sticky only on desktop so mobile keeps full viewport) */}
+        <div className="lg:sticky lg:top-20 z-20 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
           {/* Top Zone: Tabs + Search */}
-          <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="px-3 sm:px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setActiveTab("discover")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
                   activeTab === "discover"
                     ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
                     : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
-                <HeartHandshake className="w-4 h-4" />
-                <span>Hospital Needs</span>
+                <HeartHandshake className="w-4 h-4 shrink-0" />
+                <span>Organization Needs</span>
                 <span
                   className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
                     activeTab === "discover"
@@ -820,13 +876,13 @@ export default function DonorDashboard() {
               <button
                 type="button"
                 onClick={() => setActiveTab("pledges")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
                   activeTab === "pledges"
                     ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
                     : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
-                <Clock className="w-4 h-4" />
+                <Clock className="w-4 h-4 shrink-0" />
                 <span>My Pledges</span>
                 <span
                   className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
@@ -840,26 +896,14 @@ export default function DonorDashboard() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveTab("issues")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
-                  activeTab === "issues"
-                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
-                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
-                }`}
-              >
-                <AlertCircle className="w-4 h-4" />
-                <span>Community Issues</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setActiveTab("analytics")}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
                   activeTab === "analytics"
                     ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
                     : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
                 }`}
               >
-                <BarChart3 className="w-4 h-4" />
+                <BarChart3 className="w-4 h-4 shrink-0" />
                 <span>Analytics</span>
                 <span
                   className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
@@ -871,36 +915,37 @@ export default function DonorDashboard() {
                   {totalPledges}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("issues")}
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-all cursor-pointer ${
+                  activeTab === "issues"
+                    ? "bg-teal-50 text-teal-700 border-teal-200/80 shadow-2xs"
+                    : "bg-transparent text-slate-600 border-transparent hover:bg-slate-50 hover:text-slate-900"
+                }`}
+              >
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>Community Issues</span>
+              </button>
             </div>
 
             {/* Search Input */}
-            <div className="relative w-full lg:w-72 shrink-0">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-              <input
-                id="donor-pledge-search"
-                name="search"
-                autoComplete="off"
-                type="text"
-                placeholder={
-                  activeTab === "discover"
-                    ? "Search needs, hospital, district..."
-                    : "Search pledge, need, date..."
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-9 pr-8 border border-slate-200 rounded-lg text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-slate-50 focus:bg-white text-slate-900 placeholder:text-slate-400 transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                  title="Clear search"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchBar
+              id="donor-pledge-search"
+              name="search"
+              value={searchQuery}
+              onChange={(val) => {
+                setSearchQuery(val);
+                setDiscoveryPage(1);
+                setHistoryPage(1);
+              }}
+              placeholder={
+                activeTab === "discover"
+                  ? "Search needs, organizations, districts..."
+                  : "Search pledge, need, date..."
+              }
+              containerClassName="w-full lg:w-80 xl:w-[360px] shrink-0"
+            />
           </div>
 
           {/* Bottom Zone: Contextual Filter Strip */}
@@ -915,6 +960,7 @@ export default function DonorDashboard() {
                         setNeedFilterPill("ALL");
                         setHospitalFilter("ALL");
                         setDistrictFilter("ALL");
+                        setDiscoveryPage(1);
                       }}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                         needFilterPill === "ALL" &&
@@ -928,11 +974,12 @@ export default function DonorDashboard() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
                         setNeedFilterPill((prev) =>
                           prev === "CRITICAL" ? "ALL" : "CRITICAL"
-                        )
-                      }
+                        );
+                        setDiscoveryPage(1);
+                      }}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
                         needFilterPill === "CRITICAL"
                           ? "bg-rose-600 text-white border-rose-600 shadow-2xs"
@@ -950,12 +997,15 @@ export default function DonorDashboard() {
                     <div className="h-4 w-px bg-slate-200 hidden sm:block mx-0.5" />
 
                     <select
-                      aria-label="Filter by Hospital"
+                      aria-label="Filter by Organization"
                       value={hospitalFilter}
-                      onChange={(e) => setHospitalFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[180px]"
+                      onChange={(e) => {
+                        setHospitalFilter(e.target.value);
+                        setDiscoveryPage(1);
+                      }}
+                      className="form-select w-auto min-w-[180px] max-w-full flex-1 sm:flex-initial"
                     >
-                      <option value="ALL">All Hospitals</option>
+                      <option value="ALL">All Organizations</option>
                       {hospitalOptions.map((h) => (
                         <option key={h} value={h}>
                           {h}
@@ -965,8 +1015,11 @@ export default function DonorDashboard() {
                     <select
                       aria-label="Filter by District"
                       value={districtFilter}
-                      onChange={(e) => setDistrictFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs font-medium bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer max-w-[155px]"
+                      onChange={(e) => {
+                        setDistrictFilter(e.target.value);
+                        setDiscoveryPage(1);
+                      }}
+                      className="form-select w-auto min-w-[140px] max-w-full flex-1 sm:flex-initial"
                     >
                       <option value="ALL">All Districts</option>
                       {districtOptions.map((d) => (
@@ -984,6 +1037,7 @@ export default function DonorDashboard() {
                           setHospitalFilter("ALL");
                           setDistrictFilter("ALL");
                           setSearchQuery("");
+                          setDiscoveryPage(1);
                         }}
                         className="text-xs font-semibold text-teal-700 hover:text-teal-800 px-2 py-1 cursor-pointer"
                       >
@@ -1026,38 +1080,39 @@ export default function DonorDashboard() {
               )}
 
               {activeTab === "pledges" && (
-                <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <select
-                      id="donor-type-filter"
-                      name="donor_type_filter"
-                      autoComplete="off"
-                      value={donorTypeFilter}
-                      onChange={(e) => setDonorTypeFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
-                    >
-                      <option value="ALL">All Types</option>
-                      <option value="private">Private</option>
-                      <option value="organization">Organization</option>
-                    </select>
-                    <select
-                      id="status-filter"
-                      name="status_filter"
-                      autoComplete="off"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      className="h-8.5 px-2.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-700 font-medium cursor-pointer"
-                    >
-                      <option value="ALL">All Statuses</option>
-                      <option value="PENDING">Pending</option>
-                      <option value="CONFIRMED">Confirmed</option>
-                      <option value="FULFILLED">Delivered</option>
-                      <option value="CANCELLED">Cancelled</option>
-                    </select>
-                  </div>
-                  <span className="text-xs text-slate-500 font-medium">
-                    Showing {filteredHistory.length} of {donations.length} pledges
-                  </span>
+                <div className="flex flex-wrap items-center gap-2 w-full">
+                  <select
+                    id="donor-type-filter"
+                    name="donor_type_filter"
+                    autoComplete="off"
+                    value={donorTypeFilter}
+                    onChange={(e) => {
+                      setDonorTypeFilter(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    className="form-select w-auto min-w-[130px]"
+                  >
+                    <option value="ALL">All Types</option>
+                    <option value="private">Private</option>
+                    <option value="organization">Organization</option>
+                  </select>
+                  <select
+                    id="status-filter"
+                    name="status_filter"
+                    autoComplete="off"
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setHistoryPage(1);
+                    }}
+                    className="form-select w-auto min-w-[145px]"
+                  >
+                    <option value="ALL">All Statuses</option>
+                    <option value="PENDING">Pending</option>
+                    <option value="CONFIRMED">Confirmed</option>
+                    <option value="FULFILLED">Delivered</option>
+                    <option value="CANCELLED">Cancelled</option>
+                  </select>
                 </div>
               )}
             </div>
@@ -1090,7 +1145,7 @@ export default function DonorDashboard() {
                         </span>
                       )}
                     </div>
-                    <p className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                    <p className="text-sm sm:text-base font-bold text-slate-900 break-words sm:truncate">
                       {topCriticalNeed.name}{" "}
                       <span className="font-medium text-slate-500 text-xs sm:text-sm">
                         — {topCriticalNeed.section_detail?.organization_name} (
@@ -1107,7 +1162,7 @@ export default function DonorDashboard() {
                 <button
                   type="button"
                   onClick={() => setDonateModalNeed(topCriticalNeed)}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
                 >
                   <span>Fulfill Urgent Need</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1119,15 +1174,15 @@ export default function DonorDashboard() {
               <div className="bg-white rounded-xl border border-dashed border-slate-200 p-10 text-center">
                 <Gift className="w-9 h-9 text-slate-300 mx-auto mb-2.5" />
                 <p className="text-sm sm:text-base font-semibold text-slate-800">
-                  No matching hospital needs
+                  No matching organization needs
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Try clearing your filters or searching for another item or hospital.
+                  Try clearing your filters or searching for another item or organization.
                 </p>
               </div>
             ) : viewMode === "grid" ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                {filteredDiscoveryNeeds.map((need) => {
+                {paginatedDiscoveryNeeds.map((need) => {
                   const pct =
                     need.quantity_required > 0
                       ? Math.min(
@@ -1262,7 +1317,7 @@ export default function DonorDashboard() {
                             <button
                               type="button"
                               onClick={() => setDonateModalNeed(need)}
-                              className="px-4 py-2 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              className="h-9 px-4 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Heart className="w-3.5 h-3.5" />
                               Donate Now
@@ -1285,7 +1340,7 @@ export default function DonorDashboard() {
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
                         <th className="py-3 px-4">Item</th>
-                        <th className="py-3 px-4">Hospital & Section</th>
+                        <th className="py-3 px-4">Organization &amp; Section</th>
                         <th className="py-3 px-4">Urgency</th>
                         <th className="py-3 px-4">Progress</th>
                         <th className="py-3 px-4">Confirmed / Needed</th>
@@ -1293,7 +1348,7 @@ export default function DonorDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                      {filteredDiscoveryNeeds.map((need) => {
+                      {paginatedDiscoveryNeeds.map((need) => {
                         const pct =
                           need.quantity_required > 0
                             ? Math.min(
@@ -1375,6 +1430,27 @@ export default function DonorDashboard() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+            )}
+            {filteredDiscoveryNeeds.length > 0 && (
+              <div className="mt-4">
+                <Pagination
+                  currentPage={safeDiscoveryPage}
+                  totalItems={filteredDiscoveryNeeds.length}
+                  pageSize={discoveryPageSize}
+                  onPageChange={(page) => {
+                    setDiscoveryPage(page);
+                    if (typeof window !== "undefined") {
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }
+                  }}
+                  onPageSizeChange={(size) => {
+                    setDiscoveryPageSize(size);
+                    setDiscoveryPage(1);
+                  }}
+                  pageSizeOptions={[6, 12, 24, 48]}
+                  itemLabel="needs"
+                />
               </div>
             )}
           </div>
@@ -1601,7 +1677,8 @@ export default function DonorDashboard() {
               </div>
 
               {filteredHistory.length > 0 ? (
-                <div className="overflow-x-auto overflow-y-auto max-h-[420px]">
+                <div className="space-y-4">
+                  <div className="overflow-x-auto">
                   <table className="w-full min-w-[780px] border-separate border-spacing-0 text-xs sm:text-sm">
                     <thead>
                       <tr>
@@ -1632,7 +1709,7 @@ export default function DonorDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredHistory.map((donation) => {
+                      {paginatedHistory.map((donation) => {
                         const need = needsMap.get(donation.need_item);
                         const isOrg =
                           donation.donor_type === "organization" ||
@@ -1732,6 +1809,19 @@ export default function DonorDashboard() {
                       })}
                     </tbody>
                   </table>
+                  </div>
+                  <Pagination
+                    currentPage={safeHistoryPage}
+                    totalItems={filteredHistory.length}
+                    pageSize={historyPageSize}
+                    onPageChange={(page) => setHistoryPage(page)}
+                    onPageSizeChange={(size) => {
+                      setHistoryPageSize(size);
+                      setHistoryPage(1);
+                    }}
+                    pageSizeOptions={[10, 20, 50, 100]}
+                    itemLabel="pledges"
+                  />
                 </div>
               ) : (
                 <div className="text-center py-8 bg-slate-50 rounded-xl">
@@ -1752,11 +1842,11 @@ export default function DonorDashboard() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* Status Chart */}
                 <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm flex flex-col justify-between min-h-[280px]">
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <h3 className="text-base sm:text-lg font-bold text-slate-900">
                       Donation Status Breakdown
                     </h3>
-                    <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold uppercase rounded border border-indigo-200/60">
+                    <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold uppercase rounded border border-indigo-200/60 whitespace-nowrap shrink-0">
                       All Time Requests
                     </span>
                   </div>
@@ -1931,219 +2021,258 @@ export default function DonorDashboard() {
         )}
       </div>
 
-      {/* Interactive Quick-View Slide-Over Drawer for Any Hospital Need */}
-      {quickViewNeed && (
-        <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[1100] flex justify-end animate-fade-in"
-          onClick={() => setQuickViewNeed(null)}
-        >
+      {/* Interactive Quick-View Slide-Over Drawer */}
+      {quickViewNeed && (() => {
+        const qvRequired = Math.max(0, quickViewNeed.quantity_required || 0);
+        const qvConfirmed = Math.max(0, quickViewNeed.quantity_confirmed || 0);
+        const qvRemaining = Math.max(0, qvRequired - qvConfirmed);
+        const qvPercent =
+          qvRequired > 0
+            ? Math.min(100, Math.round((qvConfirmed / qvRequired) * 100))
+            : 0;
+        const qvUnit = unitLabels[quickViewNeed.unit];
+
+        return (
           <div
-            className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-slide-in-right"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs z-[1100] flex justify-end animate-fade-in"
+            onClick={() => setQuickViewNeed(null)}
           >
-            <div className="px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-900 via-teal-950 to-emerald-900 text-white flex items-center justify-between shrink-0">
-              <div className="min-w-0 pr-2">
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20">
-                    {priorityLabels[quickViewNeed.priority]}
-                  </span>
-                  {quickViewOrg?.district && (
-                    <span className="text-[10px] font-medium text-emerald-100 flex items-center gap-0.5">
-                      <MapPin className="w-2.5 h-2.5" />
-                      {quickViewOrg.district}
+            <div
+              className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-slide-in-right"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Clean Light Header */}
+              <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-start justify-between gap-3 shrink-0">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border ${priorityColors[quickViewNeed.priority]}`}
+                    >
+                      {priorityLabels[quickViewNeed.priority]}
                     </span>
-                  )}
-                </div>
-                <h3 className="text-sm font-bold truncate">
-                  {quickViewNeed.name}
-                </h3>
-                <p className="text-xs text-emerald-100/90 truncate">
-                  {quickViewNeed.section_detail?.organization_name} •{" "}
-                  {quickViewNeed.section_detail?.name}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setQuickViewNeed(null)}
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-                aria-label="Close quick view"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
-              {/* Progress Overview */}
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-                <div className="flex justify-between font-semibold text-slate-700">
-                  <span>Requirement Coverage</span>
-                  <span>
-                    {quickViewNeed.quantity_required > 0
-                      ? Math.min(
-                          100,
-                          Math.round(
-                            (quickViewNeed.quantity_confirmed /
-                              quickViewNeed.quantity_required) *
-                              100
-                          )
-                        )
-                      : 0}
-                    %
-                  </span>
-                </div>
-                <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-teal-600 rounded-full"
-                    style={{
-                      width: `${
-                        quickViewNeed.quantity_required > 0
-                          ? Math.min(
-                              100,
-                              Math.round(
-                                (quickViewNeed.quantity_confirmed /
-                                  quickViewNeed.quantity_required) *
-                                  100
-                              )
-                            )
-                          : 0
-                      }%`,
-                    }}
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                  <div className="bg-white p-2 rounded-lg border border-slate-100">
-                    <span className="text-[10px] text-slate-400 uppercase font-semibold block">
-                      Required
-                    </span>
-                    <span className="font-bold text-slate-900">
-                      {quickViewNeed.quantity_required}{" "}
-                      {unitLabels[quickViewNeed.unit]}
-                    </span>
+                    {quickViewOrg?.district && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-full">
+                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>{quickViewOrg.district}</span>
+                      </span>
+                    )}
                   </div>
-                  <div className="bg-white p-2 rounded-lg border border-slate-100">
-                    <span className="text-[10px] text-emerald-600 uppercase font-semibold block">
-                      Confirmed
+                  <h3 className="text-lg font-bold text-slate-900 leading-snug break-words">
+                    {quickViewNeed.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500 font-medium flex items-center gap-1.5 min-w-0">
+                    <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <span className="truncate">
+                      {quickViewNeed.section_detail?.organization_name}
+                      {quickViewNeed.section_detail?.name
+                        ? ` • ${quickViewNeed.section_detail.name}`
+                        : ""}
                     </span>
-                    <span className="font-bold text-emerald-700">
-                      {quickViewNeed.quantity_confirmed}
-                    </span>
-                  </div>
-                  <div className="bg-white p-2 rounded-lg border border-slate-100">
-                    <span className="text-[10px] text-rose-600 uppercase font-semibold block">
-                      Remaining
-                    </span>
-                    <span className="font-bold text-rose-700">
-                      {Math.max(
-                        0,
-                        quickViewNeed.quantity_required -
-                          quickViewNeed.quantity_confirmed
-                      )}
-                    </span>
-                  </div>
+                  </p>
                 </div>
+                <ModalCloseButton
+                  onClick={() => setQuickViewNeed(null)}
+                  ariaLabel="Close quick view"
+                />
               </div>
 
-              {/* Description */}
-              <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Item Description
-                </h4>
-                <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  {quickViewNeed.description ||
-                    "Standard verified healthcare item requirement listed by the facility."}
-                </p>
-              </div>
-
-              {/* Delivery Instructions */}
-              <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                  Delivery & Handoff Details
-                </h4>
-                <div className="bg-emerald-50/60 border border-emerald-100 rounded-xl p-3 space-y-1 text-slate-700">
-                  <p>
-                    <strong>Facility:</strong>{" "}
-                    {quickViewNeed.section_detail?.organization_name}
-                  </p>
-                  <p>
-                    <strong>Department / Section:</strong>{" "}
-                    {quickViewNeed.section_detail?.name}
-                  </p>
-                  {quickViewOrg?.address && (
-                    <p>
-                      <strong>Address:</strong> {quickViewOrg.address}
-                    </p>
-                  )}
-                  {quickViewOrg?.phone && (
-                    <p>
-                      <strong>Contact Phone:</strong> {quickViewOrg.phone}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Donor Pledge History for this Item */}
-              <div>
-                <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Your Pledge History for This Item ({quickViewPastPledges.length})
-                </h4>
-                {quickViewPastPledges.length === 0 ? (
-                  <p className="text-slate-500 italic bg-slate-50 p-3 rounded-xl border border-dashed border-slate-200">
-                    You have not pledged to this item yet.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5">
-                    {quickViewPastPledges.map((d) => (
+              {/* Scrollable Body */}
+              <div className="p-6 overflow-y-auto flex-1 space-y-6">
+                {/* Requirement Coverage Card */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+                  <div className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-600">
+                        Requirement Coverage
+                      </span>
+                      <span className="text-sm font-bold text-slate-900 tabular-nums">
+                        {qvPercent}%
+                      </span>
+                    </div>
+                    <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
                       <div
-                        key={d.id}
-                        onClick={() => setViewingDonation(d)}
-                        className="p-2.5 rounded-lg border border-slate-200/80 hover:border-teal-300 bg-white flex items-center justify-between cursor-pointer"
-                      >
-                        <div>
-                          <span className="font-semibold text-slate-900">
-                            {d.quantity} {unitLabels[quickViewNeed.unit]}
-                          </span>
-                          <p className="text-[10px] text-slate-400">
-                            {new Date(d.created_at).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          {d.status === "FULFILLED" ? "Delivered" : d.status}
-                        </span>
-                      </div>
-                    ))}
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          qvPercent >= 100
+                            ? "bg-emerald-500"
+                            : quickViewNeed.priority === "CRITICAL"
+                              ? "bg-rose-500"
+                              : "bg-primary"
+                        }`}
+                        style={{ width: `${qvPercent}%` }}
+                      />
+                    </div>
                   </div>
+                  <div className="grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 bg-white text-center">
+                    <div className="px-2 py-3">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
+                        Required
+                      </span>
+                      <span className="mt-1 text-sm font-bold text-slate-900 tabular-nums block">
+                        {qvRequired.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {qvUnit}
+                      </span>
+                    </div>
+                    <div className="px-2 py-3">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 block">
+                        Confirmed
+                      </span>
+                      <span className="mt-1 text-sm font-bold text-emerald-700 tabular-nums block">
+                        {qvConfirmed.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {qvUnit}
+                      </span>
+                    </div>
+                    <div className="px-2 py-3">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 block">
+                        Remaining
+                      </span>
+                      <span className="mt-1 text-sm font-bold text-rose-700 tabular-nums block">
+                        {qvRemaining.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block">
+                        {qvUnit}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Item Description */}
+                <section>
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Item Description
+                  </h4>
+                  <p className="text-sm text-slate-700 leading-relaxed">
+                    {quickViewNeed.description ||
+                      "Verified item requirement listed by the organization."}
+                  </p>
+                </section>
+
+                {/* Delivery & Handoff Details */}
+                <section>
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Delivery &amp; Handoff Details
+                  </h4>
+                  <dl className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
+                    <div className="px-4 py-2.5 flex items-start justify-between gap-4">
+                      <dt className="text-slate-500 font-medium shrink-0">
+                        Organization
+                      </dt>
+                      <dd className="text-slate-900 font-semibold text-right break-words">
+                        {quickViewNeed.section_detail?.organization_name}
+                      </dd>
+                    </div>
+                    <div className="px-4 py-2.5 flex items-start justify-between gap-4">
+                      <dt className="text-slate-500 font-medium shrink-0">
+                        Section
+                      </dt>
+                      <dd className="text-slate-900 font-medium text-right break-words">
+                        {quickViewNeed.section_detail?.name}
+                      </dd>
+                    </div>
+                    {quickViewOrg?.address && (
+                      <div className="px-4 py-2.5 flex items-start justify-between gap-4">
+                        <dt className="text-slate-500 font-medium shrink-0">
+                          Address
+                        </dt>
+                        <dd className="text-slate-700 text-right break-words">
+                          {quickViewOrg.address}
+                        </dd>
+                      </div>
+                    )}
+                    {quickViewOrg?.phone && (
+                      <div className="px-4 py-2.5 flex items-start justify-between gap-4">
+                        <dt className="text-slate-500 font-medium shrink-0">
+                          Contact Phone
+                        </dt>
+                        <dd className="text-right">
+                          <a
+                            href={`tel:${quickViewOrg.phone}`}
+                            className="text-primary hover:underline font-semibold tabular-nums"
+                          >
+                            {quickViewOrg.phone}
+                          </a>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+
+                {/* Your Pledge History */}
+                <section>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Your Pledge History
+                    </h4>
+                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                      {quickViewPastPledges.length}
+                    </span>
+                  </div>
+                  {quickViewPastPledges.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center">
+                      <Gift className="w-5 h-5 text-slate-300 mx-auto mb-1.5" />
+                      <p className="text-xs text-slate-500">
+                        You have not pledged to this item yet.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {quickViewPastPledges.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() => setViewingDonation(d)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-teal-300 bg-white flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                        >
+                          <div>
+                            <span className="text-xs font-semibold text-slate-900 tabular-nums">
+                              {d.quantity.toLocaleString()} {qvUnit}
+                            </span>
+                            <p className="text-[11px] text-slate-400 tabular-nums">
+                              {new Date(d.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {d.status === "FULFILLED" ? "Delivered" : d.status}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Clean Sticky Footer */}
+              <div className="px-6 py-4 border-t border-slate-200 bg-white shrink-0">
+                {qvRemaining > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = quickViewNeed;
+                      setQuickViewNeed(null);
+                      setDonateModalNeed(target);
+                    }}
+                    className="btn btn-primary w-full"
+                  >
+                    <Heart className="w-4 h-4 shrink-0" />
+                    <span>Make Pledge</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setQuickViewNeed(null)}
+                    className="btn btn-secondary w-full"
+                  >
+                    Close
+                  </button>
                 )}
               </div>
             </div>
-
-            <div className="px-4 py-3 border-t border-slate-100 bg-slate-50 flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setQuickViewNeed(null)}
-                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold cursor-pointer"
-              >
-                Close
-              </button>
-              {quickViewNeed.quantity_required -
-                quickViewNeed.quantity_confirmed >
-                0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = quickViewNeed;
-                    setQuickViewNeed(null);
-                    setDonateModalNeed(target);
-                  }}
-                  className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <Heart className="w-3.5 h-3.5" />
-                  Donate / Make Pledge
-                </button>
-              )}
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Donate Modal Triggered from Quick Discovery or Quick-View */}
       {donateModalNeed && (
@@ -2168,15 +2297,7 @@ export default function DonorDashboard() {
                   <h3 className="text-base sm:text-lg font-bold text-slate-900">
                     Edit Donation Pledge
                   </h3>
-                  <button
-                    type="button"
-                    onClick={handleCloseEditModal}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50 p-2 rounded-xl transition active:scale-95 flex items-center justify-center cursor-pointer"
-                    title="Close"
-                    aria-label="Close"
-                  >
-                    <X size={20} strokeWidth={2.5} />
-                  </button>
+                  <ModalCloseButton onClick={handleCloseEditModal} />
                 </div>
 
                 <form
@@ -2201,7 +2322,7 @@ export default function DonorDashboard() {
                       <p className="text-xs text-slate-500 font-medium">
                         Recipient:{" "}
                         {needsMap.get(editingDonation.need_item)?.section_detail
-                          ?.organization_name || "Hospital"}{" "}
+                          ?.organization_name || "Organization"}{" "}
                         •{" "}
                         {needsMap.get(editingDonation.need_item)?.section_detail
                           ?.name || "OPD"}
@@ -2311,6 +2432,7 @@ export default function DonorDashboard() {
                         name="delivery_date"
                         autoComplete="off"
                         type="date"
+                        min={getTodayLocalDateString()}
                         value={editDeliveryDate}
                         onChange={(e) => setEditDeliveryDate(e.target.value)}
                         className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white text-gray-900 font-medium"
@@ -2421,7 +2543,7 @@ export default function DonorDashboard() {
                                 required
                               />
                             </div>
-                            <div>
+                            <div className="sm:col-span-2">
                               <label
                                 htmlFor="edit-officer-phone"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
@@ -2429,17 +2551,14 @@ export default function DonorDashboard() {
                                 Officer Contact Number{" "}
                                 <span className="text-red-500">*</span>
                               </label>
-                              <input
+                              <PhoneNumberInput
                                 id="edit-officer-phone"
                                 name="officer_phone"
-                                autoComplete="tel"
-                                type="text"
-                                value={editOfficerPhone}
-                                onChange={(e) =>
-                                  setEditOfficerPhone(e.target.value)
-                                }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
+                                size="sm"
+                                rounded="xl"
                                 required
+                                value={editOfficerPhone}
+                                onChange={(val) => setEditOfficerPhone(val)}
                               />
                             </div>
                             <div>
@@ -2491,22 +2610,21 @@ export default function DonorDashboard() {
                                 required
                               />
                             </div>
-                            <div>
+                            <div className="sm:col-span-2">
                               <label
                                 htmlFor="edit-donor-phone"
                                 className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
                               >
                                 Contact Number <span className="text-red-500">*</span>
                               </label>
-                              <input
+                              <PhoneNumberInput
                                 id="edit-donor-phone"
                                 name="donor_phone"
-                                autoComplete="tel"
-                                type="text"
-                                value={editDonorPhone}
-                                onChange={(e) => setEditDonorPhone(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
+                                size="sm"
+                                rounded="xl"
                                 required
+                                value={editDonorPhone}
+                                onChange={(val) => setEditDonorPhone(val)}
                               />
                             </div>
                             <div className="sm:col-span-2">
@@ -2571,7 +2689,7 @@ export default function DonorDashboard() {
                       disabled={!hasEditChanges || isSavingEdit}
                       className={`flex-1 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
                         hasEditChanges && !isSavingEdit
-                          ? "bg-blue-600 hover:bg-blue-700 text-white shadow-sm cursor-pointer"
+                          ? "bg-primary hover:bg-teal-700 text-white shadow-sm cursor-pointer"
                           : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-50 shadow-none"
                       }`}
                     >
@@ -2685,7 +2803,7 @@ export default function DonorDashboard() {
                     type="button"
                     onClick={handleConfirmSave}
                     disabled={isSavingEdit}
-                    className="flex-1 px-4 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm disabled:bg-blue-400 cursor-pointer"
+                    className="flex-1 px-4 py-3 rounded-xl bg-primary hover:bg-teal-700 text-white font-bold text-xs sm:text-sm disabled:opacity-50 cursor-pointer"
                   >
                     {isSavingEdit ? "Saving..." : "Yes, Save"}
                   </button>
@@ -2704,7 +2822,7 @@ export default function DonorDashboard() {
               Cancel Donation Pledge?
             </h3>
             <p className="text-xs text-slate-500 text-center mb-6 leading-relaxed">
-              Are you sure you want to cancel this pledge? Please select a reason below to inform the hospital.
+              Are you sure you want to cancel this pledge? Please select a reason below to inform the organization.
             </p>
 
             <div className="mb-4">
@@ -2728,7 +2846,7 @@ export default function DonorDashboard() {
                     setCancelReason("");
                   }
                 }}
-                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 text-sm bg-white text-gray-900 font-medium transition"
+                className="form-select"
                 required
               >
                 <option value="" disabled>
@@ -2807,18 +2925,12 @@ export default function DonorDashboard() {
               <h3 className="text-lg font-bold text-slate-900">
                 Pledge Receipt Details
               </h3>
-              <button
-                type="button"
+              <ModalCloseButton
                 onClick={() => {
                   setViewingDonation(null);
                   router.replace("/");
                 }}
-                className="text-red-600 hover:text-red-700 hover:bg-red-50 p-2 rounded-xl transition cursor-pointer"
-                title="Close"
-                aria-label="Close"
-              >
-                <X size={20} strokeWidth={2.5} />
-              </button>
+              />
             </div>
 
             <div className="p-4 sm:p-6 space-y-4 text-sm overflow-y-auto flex-1">

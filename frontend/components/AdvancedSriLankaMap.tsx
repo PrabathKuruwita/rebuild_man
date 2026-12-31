@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Marker } from "leaflet";
 import { Organization } from "@/lib/api";
+import StandardLoader from "@/components/StandardLoader";
 import "leaflet/dist/leaflet.css";
 
 type LeafletMap = {
@@ -452,14 +453,8 @@ export default function AdvancedSriLankaMap({
       <div ref={mapContainer} style={{ height: "100%", width: "100%" }} />
 
       {isLoading && (
-        <div className="absolute inset-0 bg-gradient-to-br from-blue-500 to-indigo-700 flex items-center justify-center z-50">
-          <div className="text-white text-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-4 border-blue-200 border-t-white mx-auto mb-3"></div>
-            <p className="text-sm font-medium">Loading Sri Lanka Map...</p>
-            <p className="text-xs text-blue-100 mt-1">
-              Initializing 9 hospital locations
-            </p>
-          </div>
+        <div className="absolute inset-0 bg-slate-50 flex items-center justify-center z-50">
+          <StandardLoader variant="section" />
         </div>
       )}
 
@@ -480,7 +475,7 @@ export default function AdvancedSriLankaMap({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
-        className={`absolute top-3 right-3 sm:top-5 sm:right-5 z-[1200] max-w-[210px] xs:max-w-[240px] sm:max-w-[270px] pointer-events-auto transition-all duration-700 ease-out will-change-transform ${
+        className={`absolute top-2.5 right-2.5 sm:top-5 sm:right-5 z-[1200] max-w-[185px] sm:max-w-[270px] pointer-events-auto transition-all duration-700 ease-out will-change-transform ${
           hasEnteredView ? "opacity-100 translate-x-0" : "opacity-0 translate-x-12 pointer-events-none"
         }`}
         style={{ 
