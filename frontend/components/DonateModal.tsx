@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Donation, NeedItem } from "@/lib/api";
+import { Donation, NeedItem, unitLabels } from "@/lib/api";
 import {
   AlertCircle,
   CheckCircle2,
@@ -21,6 +21,10 @@ import {
 import PhoneNumberInput, {
   validatePhoneNumber,
 } from "@/components/PhoneNumberInput";
+import { useAuth } from "@/lib/AuthContext";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { translateServerText, useLanguage, useT } from "@/lib/i18n";
+import { popupProps } from "@/lib/popup";
 
 export interface DonationFormData {
   quantity: number;
@@ -49,17 +53,27 @@ export interface DonationFormData {
 
 interface DonateModalProps {
   needItem: NeedItem;
-  isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
 }
 
+// Show this only while it is open, so each pledge starts with a fresh form.
 export default function DonateModal({
   needItem,
-  isOpen,
   onClose,
   onSuccess,
 }: DonateModalProps) {
+  const t = useT();
+  const language = useLanguage();
+  const unit = t(unitLabels[needItem.unit] ?? "Units");
+  const { user } = useAuth();
+  const profileName = [user?.first_name, user?.last_name]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const profileEmail = user?.email ?? "";
+  const profilePhone = user?.phone_number ?? "";
+
   const [quantity, setQuantity] = useState<number | string>(1);
   const [message, setMessage] = useState("");
   const [estimatedDeliveryDate, setEstimatedDeliveryDate] = useState("");
@@ -67,10 +81,10 @@ export default function DonateModal({
     "private",
   );
 
-  // Private donor fields
-  const [donorName, setDonorName] = useState("");
-  const [donorEmail, setDonorEmail] = useState("");
-  const [donorPhone, setDonorPhone] = useState("");
+  // Private donor fields, filled in from the donor's profile
+  const [donorName, setDonorName] = useState(profileName);
+  const [donorEmail, setDonorEmail] = useState(profileEmail);
+  const [donorPhone, setDonorPhone] = useState(profilePhone);
   const [donorAddress, setDonorAddress] = useState("");
 
   // Organization donor fields
@@ -91,8 +105,6 @@ export default function DonateModal({
   >(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  if (!isOpen) return null;
-
   const todayDate = getTodayLocalDateString();
 
   const validateField = (
@@ -105,52 +117,54 @@ export default function DonateModal({
           needItem.quantity_required - needItem.quantity_confirmed;
         const num = parseInt(value, 10);
         if (!value.trim() || isNaN(num) || num < 1) {
-          return "Quantity must be at least 1.";
+          return t("Quantity must be at least 1.");
         }
         if (maxVal > 0 && num > maxVal) {
-          return `Quantity cannot exceed remaining need (${maxVal}).`;
+          return t("Quantity cannot exceed remaining need ({max}).", { max: maxVal });
         }
         return undefined;
       }
       case "estimatedDeliveryDate":
         if (!value.trim()) {
-          return "Estimated delivery date is required.";
+          return t("Estimated delivery date is required.");
         }
         if (value < todayDate) {
-          return "Delivery date cannot be in the past.";
+          return t("Delivery date cannot be in the past.");
         }
         return undefined;
       case "donorName":
-        return value.trim() ? undefined : "Full name is required.";
+        return value.trim() ? undefined : t("Full name is required.");
       case "donorPhone":
         return validatePhoneNumber(value, {
           required: true,
-          label: "Contact number",
+          requiredMessage: t("Contact number is required."),
+          translation: { t, language },
         });
       case "donorEmail":
-        if (!value.trim()) return "Email address is required.";
-        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        if (!value.trim()) return t("Email address is required.");
+        if (!isValidEmail(value)) return t("Please enter a valid email address.");
         return undefined;
       case "donorAddress":
-        return value.trim() ? undefined : "Address is required.";
+        return value.trim() ? undefined : t("Address is required.");
       case "organizationName":
-        return value.trim() ? undefined : "Organization name is required.";
+        return value.trim() ? undefined : t("Organization name is required.");
       case "organizationOfficerContact":
         return validatePhoneNumber(value, {
           required: true,
-          label: "Organization contact number",
+          requiredMessage: t("Organization contact number is required."),
+          translation: { t, language },
         });
       case "organizationOfficerName":
         return value.trim()
           ? undefined
-          : "Contact person's full name is required.";
+          : t("Contact person's full name is required.");
       case "organizationOfficerDesignation":
         return value.trim()
           ? undefined
-          : "Contact person's designation is required.";
+          : t("Contact person's designation is required.");
       case "organizationEmail":
-        if (!value.trim()) return "Organization email address is required.";
-        if (!isValidEmail(value)) return "Please enter a valid email address.";
+        if (!value.trim()) return t("Organization email address is required.");
+        if (!isValidEmail(value)) return t("Please enter a valid email address.");
         return undefined;
       default:
         return undefined;
@@ -186,9 +200,9 @@ export default function DonateModal({
       setOrganizationOfficerContact("");
       setOrganizationEmail("");
     } else {
-      setDonorName("");
-      setDonorEmail("");
-      setDonorPhone("");
+      setDonorName(profileName);
+      setDonorEmail(profileEmail);
+      setDonorPhone(profilePhone);
       setDonorAddress("");
     }
   };
@@ -199,9 +213,9 @@ export default function DonateModal({
       : (parseInt(String(quantity), 10) || 0) > 1) ||
     message.trim() !== "" ||
     estimatedDeliveryDate !== "" ||
-    donorName.trim() !== "" ||
-    donorEmail.trim() !== "" ||
-    donorPhone.trim() !== "" ||
+    donorName !== profileName ||
+    donorEmail !== profileEmail ||
+    donorPhone !== profilePhone ||
     donorAddress.trim() !== "" ||
     organizationName.trim() !== "" ||
     organizationProgram.trim() !== "" ||
@@ -210,38 +224,21 @@ export default function DonateModal({
     organizationOfficerContact.trim() !== "" ||
     organizationEmail.trim() !== "";
 
-  const handleDismiss = () => {
-    setQuantity(1);
-    setMessage("");
-    setEstimatedDeliveryDate("");
-    setDonorType("private");
-    setDonorName("");
-    setDonorEmail("");
-    setDonorPhone("");
-    setDonorAddress("");
-    setOrganizationName("");
-    setOrganizationProgram("");
-    setOrganizationOfficerName("");
-    setOrganizationOfficerDesignation("");
-    setOrganizationOfficerContact("");
-    setOrganizationEmail("");
-    setSuccess(false);
-    setSubmitError(null);
-    setConfirmAction(null);
-    setFieldErrors({});
-    onClose();
-  };
-
   const handleHeaderClose = () => {
+    if (isLoading) return;
     setSubmitError(null);
-    if (confirmAction !== null) {
+    if (success) {
+      onClose();
+    } else if (confirmAction !== null) {
       setConfirmAction(null);
     } else if (hasEnteredData) {
       setConfirmAction("cancel");
     } else {
-      handleDismiss();
+      onClose();
     }
   };
+
+  useEscapeKey(true, handleHeaderClose);
 
   const handlePromptDonate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -299,7 +296,7 @@ export default function DonateModal({
           : parseInt(String(quantity), 10);
       const finalQuantity = isNaN(num) || num < 1 ? 1 : Math.min(maxVal, num);
 
-      const donationData: Partial<Donation> = {
+      const donationData: Partial<Donation> & { need_item: number } = {
         need_item: needItem.id,
         quantity: finalQuantity,
         status: "PENDING",
@@ -344,8 +341,8 @@ export default function DonateModal({
       setIsLoading(false);
       setSubmitError(
         err instanceof Error
-          ? err.message
-          : "Failed to submit donation. Please check your connection and try again.",
+          ? translateServerText(t, err.message)
+          : t("Failed to submit donation. Please check your connection and try again."),
       );
       console.error("Donation creation error:", err);
     }
@@ -358,9 +355,9 @@ export default function DonateModal({
           handleHeaderClose();
         }
       }}
-      className="fixed inset-0 z-[2000] bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 transition-all duration-200"
+      className="fixed inset-0 z-[2000] bg-slate-900/50 flex items-center justify-center p-3 sm:p-4 transition-all duration-200"
     >
-      <div className="bg-white rounded-2xl sm:rounded-3xl shadow-2xl max-w-2xl w-full max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden animate-scale-up">
+      <div {...popupProps(t("Donate Now"))} className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden animate-scale-up">
         {success ? (
           <div className="flex flex-col items-center justify-center py-12 px-6 text-center animate-fade-in my-auto">
             <div className="mb-5 flex items-center justify-center">
@@ -368,19 +365,18 @@ export default function DonateModal({
             </div>
             <div className="animate-success-content space-y-2 max-w-md">
               <h3 className="text-2xl font-bold text-gray-900 tracking-tight">
-                Donation Submitted Successfully!
+                {t("Donation Submitted Successfully!")}
               </h3>
               <p className="text-gray-600 leading-relaxed text-sm sm:text-base">
-                Thank you for your generous donation. The organization will
-                review and confirm your pledge shortly.
+                {t("Thank you for your generous donation. The organization will review and confirm your pledge shortly.")}
               </p>
             </div>
             <button
               type="button"
-              onClick={handleDismiss}
+              onClick={onClose}
               className="mt-8 btn btn-primary px-8"
             >
-              Done
+              {t("Done")}
             </button>
           </div>
         ) : confirmAction === "cancel" ? (
@@ -390,7 +386,7 @@ export default function DonateModal({
             <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                  Cancel Donation?
+                  {t("Cancel Donation?")}
                 </h2>
                 <p className="text-gray-800 font-semibold mt-0.5">
                   {needItem.name}
@@ -413,11 +409,10 @@ export default function DonateModal({
                 <AlertCircle size={32} />
               </div>
               <h4 className="text-xl font-bold text-gray-900 mb-2">
-                Are you sure you want to cancel?
+                {t("Are you sure you want to cancel?")}
               </h4>
               <p className="text-sm text-gray-600 max-w-md leading-relaxed mb-2">
-                Any information you have filled in this donation form will be
-                lost and your pledge will not be submitted.
+                {t("Any information you have filled in this donation form will be lost and your pledge will not be submitted.")}
               </p>
             </div>
 
@@ -428,14 +423,14 @@ export default function DonateModal({
                 onClick={() => setConfirmAction(null)}
                 className="flex-1 px-4 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50 transition active:scale-95 cursor-pointer text-sm"
               >
-                Keep Editing
+                {t("Keep Editing")}
               </button>
               <button
                 type="button"
-                onClick={handleDismiss}
-                className="flex-1 px-4 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition shadow-sm active:scale-95 cursor-pointer text-sm"
+                onClick={onClose}
+                className="btn btn-delete btn-fit flex-1"
               >
-                Yes, Cancel
+                {t("Yes, Cancel")}
               </button>
             </div>
           </div>
@@ -446,7 +441,7 @@ export default function DonateModal({
             <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                  Confirm Donation Pledge
+                  {t("Confirm Donation Pledge")}
                 </h2>
                 <p className="text-gray-800 font-semibold mt-0.5">
                   {needItem.name}
@@ -470,11 +465,10 @@ export default function DonateModal({
                   <CheckCircle2 size={30} />
                 </div>
                 <h4 className="text-xl font-bold text-gray-900 mb-1">
-                  Ready to confirm your donation?
+                  {t("Ready to confirm your donation?")}
                 </h4>
                 <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto leading-relaxed">
-                  Please review your pledge details before final submission. The
-                  recipient hospital will be notified immediately.
+                  {t("Please review your pledge details before final submission. The recipient hospital will be notified immediately.")}
                 </p>
               </div>
 
@@ -482,7 +476,7 @@ export default function DonateModal({
               <div className="bg-slate-50 rounded-2xl p-4 sm:p-5 text-left w-full space-y-2.5 border border-slate-200/80 text-xs sm:text-sm shadow-xs">
                 <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Need Item:
+                    {t("Need Item:")}
                   </span>
                   <span className="font-bold text-slate-900 text-right">
                     {needItem.name}
@@ -490,10 +484,10 @@ export default function DonateModal({
                 </div>
                 <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Recipient Organization:
+                    {t("Recipient Organization:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right">
-                    {needItem.section_detail?.organization_name || "Hospital"}
+                    {needItem.section_detail?.organization_name || t("Hospital")}
                     {needItem.section_detail?.name
                       ? ` • ${needItem.section_detail.name}`
                       : ""}
@@ -501,35 +495,35 @@ export default function DonateModal({
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Pledged Quantity:
+                    {t("Pledged Quantity:")}
                   </span>
                   <span className="font-bold text-blue-700 text-right">
-                    {quantity} {needItem.unit}
+                    {quantity} {unit}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Estimated Delivery:
+                    {t("Estimated Delivery:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right">
                     {estimatedDeliveryDate
                       ? new Date(estimatedDeliveryDate).toLocaleDateString()
-                      : "Not specified"}
+                      : t("Not specified")}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Donor Type:
+                    {t("Donor Type:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right capitalize">
-                    {donorType === "private" ? "Private Donor" : "Organization"}
+                    {donorType === "private" ? t("Private Donor") : t("Organization")}
                   </span>
                 </div>
                 <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
                     {donorType === "private"
-                      ? "Donor Name:"
-                      : "Organization Name:"}
+                      ? t("Donor Name:")
+                      : t("Organization Name:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right">
                     {donorType === "private" ? donorName : organizationName}
@@ -537,7 +531,7 @@ export default function DonateModal({
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Contact Number:
+                    {t("Contact Number:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right">
                     {donorType === "private"
@@ -547,7 +541,7 @@ export default function DonateModal({
                 </div>
                 <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                   <span className="text-slate-500 font-medium shrink-0">
-                    Email Address:
+                    {t("Email Address:")}
                   </span>
                   <span className="font-semibold text-slate-800 text-right break-all">
                     {donorType === "private" ? donorEmail : organizationEmail}
@@ -556,7 +550,7 @@ export default function DonateModal({
                 {donorType === "private" && donorAddress && (
                   <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                     <span className="text-slate-500 font-medium shrink-0">
-                      Address:
+                      {t("Address:")}
                     </span>
                     <span className="font-semibold text-slate-800 text-right">
                       {donorAddress}
@@ -566,7 +560,7 @@ export default function DonateModal({
                 {donorType === "organization" && organizationProgram && (
                   <div className="flex justify-between items-start py-1 border-b border-slate-200/50 gap-3">
                     <span className="text-slate-500 font-medium shrink-0">
-                      Program:
+                      {t("Program:")}
                     </span>
                     <span className="font-semibold text-slate-800 text-right">
                       {organizationProgram}
@@ -576,7 +570,7 @@ export default function DonateModal({
                 {message && (
                   <div className="flex justify-between items-start pt-1 gap-3">
                     <span className="text-slate-500 font-medium shrink-0">
-                      Message:
+                      {t("Message:")}
                     </span>
                     <span className="text-slate-700 text-right italic">
                       &ldquo;{message}&rdquo;
@@ -607,7 +601,7 @@ export default function DonateModal({
                 disabled={isLoading}
                 className="flex-1 px-4 py-3 rounded-xl border border-gray-200 text-gray-700 font-semibold hover:bg-gray-50 transition active:scale-95 cursor-pointer text-sm"
               >
-                Review & Edit
+                {t("Review & Edit")}
               </button>
               <button
                 type="button"
@@ -615,7 +609,7 @@ export default function DonateModal({
                 disabled={isLoading}
                 className="flex-1 btn btn-primary h-11 disabled:opacity-50"
               >
-                {isLoading ? "Submitting..." : "Yes, Confirm Donation"}
+                {isLoading ? t("Submitting...") : t("Yes, Confirm Donation")}
               </button>
             </div>
           </div>
@@ -626,7 +620,7 @@ export default function DonateModal({
             <div className="sticky top-0 bg-white border-b border-gray-200 p-5 sm:p-6 shrink-0 z-10 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
-                  Make a Donation
+                  {t("Make a Donation")}
                 </h2>
                 <p className="text-gray-800 font-semibold mt-0.5">
                   {needItem.name}
@@ -657,7 +651,7 @@ export default function DonateModal({
                     htmlFor="donate-quantity"
                     className="block text-sm font-semibold text-gray-700 mb-2"
                   >
-                    Quantity to Donate ({needItem.unit})
+                    {t("Quantity to Donate ({unit})", { unit })}
                     <RequiredAsterisk />
                   </label>
                   <div className="flex items-center gap-3 sm:gap-4">
@@ -697,7 +691,7 @@ export default function DonateModal({
                           }
                         }}
                         onFocus={(e) => e.target.select()}
-                        aria-label="Quantity to donate"
+                        aria-label={t("Quantity to donate")}
                         className={`w-full pl-3.5 pr-8 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${getFieldBorderClass(
                           fieldErrors.quantity,
                           "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -723,7 +717,7 @@ export default function DonateModal({
                             clearOrRevalidateField("quantity", String(nextVal));
                           }}
                           className="h-4 w-5 flex items-center justify-center text-gray-500 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
-                          aria-label="Increase quantity"
+                          aria-label={t("Increase quantity")}
                         >
                           <ChevronUp size={13} strokeWidth={2.8} />
                         </button>
@@ -739,16 +733,19 @@ export default function DonateModal({
                             clearOrRevalidateField("quantity", String(nextVal));
                           }}
                           className="h-4 w-5 flex items-center justify-center text-gray-500 hover:text-blue-600 active:text-blue-700 active:scale-90 transition cursor-pointer"
-                          aria-label="Decrease quantity"
+                          aria-label={t("Decrease quantity")}
                         >
                           <ChevronDown size={13} strokeWidth={2.8} />
                         </button>
                       </div>
                     </div>
                     <span className="text-xs sm:text-sm text-gray-500 font-medium bg-gray-50 px-3 py-2.5 rounded-xl border border-gray-200 shrink-0">
-                      Required:{" "}
-                      {needItem.quantity_required - needItem.quantity_confirmed}{" "}
-                      {needItem.unit}
+                      {t("Required: {quantity} {unit}", {
+                        quantity:
+                          needItem.quantity_required -
+                          needItem.quantity_confirmed,
+                        unit,
+                      })}
                     </span>
                   </div>
                   <FieldError
@@ -764,7 +761,7 @@ export default function DonateModal({
                       htmlFor="donate-message"
                       className="block text-sm font-semibold text-gray-700"
                     >
-                      Message
+                      {t("Message")}
                     </label>
                     <span
                       className={`text-xs font-medium ${message.length >= 500 ? "text-red-500" : message.length >= 450 ? "text-amber-500" : "text-gray-400"}`}
@@ -779,8 +776,8 @@ export default function DonateModal({
                     maxLength={500}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
-                    placeholder="Add an optional message with your donation (max 500 characters)..."
-                    aria-label="Donation message"
+                    placeholder={t("Add an optional message with your donation (max 500 characters)...")}
+                    aria-label={t("Donation message")}
                     rows={3}
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-900 font-medium resize-y"
                   />
@@ -792,7 +789,7 @@ export default function DonateModal({
                     htmlFor="donate-delivery-date"
                     className="block text-sm font-semibold text-gray-700 mb-2"
                   >
-                    Estimated Delivery Date
+                    {t("Estimated Delivery Date")}
                     <RequiredAsterisk />
                   </label>
                   <input
@@ -812,7 +809,7 @@ export default function DonateModal({
                       setEstimatedDeliveryDate(val);
                       clearOrRevalidateField("estimatedDeliveryDate", val);
                     }}
-                    aria-label="Estimated delivery date"
+                    aria-label={t("Estimated Delivery Date")}
                     className={`w-full px-3.5 py-2.5 border rounded-xl focus:outline-none bg-white text-gray-900 font-medium ${getFieldBorderClass(
                       fieldErrors.estimatedDeliveryDate,
                       "border-gray-300 focus:ring-2 focus:ring-blue-500",
@@ -827,7 +824,7 @@ export default function DonateModal({
                 {/* Donor Type */}
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-2.5">
-                    Donor Type
+                    {t("Donor Type")}
                   </label>
                   <div className="flex gap-6">
                     <label
@@ -844,7 +841,7 @@ export default function DonateModal({
                         className="mr-2 text-blue-600 focus:ring-blue-500"
                       />
                       <span className="text-sm font-medium text-gray-800">
-                        Private Donor
+                        {t("Private Donor")}
                       </span>
                     </label>
                     <label
@@ -861,7 +858,7 @@ export default function DonateModal({
                         className="mr-2 text-blue-600 focus:ring-blue-500"
                       />
                       <span className="text-sm font-medium text-gray-800">
-                        Organization
+                        {t("Organization")}
                       </span>
                     </label>
                   </div>
@@ -871,15 +868,20 @@ export default function DonateModal({
                 {donorType === "private" ? (
                   <div className="space-y-4 bg-blue-50/70 p-4 sm:p-5 rounded-2xl border border-blue-100">
                     <h3 className="font-bold text-gray-900 text-sm">
-                      Donor Information
+                      {t("Donor Information")}
                     </h3>
+                    {(profileName || profileEmail || profilePhone) && (
+                      <p className="!mt-1 text-xs text-gray-600">
+                        {t("Filled in from your profile. Changes here apply only to this pledge.")}
+                      </p>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
                         <label
                           htmlFor="donate-donor-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Full Name
+                          {t("Full Name")}
                           <RequiredAsterisk />
                         </label>
                         <input
@@ -892,7 +894,9 @@ export default function DonateModal({
                             "donate-donor-name-error",
                             true,
                           )}
-                          placeholder="e.g., John Doe"
+                          placeholder={t("e.g., {example}", {
+                            example: "John Doe",
+                          })}
                           value={donorName}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -914,7 +918,7 @@ export default function DonateModal({
                           htmlFor="donate-donor-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Contact Number
+                          {t("Contact Number")}
                           <RequiredAsterisk />
                         </label>
                         <PhoneNumberInput
@@ -943,7 +947,7 @@ export default function DonateModal({
                         htmlFor="donate-donor-email"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Email Address
+                        {t("Email Address")}
                         <RequiredAsterisk />
                       </label>
                       <input
@@ -956,7 +960,9 @@ export default function DonateModal({
                           "donate-donor-email-error",
                           true,
                         )}
-                        placeholder="e.g., john.doe@example.com"
+                        placeholder={t("e.g., {example}", {
+                            example: "john.doe@example.com",
+                          })}
                         value={donorEmail}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -978,7 +984,7 @@ export default function DonateModal({
                         htmlFor="donate-donor-address"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Address
+                        {t("Address")}
                         <RequiredAsterisk />
                       </label>
                       <textarea
@@ -990,7 +996,9 @@ export default function DonateModal({
                           "donate-donor-address-error",
                           true,
                         )}
-                        placeholder="e.g., No. 123, Galle Road, Colombo 03"
+                        placeholder={t("e.g., {example}", {
+                            example: "No. 123, Galle Road, Colombo 03",
+                          })}
                         value={donorAddress}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1012,7 +1020,7 @@ export default function DonateModal({
                 ) : (
                   <div className="space-y-4 bg-emerald-50/70 p-4 sm:p-5 rounded-2xl border border-emerald-100">
                     <h3 className="font-bold text-gray-900 text-sm">
-                      Organization Information
+                      {t("Organization Information")}
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <div>
@@ -1020,7 +1028,7 @@ export default function DonateModal({
                           htmlFor="donate-org-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Organization Name
+                          {t("Organization Name")}
                           <RequiredAsterisk />
                         </label>
                         <input
@@ -1033,7 +1041,9 @@ export default function DonateModal({
                             "donate-org-name-error",
                             true,
                           )}
-                          placeholder="e.g., Rotary Club Colombo"
+                          placeholder={t("e.g., {example}", {
+                            example: "Rotary Club Colombo",
+                          })}
                           value={organizationName}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -1055,14 +1065,16 @@ export default function DonateModal({
                           htmlFor="donate-org-program"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Program Name
+                          {t("Program Name")}
                         </label>
                         <input
                           id="donate-org-program"
                           name="organization_program"
                           autoComplete="off"
                           type="text"
-                          placeholder="e.g., Healthcare Aid Project"
+                          placeholder={t("e.g., {example}", {
+                            example: t("Healthcare Aid Project"),
+                          })}
                           value={organizationProgram}
                           onChange={(e) =>
                             setOrganizationProgram(e.target.value)
@@ -1075,7 +1087,7 @@ export default function DonateModal({
                           htmlFor="donate-officer-phone"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Organization&apos;s Contact Number
+                          {t("Organization's Contact Number")}
                           <RequiredAsterisk />
                         </label>
                         <PhoneNumberInput
@@ -1103,7 +1115,7 @@ export default function DonateModal({
                           htmlFor="donate-officer-name"
                           className="block text-xs font-semibold text-gray-700 mb-1.5"
                         >
-                          Contact Person&apos;s Full Name
+                          {t("Contact Person's Full Name")}
                           <RequiredAsterisk />
                         </label>
                         <input
@@ -1116,7 +1128,9 @@ export default function DonateModal({
                             "donate-officer-name-error",
                             true,
                           )}
-                          placeholder="e.g., Dr. Kamal Perera"
+                          placeholder={t("e.g., {example}", {
+                            example: "Dr. Kamal Perera",
+                          })}
                           value={organizationOfficerName}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -1142,7 +1156,7 @@ export default function DonateModal({
                         htmlFor="donate-officer-designation"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Contact Person&apos;s Designation
+                        {t("Contact Person's Designation")}
                         <RequiredAsterisk />
                       </label>
                       <input
@@ -1155,7 +1169,9 @@ export default function DonateModal({
                           "donate-officer-designation-error",
                           true,
                         )}
-                        placeholder="e.g., Project Director / Coordinator"
+                        placeholder={t("e.g., {example}", {
+                            example: t("Project Director / Coordinator"),
+                          })}
                         value={organizationOfficerDesignation}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1180,7 +1196,7 @@ export default function DonateModal({
                         htmlFor="donate-org-email"
                         className="block text-xs font-semibold text-gray-700 mb-1.5"
                       >
-                        Organization&apos;s Email Address
+                        {t("Organization's Email Address")}
                         <RequiredAsterisk />
                       </label>
                       <input
@@ -1193,7 +1209,9 @@ export default function DonateModal({
                           "donate-org-email-error",
                           true,
                         )}
-                        placeholder="e.g., contact@rotarycolombo.org"
+                        placeholder={t("e.g., {example}", {
+                            example: "contact@rotarycolombo.org",
+                          })}
                         value={organizationEmail}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1221,14 +1239,14 @@ export default function DonateModal({
                   onClick={() => setConfirmAction("cancel")}
                   className="flex-1 px-4 py-3 border border-gray-200 text-gray-700 rounded-xl hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 font-semibold transition active:scale-95 cursor-pointer text-sm"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={isLoading}
                   className="flex-1 btn btn-primary h-11"
                 >
-                  Donate
+                  {t("Donate")}
                 </button>
               </div>
             </form>

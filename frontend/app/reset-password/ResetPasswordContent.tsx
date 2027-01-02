@@ -10,8 +10,10 @@ import {
   getFieldAriaProps,
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
+import { translateServerText, useT } from "@/lib/i18n";
 
 export default function ResetPasswordContent() {
+  const t = useT();
   const searchParams = useSearchParams();
   const router = useRouter();
   const uid = searchParams.get("uid") ?? "";
@@ -32,11 +34,11 @@ export default function ResetPasswordContent() {
   const isInvalidLink = !uid || !token;
 
   const validateNewPassword = (value: string): string | undefined => {
-    if (!value) return "New password is required.";
+    if (!value) return t("New password is required.");
     if (value !== value.trim()) {
-      return "Password cannot start or end with spaces.";
+      return t("Password cannot start or end with spaces.");
     }
-    if (value.length < 8) return "Password must be at least 8 characters.";
+    if (value.length < 8) return t("Password must be at least 8 characters.");
     return undefined;
   };
 
@@ -44,8 +46,8 @@ export default function ResetPasswordContent() {
     confirmVal: string,
     passwordVal: string,
   ): string | undefined => {
-    if (!confirmVal) return "Please confirm your password.";
-    if (confirmVal !== passwordVal) return "Passwords do not match.";
+    if (!confirmVal) return t("Please confirm your password.");
+    if (confirmVal !== passwordVal) return t("Passwords do not match.");
     return undefined;
   };
 
@@ -68,7 +70,11 @@ export default function ResetPasswordContent() {
       setSuccess(true);
       setTimeout(() => router.push("/login"), 3000);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        err instanceof Error
+          ? translateServerText(t, err.message)
+          : t("Something went wrong."),
+      );
     } finally {
       setLoading(false);
     }
@@ -95,10 +101,10 @@ export default function ResetPasswordContent() {
           </div>
         </div>
         <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Set a new password
+          {t("Set a new password")}
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Choose a strong password for your account.
+          {t("Choose a strong password for your account.")}
         </p>
       </div>
 
@@ -122,7 +128,7 @@ export default function ResetPasswordContent() {
                 </div>
                 <div className="ml-3">
                   <p className="text-sm font-medium text-red-800">
-                    Invalid or missing reset link. Please request a new one.
+                    {t("Invalid or missing reset link. Please request a new one.")}
                   </p>
                 </div>
               </div>
@@ -145,7 +151,7 @@ export default function ResetPasswordContent() {
                 </div>
                 <div className="ml-3">
                   <p className="text-sm font-medium text-green-800">
-                    Password reset successfully! Redirecting to sign in…
+                    {t("Password reset successfully! Redirecting to sign in…")}
                   </p>
                 </div>
               </div>
@@ -158,7 +164,7 @@ export default function ResetPasswordContent() {
                   htmlFor="newPassword"
                   className="block text-sm font-medium text-gray-700"
                 >
-                  New Password
+                  {t("New Password")}
                   <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
@@ -247,7 +253,7 @@ export default function ResetPasswordContent() {
                   htmlFor="confirmPassword"
                   className="block text-sm font-medium text-gray-700"
                 >
-                  Confirm Password
+                  {t("Confirm Password")}
                   <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
@@ -361,7 +367,7 @@ export default function ResetPasswordContent() {
                   disabled={loading}
                   className="btn btn-primary w-full disabled:opacity-50"
                 >
-                  {loading ? "Resetting…" : "Reset password"}
+                  {loading ? t("Resetting…") : t("Reset password")}
                 </button>
               </div>
             </form>
@@ -374,7 +380,7 @@ export default function ResetPasswordContent() {
               </div>
               <div className="relative flex justify-center text-sm">
                 <span className="px-2 bg-white text-gray-500">
-                  Back to sign in?
+                  {t("Back to sign in?")}
                 </span>
               </div>
             </div>
@@ -383,7 +389,7 @@ export default function ResetPasswordContent() {
                 href="/login"
                 className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 transition-colors"
               >
-                Sign in
+                {t("Sign In")}
               </Link>
             </div>
           </div>

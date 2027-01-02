@@ -45,6 +45,15 @@ import {
   issueStatusLabels,
 } from "@/lib/api";
 import ReportIssueModal from "./ReportIssueModal";
+import {
+  inEnglish,
+  msg,
+  translateServerText,
+  useT,
+  type Translate,
+} from "@/lib/i18n";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface CommunityIssuesTableProps {
   roleView: "DONOR" | "ORG_ADMIN" | "ADMIN";
@@ -61,12 +70,15 @@ const STATUS_BADGE_CLASSES: Record<IssueReportStatus, string> = {
   REJECTED: "bg-red-50 text-red-700 border-red-200",
 };
 
-function formatCountdown(hours: number | null | undefined): string | null {
+function formatCountdown(
+  t: Translate,
+  hours: number | null | undefined,
+): string | null {
   if (hours === null || hours === undefined) return null;
-  if (hours <= 0) return "Deleting soon";
-  if (hours < 24) return `Auto-deletes in ${Math.ceil(hours)}h`;
+  if (hours <= 0) return t("Deleting soon");
+  if (hours < 24) return t("Auto-deletes in {n}h", { n: Math.ceil(hours) });
   const days = Math.ceil(hours / 24);
-  return `Auto-deletes in ${days}d`;
+  return t("Auto-deletes in {n}d", { n: days });
 }
 
 export default function CommunityIssuesTable({
@@ -75,6 +87,8 @@ export default function CommunityIssuesTable({
   title,
   subtitle,
 }: CommunityIssuesTableProps) {
+  const translate = useT();
+  const t = roleView === "DONOR" ? translate : inEnglish;
   const { user } = useAuth();
   const [reports, setReports] = useState<CommunityIssueReport[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
@@ -114,7 +128,7 @@ export default function CommunityIssuesTable({
       } else {
         setFeedback({
           type: "error",
-          text: err instanceof Error ? err.message : "Failed to load community issue reports.",
+          text: err instanceof Error ? err.message : msg("Failed to load community issue reports."),
         });
       }
     } finally {
@@ -249,7 +263,13 @@ export default function CommunityIssuesTable({
       await contributeToIssueReport(contributeTarget.id, pledgeNote.trim());
       setFeedback({
         type: "success",
-        text: `Thank you! Your offer to support "${contributeTarget.title}" has been sent to ${contributeTarget.organization_name}.`,
+        text: t(
+          'Thank you! Your offer to support "{title}" has been sent to {organization}.',
+          {
+            title: contributeTarget.title,
+            organization: contributeTarget.organization_name,
+          },
+        ),
       });
       setContributeTarget(null);
       setPledgeNote("");
@@ -257,7 +277,7 @@ export default function CommunityIssuesTable({
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Could not submit contribution offer.",
+        text: err instanceof Error ? err.message : msg("Could not submit contribution offer."),
       });
     } finally {
       setActionLoadingId(null);
@@ -271,13 +291,15 @@ export default function CommunityIssuesTable({
       await deleteIssueReport(report.id);
       setFeedback({
         type: "success",
-        text: `Deleted report ${report.reference_code} and freed its disk photo.`,
+        text: t("Deleted report {code} and freed its disk photo.", {
+          code: report.reference_code,
+        }),
       });
       await loadReports();
     } catch (err) {
       setFeedback({
         type: "error",
-        text: err instanceof Error ? err.message : "Could not delete report.",
+        text: err instanceof Error ? err.message : msg("Could not delete report."),
       });
     } finally {
       setActionLoadingId(null);
@@ -309,14 +331,18 @@ export default function CommunityIssuesTable({
       ? "All Community Issue Reports"
       : roleView === "ORG_ADMIN"
         ? "Reported Organization Issues & Improvements"
-        : "Community Reported Issues";
+        : t("Community Reported Issues");
 
   const defaultSubtitle =
     roleView === "ADMIN"
       ? "Review photo reports from community visitors & donors across all organizations. Solved issues auto-clean from DB & disk."
       : roleView === "ORG_ADMIN"
         ? "Issues spotted at your organization by visitors or donors. Verify to open for donor support, convert to an official need, or mark solved."
-        : "Browse verified issues spotted at organizations across Sri Lanka to offer help, or submit a new issue you noticed.";
+        : t("Browse verified issues spotted at organizations across Sri Lanka to offer help, or submit a new issue you noticed.");
+
+  useEscapeKey(lightboxReport !== null, () => setLightboxReport(null));
+  useEscapeKey(contributeTarget !== null, () => setContributeTarget(null));
+  useEscapeKey(resolveTarget !== null, () => setResolveTarget(null));
 
   return (
     <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -328,7 +354,7 @@ export default function CommunityIssuesTable({
               <h2 className="text-base font-semibold text-slate-900">
                 {title || defaultTitle}
               </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
                 <Timer className="w-3 h-3" />
                 Auto-TTL Storage
               </span>
@@ -336,9 +362,9 @@ export default function CommunityIssuesTable({
           ) : (
             <>
               <div className="flex items-center gap-2 mb-1">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
                   <Camera className="w-3.5 h-3.5" />
-                  Community Sightings
+                  {t("Community Sightings")}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-semibold text-slate-900">
@@ -358,7 +384,7 @@ export default function CommunityIssuesTable({
             className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
-            <span>Report an Issue</span>
+            <span>{t("Report an Issue")}</span>
           </button>
 
           {roleView === "ADMIN" && (
@@ -378,7 +404,7 @@ export default function CommunityIssuesTable({
             type="button"
             onClick={() => void loadReports()}
             className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-            title="Refresh reports"
+            title={t("Refresh reports")}
           >
             <RefreshCw className="w-4 h-4" />
           </button>
@@ -399,7 +425,7 @@ export default function CommunityIssuesTable({
                     : "text-slate-600 hover:text-slate-900 font-medium"
                 }`}
               >
-                Verified Issues to Support
+                {t("Verified Issues to Support")}
               </button>
               <button
                 type="button"
@@ -410,15 +436,15 @@ export default function CommunityIssuesTable({
                     : "text-slate-600 hover:text-slate-900 font-medium"
                 }`}
               >
-                My Reported Issues
+                {t("My Reported Issues")}
               </button>
             </div>
           )}
 
           {/* Quick Status Counters */}
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
             <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
-              Total: {stats.total}
+              {t("Total: {n}", { n: stats.total })}
             </span>
             {roleView !== "DONOR" && (
               <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
@@ -428,11 +454,11 @@ export default function CommunityIssuesTable({
             )}
             <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Verified Open: {stats.verified}
+              {t("Verified Open: {n}", { n: stats.verified })}
             </span>
             <span className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-500" />
-              Donor Pledged: {stats.inProgress}
+              {t("Donor Pledged: {n}", { n: stats.inProgress })}
             </span>
           </div>
         </div>
@@ -442,7 +468,7 @@ export default function CommunityIssuesTable({
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search issue, reporter, org..."
+            placeholder={t("Search issue, reporter, org...")}
             containerClassName="w-full sm:w-72 lg:w-80"
           />
 
@@ -452,7 +478,7 @@ export default function CommunityIssuesTable({
               onChange={(e) => setOrgFilter(e.target.value)}
               className="form-select w-auto min-w-[160px] max-w-full sm:max-w-[220px] flex-1 sm:flex-initial shrink-0"
             >
-              <option value="ALL">All Organizations</option>
+              <option value="ALL">{t("All Organizations")}</option>
               {organizations.map((org) => (
                 <option key={org.id} value={org.id}>
                   {org.name}
@@ -487,7 +513,7 @@ export default function CommunityIssuesTable({
               : "bg-red-50 text-red-800 border-red-200"
           }`}
         >
-          <span>{feedback.text}</span>
+          <span>{translateServerText(t, feedback.text)}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
@@ -512,27 +538,27 @@ export default function CommunityIssuesTable({
             <div className="w-12 h-12 mx-auto rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
               <Camera className="w-6 h-6" />
             </div>
-            <p className="text-sm font-bold text-slate-800">No community issue reports found</p>
+            <p className="text-sm font-bold text-slate-800">{t("No community issue reports found")}</p>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               {roleView === "DONOR" && donorScope === "mine"
-                ? "You haven't reported any issues yet. Spot something that needs fixing at a hospital or school? Click 'Report an Issue' to submit a photo!"
-                : "When community visitors or donors report an issue with a photo, it will appear right here."}
+                ? t("You haven't reported any issues yet. Spot something that needs fixing at a hospital or school? Click 'Report an Issue' to submit a photo!")
+                : t("When community visitors or donors report an issue with a photo, it will appear right here.")}
             </p>
           </div>
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-3.5">Photo &amp; Issue</th>
-                <th className="py-2.5 px-3.5">Organization</th>
-                <th className="py-2.5 px-3.5">Posted By (Reporter)</th>
-                <th className="py-2.5 px-3.5">Status &amp; Auto-Clean</th>
-                <th className="py-2.5 px-3.5 text-right">Actions</th>
+              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2.5 px-3.5">{t("Photo & Issue")}</th>
+                <th className="py-2.5 px-3.5">{t("Organization")}</th>
+                <th className="py-2.5 px-3.5">{t("Posted By (Reporter)")}</th>
+                <th className="py-2.5 px-3.5">{t("Status & Auto-Clean")}</th>
+                <th className="py-2.5 px-3.5 text-right">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {reports.map((report) => {
-                const countdown = formatCountdown(report.expires_in_hours);
+                const countdown = formatCountdown(t, report.expires_in_hours);
                 const isBusy = actionLoadingId === report.id;
                 const isOwnPending =
                   roleView === "DONOR" &&
@@ -548,7 +574,7 @@ export default function CommunityIssuesTable({
                           type="button"
                           onClick={() => setLightboxReport(report)}
                           className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center hover:border-slate-400 transition-colors cursor-pointer"
-                          title="Click to inspect full photo"
+                          title={t("Click to inspect full photo")}
                         >
                           {report.photo_url ? (
                             // eslint-disable-next-line @next/next/no-img-element
@@ -563,11 +589,13 @@ export default function CommunityIssuesTable({
                         </button>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                            <span className="font-mono text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                            <span className="font-mono text-xs font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                               {report.reference_code}
                             </span>
-                            <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
-                              {issueCategoryLabels[report.category] || report.category}
+                            <span className="text-xs font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                              {issueCategoryLabels[report.category]
+                                ? t(issueCategoryLabels[report.category])
+                                : report.category}
                             </span>
                           </div>
                           <p className="font-semibold text-slate-900 leading-snug">{report.title}</p>
@@ -575,21 +603,28 @@ export default function CommunityIssuesTable({
                             {report.message}
                           </p>
                           {report.location_detail && (
-                            <p className="text-[11px] text-slate-500 mt-1 inline-flex items-center gap-1">
+                            <p className="text-xs text-slate-500 mt-1 inline-flex items-center gap-1">
                               <MapPin className="w-3 h-3 text-slate-400" />
                               {report.location_detail}
                             </p>
                           )}
                           {report.pledged_by_name && (
-                            <div className="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700">
-                              <strong>Donor Support ({report.pledged_by_name}):</strong>{" "}
+                            <div className="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700">
+                              <strong>
+                                {t("Donor Support ({name})", {
+                                  name: report.pledged_by_name,
+                                })}
+                                {report.pledge_note && ":"}
+                              </strong>{" "}
                               {report.pledge_note}
                             </div>
                           )}
                           {report.converted_need_name && (
-                            <p className="mt-1 text-[11px] font-medium text-primary inline-flex items-center gap-1">
+                            <p className="mt-1 text-xs font-medium text-primary inline-flex items-center gap-1">
                               <Sparkles className="w-3 h-3" />
-                              Converted to Need: {report.converted_need_name}
+                              {t("Converted to Need: {name}", {
+                                name: report.converted_need_name,
+                              })}
                             </p>
                           )}
                         </div>
@@ -604,7 +639,7 @@ export default function CommunityIssuesTable({
                           <p className="font-semibold text-slate-900 text-xs">
                             {report.organization_name}
                           </p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             {report.organization_district}
                           </p>
                         </div>
@@ -616,14 +651,14 @@ export default function CommunityIssuesTable({
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           {report.is_verified_donor_report ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
                               <UserCheck className="w-3 h-3" />
-                              Verified Donor
+                              {t("Verified Donor")}
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                               <UserIcon className="w-3 h-3" />
-                              Guest Reporter
+                              {t("Guest Reporter")}
                             </span>
                           )}
                         </div>
@@ -631,9 +666,9 @@ export default function CommunityIssuesTable({
                           {report.reporter_name}
                         </p>
                         {report.reporter_contact && (
-                          <p className="text-[11px] text-slate-500">{report.reporter_contact}</p>
+                          <p className="text-xs text-slate-500">{report.reporter_contact}</p>
                         )}
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-xs text-slate-400">
                           {new Date(report.created_at).toLocaleDateString()}
                         </p>
                       </div>
@@ -643,7 +678,7 @@ export default function CommunityIssuesTable({
                     <td className="py-2.5 px-3.5 whitespace-nowrap">
                       <div className="space-y-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${
                             STATUS_BADGE_CLASSES[report.status]
                           }`}
                         >
@@ -654,10 +689,12 @@ export default function CommunityIssuesTable({
                           ) : (
                             <Clock className="w-3 h-3" />
                           )}
-                          {issueStatusLabels[report.status] || report.status}
+                          {issueStatusLabels[report.status]
+                            ? t(issueStatusLabels[report.status])
+                            : report.status}
                         </span>
                         {countdown && (
-                          <div className="text-[10px] font-medium text-slate-500 flex items-center gap-1">
+                          <div className="text-xs font-medium text-slate-500 flex items-center gap-1">
                             <Timer className="w-3 h-3 text-slate-400" />
                             <span>{countdown}</span>
                           </div>
@@ -671,7 +708,9 @@ export default function CommunityIssuesTable({
                         {/* DONOR ACTIONS */}
                         {roleView === "DONOR" &&
                           (report.status === "VERIFIED_OPEN" ||
-                            report.status === "IN_PROGRESS") && (
+                            report.status === "IN_PROGRESS") &&
+                          (!report.pledged_by_name ||
+                            report.pledged_by === user?.id) && (
                             <button
                               type="button"
                               disabled={isBusy}
@@ -682,7 +721,7 @@ export default function CommunityIssuesTable({
                               className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-primary hover:bg-teal-700 text-white text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                             >
                               <HeartHandshake className="w-3.5 h-3.5" />
-                              Contribute / Help Fix
+                              {t("Contribute / Help Fix")}
                             </button>
                           )}
 
@@ -694,7 +733,7 @@ export default function CommunityIssuesTable({
                             className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium leading-none whitespace-nowrap transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            Withdraw
+                            {t("Withdraw")}
                           </button>
                         )}
 
@@ -788,6 +827,7 @@ export default function CommunityIssuesTable({
           onClick={() => setLightboxReport(null)}
         >
           <div
+            {...popupProps(lightboxReport.title)}
             className="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
@@ -808,12 +848,12 @@ export default function CommunityIssuesTable({
                 className="w-full max-h-[60vh] object-contain bg-slate-950"
               />
             ) : (
-              <div className="py-12 text-center text-slate-400 text-sm">No photo attached</div>
+              <div className="py-12 text-center text-slate-400 text-sm">{t("No photo attached")}</div>
             )}
             <div className="p-4 bg-slate-50 text-xs text-slate-700 space-y-1">
               <p>{lightboxReport.message}</p>
               <p className="text-slate-500">
-                Reported by <strong>{lightboxReport.reporter_name}</strong>
+                {t("Reported by")} <strong>{lightboxReport.reporter_name}</strong>
                 {lightboxReport.reporter_contact ? ` (${lightboxReport.reporter_contact})` : ""}
               </p>
             </div>
@@ -824,16 +864,17 @@ export default function CommunityIssuesTable({
       {/* Donor Contribution Modal */}
       {contributeTarget && (
         <div
-          className="fixed inset-0 z-[10060] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10060] bg-slate-900/50 flex items-center justify-center p-4"
           onClick={() => setContributeTarget(null)}
         >
           <div
+            {...popupProps(t("Contribute / Help Fix Issue"))}
             className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 bg-emerald-600 text-white flex items-center justify-between">
               <div>
-                <h3 className="text-base font-extrabold text-white">Contribute / Help Fix Issue</h3>
+                <h3 className="text-base font-extrabold text-white">{t("Contribute / Help Fix Issue")}</h3>
                 <p className="text-xs text-emerald-100">{contributeTarget.organization_name}</p>
               </div>
               <ModalCloseButton
@@ -848,14 +889,16 @@ export default function CommunityIssuesTable({
               </div>
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  How would you like to help? *
+                  {t("How would you like to help?")} *
                 </label>
                 <textarea
                   required
                   rows={3}
                   value={pledgeNote}
                   onChange={(e) => setPledgeNote(e.target.value)}
-                  placeholder="e.g., I can supply 3 replacement wheelchairs next Monday and coordinate directly with the hospital admin."
+                  placeholder={t("e.g., {example}", {
+                    example: t("I can supply 3 replacement wheelchairs next Monday and coordinate directly with the hospital admin."),
+                  })}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -863,16 +906,16 @@ export default function CommunityIssuesTable({
                 <button
                   type="button"
                   onClick={() => setContributeTarget(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoadingId === contributeTarget.id}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  className="btn btn-primary btn-fit"
                 >
-                  {actionLoadingId === contributeTarget.id ? "Sending..." : "Confirm Support Offer"}
+                  {actionLoadingId === contributeTarget.id ? t("Sending...") : t("Confirm Support Offer")}
                 </button>
               </div>
             </form>
@@ -883,10 +926,11 @@ export default function CommunityIssuesTable({
       {/* Resolve & Auto-Delete TTL Modal */}
       {resolveTarget && (
         <div
-          className="fixed inset-0 z-[10060] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10060] bg-slate-900/50 flex items-center justify-center p-4"
           onClick={() => setResolveTarget(null)}
         >
           <div
+            {...popupProps("Mark Issue as Solved")}
             className="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
@@ -919,7 +963,7 @@ export default function CommunityIssuesTable({
                   <option value={0}>Delete Immediately Now</option>
                 </select>
               </div>
-              <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <span>
                   Once expired, both the database record and the photo file in <code>/app/media/issue_reports/</code> are permanently deleted.
@@ -929,7 +973,7 @@ export default function CommunityIssuesTable({
                 <button
                   type="button"
                   onClick={() => setResolveTarget(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
                   Cancel
                 </button>
@@ -937,7 +981,7 @@ export default function CommunityIssuesTable({
                   type="button"
                   disabled={actionLoadingId === resolveTarget.id}
                   onClick={() => void handleConfirmResolve()}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  className="btn btn-primary btn-fit"
                 >
                   {actionLoadingId === resolveTarget.id ? "Updating..." : "Confirm Solved"}
                 </button>

@@ -68,17 +68,17 @@ export default function SectionAccordion({
           {/* Priority badges */}
           <div className="hidden sm:flex items-center gap-1.5">
             {criticalCount > 0 && (
-              <span className="px-2 py-0.5 text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded-md">
+              <span className="px-2 py-0.5 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded-md">
                 {criticalCount} Critical
               </span>
             )}
             {essentialCount > 0 && (
-              <span className="px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-md">
+              <span className="px-2 py-0.5 text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 rounded-md">
                 {essentialCount} Essential
               </span>
             )}
             {niceCount > 0 && (
-              <span className="px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
+              <span className="px-2 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md">
                 {niceCount} Nice
               </span>
             )}

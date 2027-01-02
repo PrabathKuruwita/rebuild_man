@@ -19,18 +19,29 @@ spec:
           image: ravindudilhan/rebuild-backend:latest
           imagePullPolicy: IfNotPresent
           ports: [{ containerPort: 8000 }]
+          volumeMounts:
+            - name: media
+              mountPath: /app/media
+          # Database migrations run before the server starts: allow 5 minutes
+          startupProbe:
+            httpGet: &health
+              path: /healthz
+              port: 8000
+              # Django only answers to the names in ALLOWED_HOSTS
+              httpHeaders: [{ name: Host, value: localhost }]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
           readinessProbe:
-            tcpSocket: { port: 8000 }
-            initialDelaySeconds: 20
+            httpGet: *health
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 6
-          livenessProbe:
-            tcpSocket: { port: 8000 }
-            initialDelaySeconds: 60
-            periodSeconds: 20
-            timeoutSeconds: 5
             failureThreshold: 3
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 6
           env:
             - name: DB_NAME
               value: rebuild_db
@@ -67,6 +78,20 @@ spec:
                 secretKeyRef:
                   name: backend-secrets
                   key: DEFAULT_FROM_EMAIL
+            # Only used to create the first admin account. Optional: an existing admin is never changed.
+            - name: DEFAULT_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: DEFAULT_ADMIN_PASSWORD
+                  optional: true
+            # Reads uploaded hospital documents. Without it, that feature shows an error.
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: backend-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
             - name: EMAIL_BACKEND
               value: "django.core.mail.backends.smtp.EmailBackend"
             - name: EMAIL_HOST
@@ -75,6 +100,10 @@ spec:
               value: "587"
             - name: EMAIL_USE_TLS
               value: "True"
+      volumes:
+        - name: media
+          persistentVolumeClaim:
+            claimName: backend-media
 ---
 apiVersion: v1
 kind: Service

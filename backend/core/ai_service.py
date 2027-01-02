@@ -4,30 +4,71 @@ This service uses Google's Gemini AI model to extract structured data from docum
 """
 
 import json
-import os
-from typing import Dict, List, Optional
+import logging
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Dict, List
 import PyPDF2
-import google.generativeai as genai
-from google.generativeai.types import GenerationConfig
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
+# Shorter than the 60 seconds the website waits, so the admin sees the real reason
+GEMINI_TIMEOUT = 50
+
+
+class AIProcessingError(Exception):
+    """A problem the admin can be told about. Technical details go to the log."""
+
+
+def ask_gemini(prompt: str) -> str:
+    """Send a prompt to Google's Gemini model and return its JSON answer as text."""
+    if not settings.GEMINI_API_KEY:
+        raise AIProcessingError('AI reading is not set up yet: the Gemini API key is missing on the server.')
+    
+    request = urllib.request.Request(
+        GEMINI_URL.format(model=urllib.parse.quote(settings.GEMINI_MODEL, safe='')),
+        data=json.dumps({
+            'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
+            'generationConfig': {'responseMimeType': 'application/json'},
+        }).encode('utf-8'),
+        # The key goes in a header, because addresses can end up in logs
+        headers={'Content-Type': 'application/json', 'x-goog-api-key': settings.GEMINI_API_KEY},
+        method='POST',
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=GEMINI_TIMEOUT) as response:
+            answer = json.loads(response.read().decode('utf-8'))
+    except urllib.error.HTTPError as error:
+        details = error.read(2000).decode('utf-8', 'replace')
+        logger.error('Gemini (%s) answered %s: %s', settings.GEMINI_MODEL, error.code, details)
+        if error.code == 429:
+            raise AIProcessingError('The AI service has reached its usage limit. Please try again later.')
+        if error.code >= 500:
+            raise AIProcessingError('The AI service is busy right now. Please try again in a few minutes.')
+        raise AIProcessingError('The AI service refused the request. Please ask the system administrator to check its settings.')
+    except (OSError, ValueError) as error:
+        logger.error('Gemini could not be reached: %s', error)
+        raise AIProcessingError('The AI service did not answer. Please try again in a few minutes.')
+    
+    candidates = answer.get('candidates') or [{}]
+    parts = (candidates[0].get('content') or {}).get('parts') or []
+    text = ''.join(part.get('text', '') for part in parts if not part.get('thought'))
+    reason = candidates[0].get('finishReason')
+    if reason == 'MAX_TOKENS':
+        raise AIProcessingError('This document is too long for the AI to read in one go. Please split it into smaller files.')
+    if not text.strip():
+        logger.error('Gemini gave no text. Reason: %s, %s', reason, answer.get('promptFeedback'))
+        raise AIProcessingError('The AI could not read this document. Please add the items by hand.')
+    return text
 
 
 class AIDocumentProcessor:
     """
     Process documents using AI to extract need items.
     """
-    
-    def __init__(self):
-        """Initialize the Gemini AI client."""
-        # Get API key from Django settings (loaded from .env file)
-        self.api_key = settings.GEMINI_API_KEY
-        if self.api_key:
-            genai.configure(api_key=self.api_key)
-            # Using gemini-1.5-flash for free tier with good performance
-            # gemini-1.5-pro is also available but has lower free quota
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
-        else:
-            self.model = None
     
     def extract_text_from_pdf(self, pdf_path: str) -> str:
         """
@@ -50,7 +91,8 @@ class AIDocumentProcessor:
                 
                 return text.strip()
         except Exception as e:
-            raise Exception(f"Error extracting text from PDF: {str(e)}")
+            logger.warning('PDF could not be read: %s', e)
+            raise AIProcessingError('This PDF could not be opened. It may be damaged or protected by a password.')
     
     def process_with_ai(self, text: str, organization_name: str = "") -> Dict:
         """
@@ -63,9 +105,6 @@ class AIDocumentProcessor:
         Returns:
             Dictionary containing extracted need items
         """
-        if not self.model:
-            raise Exception("Gemini API key not configured. Set GEMINI_API_KEY environment variable.")
-        
         prompt = f"""
 You are an expert at analyzing hospital and organization needs documents. You extract structured data from text and classify items by priority.
 
@@ -109,39 +148,10 @@ If no clear sections are identified, use "General Needs" as the section name.
 """
         
         try:
-            # Configure generation settings for better JSON output
-            generation_config = GenerationConfig(
-                temperature=0.3,  # Lower temperature for more consistent output
-                top_p=0.8,
-                top_k=40,
-                max_output_tokens=8192,
-            )
-            
-            response = self.model.generate_content(
-                prompt,
-                generation_config=generation_config,
-                request_options={'timeout': 30},
-            )
-            
-            if not response or not response.text:
-                raise Exception("Empty response from Gemini AI model")
-            
-            # Clean the response text (remove markdown code blocks if present)
-            result_text = response.text.strip()
-            if result_text.startswith("```json"):
-                result_text = result_text[7:]  # Remove ```json
-            if result_text.startswith("```"):
-                result_text = result_text[3:]  # Remove ```
-            if result_text.endswith("```"):
-                result_text = result_text[:-3]  # Remove trailing ```
-            result_text = result_text.strip()
-            
-            return json.loads(result_text)
-            
+            return json.loads(ask_gemini(prompt))
         except json.JSONDecodeError as e:
-            raise Exception(f"Invalid JSON response from AI: {str(e)}")
-        except Exception as e:
-            raise Exception(f"Error processing with Gemini AI: {str(e)}")
+            logger.error('Gemini did not return valid JSON: %s', e)
+            raise AIProcessingError('The AI gave an answer that could not be understood. Please try again.')
     
     def process_document(self, document_upload) -> Dict:
         """
@@ -161,7 +171,7 @@ If no clear sections are identified, use "General Needs" as the section name.
             text = self.extract_text_from_pdf(file_path)
             
             if not text or len(text.strip()) < 50:
-                raise Exception("Could not extract sufficient text from PDF. The file might be empty or image-based.")
+                raise AIProcessingError('This PDF has almost no readable text. It may be empty or a scanned picture.')
             
             # Process with AI
             organization_name = document_upload.organization.name if document_upload.organization else ""
@@ -173,19 +183,20 @@ If no clear sections are identified, use "General Needs" as the section name.
                 "data": result
             }
             
-        except Exception as e:
+        except AIProcessingError as e:
             return {
                 "status": "error",
                 "error": str(e)
             }
     
-    def create_needs_from_json(self, json_data: Dict, document_upload) -> List:
+    def create_needs_from_json(self, json_data: Dict, document_upload, approved_by=None) -> List:
         """
         Create NeedItem and Section objects from the extracted JSON data.
         
         Args:
             json_data: The structured JSON data from AI processing
             document_upload: The DocumentUpload instance
+            approved_by: The admin who approved it, saved as the creator of new sections
             
         Returns:
             List of created NeedItem objects
@@ -195,36 +206,76 @@ If no clear sections are identified, use "General Needs" as the section name.
         created_items = []
         organization = document_upload.organization
         
-        try:
-            sections_data = json_data.get('data', {}).get('sections', [])
-            
-            for section_data in sections_data:
-                section_name = section_data.get('name', 'General Needs')
-                
-                # Get or create the section
-                section, created = Section.objects.get_or_create(
+        for section_data in clean_extracted_sections(json_data):
+            # Reuse the organization's section when it already has one with this name
+            section = Section.objects.filter(
+                organization=organization, name__iexact=section_data['name']
+            ).order_by('id').first()
+            if section is None:
+                section = Section.objects.create(
                     organization=organization,
-                    name=section_name,
-                    defaults={'head_of_section': ''}
+                    name=section_data['name'],
+                    head_of_section='',
+                    created_by=approved_by,
                 )
-                
-                # Create need items
-                items_data = section_data.get('items', [])
-                for item_data in items_data:
-                    need_item = NeedItem.objects.create(
-                        section=section,
-                        name=item_data.get('name', 'Unknown Item'),
-                        priority=item_data.get('priority', 'ESSENTIAL'),
-                        quantity_required=item_data.get('quantity_required', 1),
-                        unit=item_data.get('unit', 'UNIT'),
-                        description=item_data.get('description', '')
-                    )
-                    created_items.append(need_item)
             
-            return created_items
-            
-        except Exception as e:
-            raise Exception(f"Error creating needs from JSON: {str(e)}")
+            for item in section_data['items']:
+                created_items.append(NeedItem.objects.create(section=section, **item))
+        
+        return created_items
+
+
+def clean_extracted_sections(json_data) -> List[Dict]:
+    """
+    Turn the raw AI output into values that are safe to save.
+    
+    The AI can return a wrong priority, unit or quantity, so nothing is trusted.
+    The review screen shows this same result, so what an admin approves is what is created.
+    """
+    from .models import Section, NeedItem
+    
+    def as_text(value, model, field, default=''):
+        text = str(value if value is not None else '').strip() or default
+        return text[:model._meta.get_field(field).max_length]
+    
+    def as_choice(value, choices, default):
+        value = str(value or '').strip().upper()
+        return value if value in dict(choices) else default
+    
+    def as_quantity(value):
+        try:
+            return min(max(int(float(str(value).replace(',', ''))), 1), 2147483647)
+        except (ValueError, OverflowError):
+            return 1
+    
+    data = json_data.get('data') if isinstance(json_data, dict) else None
+    sections = data.get('sections') if isinstance(data, dict) else None
+    
+    cleaned = []
+    for section in sections if isinstance(sections, list) else []:
+        if not isinstance(section, dict):
+            continue
+        raw_items = section.get('items')
+        items = []
+        for item in raw_items if isinstance(raw_items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            name = as_text(item.get('name'), NeedItem, 'name')
+            if not name:
+                continue
+            items.append({
+                'name': name,
+                'priority': as_choice(item.get('priority'), NeedItem.PRIORITY_CHOICES, 'ESSENTIAL'),
+                'quantity_required': as_quantity(item.get('quantity_required')),
+                'unit': as_choice(item.get('unit'), NeedItem.UNIT_CHOICES, 'UNIT'),
+                'description': as_text(item.get('description'), NeedItem, 'description'),
+            })
+        if items:
+            cleaned.append({
+                'name': as_text(section.get('name'), Section, 'name', 'General Needs'),
+                'items': items,
+            })
+    return cleaned
 
 
 # Singleton instance

@@ -12,23 +12,25 @@ import {
   Compass,
 } from "lucide-react";
 import PublicPageFooter from "@/components/PublicPageFooter";
+import T from "@/components/T";
+import { msg } from "@/lib/i18n/text";
 
 const pillars = [
   {
-    title: "Donation Visibility",
-    text: "We make active needs and donation progress visible so supporters can act quickly and confidently.",
+    title: msg("Donation Visibility"),
+    text: msg("We make active needs and donation progress visible so supporters can act quickly and confidently."),
     icon: Eye,
     badgeClass: "bg-teal-50 text-primary border-teal-200/70",
   },
   {
-    title: "Trusted Coordination",
-    text: "Hospitals, organizations, and donors work from a shared source of truth for requests and deliveries.",
+    title: msg("Trusted Coordination"),
+    text: msg("Hospitals, organizations, and donors work from a shared source of truth for requests and deliveries."),
     icon: ShieldCheck,
     badgeClass: "bg-indigo-50 text-indigo-600 border-indigo-200/70",
   },
   {
-    title: "Community Impact",
-    text: "The platform helps convert scattered goodwill into measurable, trackable support across Sri Lanka.",
+    title: msg("Community Impact"),
+    text: msg("The platform helps convert scattered goodwill into measurable, trackable support across Sri Lanka."),
     icon: HeartHandshake,
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
   },
@@ -36,30 +38,30 @@ const pillars = [
 
 const outcomes = [
   {
-    label: "Transparent needs",
-    value: "Visible",
-    detail: "Live unit targets and priority flags across verified departments.",
+    label: msg("Transparent needs"),
+    value: msg("Visible"),
+    detail: msg("Live unit targets and priority flags across verified departments."),
     badgeClass: "bg-sky-50 border-sky-100",
     labelClass: "text-sky-700",
   },
   {
-    label: "Faster response",
-    value: "Connected",
-    detail: "Direct donor pledges linked straight to specific hospital sections.",
+    label: msg("Faster response"),
+    value: msg("Connected"),
+    detail: msg("Direct donor pledges linked straight to specific hospital sections."),
     badgeClass: "bg-emerald-50 border-emerald-100",
     labelClass: "text-emerald-700",
   },
   {
-    label: "Better outcomes",
-    value: "Measured",
-    detail: "Real-time fulfillment ratios and nationwide regional analytics.",
+    label: msg("Better outcomes"),
+    value: msg("Measured"),
+    detail: msg("Real-time fulfillment ratios and nationwide regional analytics."),
     badgeClass: "bg-amber-50 border-amber-100",
     labelClass: "text-amber-700",
   },
   {
-    label: "Community trust",
-    value: "Strengthened",
-    detail: "Verified delivery confirmation from pledge to warehouse arrival.",
+    label: msg("Community trust"),
+    value: msg("Strengthened"),
+    detail: msg("Verified delivery confirmation from pledge to warehouse arrival."),
     badgeClass: "bg-indigo-50 border-indigo-100",
     labelClass: "text-indigo-700",
   },
@@ -68,59 +70,59 @@ const outcomes = [
 const lifecycleSteps = [
   {
     step: "01",
-    title: "Facility Verification",
+    title: msg("Facility Verification"),
     description:
-      "Hospitals and relief organizations register and undergo system admin approval before publishing official supply requests.",
+      msg("Hospitals and relief organizations register and undergo system admin approval before publishing official supply requests."),
     icon: ShieldCheck,
   },
   {
     step: "02",
-    title: "Structured Need Publishing",
+    title: msg("Structured Need Publishing"),
     description:
-      "Authorized admins list prioritized needs manually or via AI-assisted document uploads organized by internal hospital sections.",
+      msg("Authorized admins list prioritized needs manually or via AI-assisted document uploads organized by internal hospital sections."),
     icon: Sparkles,
   },
   {
     step: "03",
-    title: "Direct Donor Pledges",
+    title: msg("Direct Donor Pledges"),
     description:
-      "Donors browse verified needs by district, facility, or urgency and pledge exact quantities directly to the hospital.",
+      msg("Donors browse verified needs by district, facility, or urgency and pledge exact quantities directly to the hospital."),
     icon: ClipboardList,
   },
   {
     step: "04",
-    title: "Confirmed Delivery Tracking",
+    title: msg("Confirmed Delivery Tracking"),
     description:
-      "Hospital staff confirm received quantities upon delivery, updating public progress bars and national impact metrics in real time.",
+      msg("Hospital staff confirm received quantities upon delivery, updating public progress bars and national impact metrics in real time."),
     icon: CheckCircle2,
   },
 ];
 
 const audienceCards = [
   {
-    title: "Hospitals & Healthcare Facilities",
+    title: msg("Hospitals & Healthcare Facilities"),
     description:
-      "Organize ward and departmental requests, upload need lists quickly, and confirm incoming donor deliveries in one place.",
+      msg("Organize ward and departmental requests, upload need lists quickly, and confirm incoming donor deliveries in one place."),
     href: "/login?tab=org-admin",
-    cta: "Register an Organization",
+    cta: msg("Register an Organization"),
     icon: Building2,
     badgeClass: "bg-teal-50 text-primary border-teal-200/70",
   },
   {
-    title: "Individual & Corporate Donors",
+    title: msg("Individual & Corporate Donors"),
     description:
-      "Discover urgent medical needs across Sri Lanka, pledge specific units with full visibility, and track delivery confirmation.",
+      msg("Discover urgent medical needs across Sri Lanka, pledge specific units with full visibility, and track delivery confirmation."),
     href: "/login?tab=register",
-    cta: "Become a Donor",
+    cta: msg("Become a Donor"),
     icon: HeartHandshake,
     badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/70",
   },
   {
-    title: "Community & Public Visitors",
+    title: msg("Community & Public Visitors"),
     description:
-      "Explore regional needs on the interactive Sri Lanka map or report urgent local facility issues for rapid review.",
+      msg("Explore regional needs on the interactive Sri Lanka map or report urgent local facility issues for rapid review."),
     href: "/needs",
-    cta: "Browse Active Needs",
+    cta: msg("Browse Active Needs"),
     icon: Users,
     badgeClass: "bg-indigo-50 text-indigo-600 border-indigo-200/70",
   },
@@ -135,39 +137,37 @@ export default function AboutPage() {
           <div className="max-w-3xl">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-semibold tracking-wider uppercase text-teal-200">
               <Compass className="w-3.5 h-3.5" />
-              About NeedMap
+              <T text="About NeedMap" />
             </span>
             <h1 className="mt-4 text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
-              Turning donation needs into{" "}
+              <T text="Turning donation needs into" />{" "}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
-                clear action
+                <T text="clear action" />
               </span>{" "}
-              and measurable impact.
+              <T text="and measurable impact." />
             </h1>
             <p className="mt-4 text-base sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
-              NeedMap helps organizations publish urgent needs, donors discover
-              where support matters most, and administrators monitor how
-              contributions change outcomes across Sri Lanka.
+              <T text="NeedMap helps organizations publish urgent needs, donors discover where support matters most, and administrators monitor how contributions change outcomes across Sri Lanka." />
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
                 href="/"
                 className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-teal-700 hover:bg-slate-50 transition-colors"
               >
-                View Impact Stories
+                <T text="View Impact Stories" />
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 href="/needs"
                 className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 px-5 py-2.5 text-sm font-semibold text-white transition-colors"
               >
-                Browse Active Needs
+                <T text="Browse Active Needs" />
               </Link>
               <Link
                 href="/impact"
                 className="inline-flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-teal-200 hover:text-white transition-colors"
               >
-                Live National Metrics
+                <T text="Live National Metrics" />
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -180,14 +180,14 @@ export default function AboutPage() {
         {/* Three Core Pillars */}
         <section aria-labelledby="pillars-heading">
           <div className="mb-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-              Core Foundation
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              <T text="Core Foundation" />
             </p>
             <h2
               id="pillars-heading"
               className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5"
             >
-              Built for Healthcare Accountability
+              <T text="Built for Healthcare Accountability" />
             </h2>
           </div>
 
@@ -206,10 +206,10 @@ export default function AboutPage() {
                       <Icon className="w-5 h-5" />
                     </div>
                     <h3 className="text-base font-bold text-slate-900">
-                      {pillar.title}
+                      <T text={pillar.title} />
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {pillar.text}
+                      <T text={pillar.text} />
                     </p>
                   </div>
                 </article>
@@ -225,34 +225,31 @@ export default function AboutPage() {
         >
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             <div className="lg:col-span-5">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70 text-[11px] font-semibold uppercase tracking-wider">
-                Our Mission
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70 text-xs font-semibold uppercase tracking-wider">
+                <T text="Our Mission" />
               </span>
               <h2
                 id="mission-heading"
                 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-3"
               >
-                Our mission
+                <T text="Our mission" />
               </h2>
               <p className="mt-3 text-sm sm:text-base leading-relaxed text-slate-600">
-                The platform exists to reduce friction in donation coordination.
-                Instead of relying on scattered messages and manual follow-ups,
-                NeedMap organizes requests, tracks progress, and highlights
-                where help is still needed.
+                <T text="The platform exists to reduce friction in donation coordination. Instead of relying on scattered messages and manual follow-ups, NeedMap organizes requests, tracks progress, and highlights where help is still needed." />
               </p>
               <div className="mt-5 pt-5 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs font-semibold">
                 <Link
                   href="/impact"
                   className="inline-flex items-center gap-1.5 text-primary hover:text-teal-700 transition-colors"
                 >
-                  Explore regional data
+                  <T text="Explore regional data" />
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
                 <Link
                   href="/contact"
                   className="inline-flex items-center gap-1.5 text-slate-600 hover:text-slate-900 transition-colors"
                 >
-                  Partner with NeedMap
+                  <T text="Partner with NeedMap" />
                   <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
@@ -265,13 +262,13 @@ export default function AboutPage() {
                   className={`rounded-xl border p-4 ${item.badgeClass}`}
                 >
                   <p className={`text-xs font-semibold ${item.labelClass}`}>
-                    {item.label}
+                    <T text={item.label} />
                   </p>
                   <p className="mt-1 text-xl font-bold text-slate-900">
-                    {item.value}
+                    <T text={item.value} />
                   </p>
                   <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                    {item.detail}
+                    <T text={item.detail} />
                   </p>
                 </div>
               ))}
@@ -282,14 +279,14 @@ export default function AboutPage() {
         {/* How NeedMap Works Lifecycle */}
         <section aria-labelledby="workflow-heading">
           <div className="mb-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-              End-to-End Transparency
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              <T text="End-to-End Transparency" />
             </p>
             <h2
               id="workflow-heading"
               className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5"
             >
-              How Donation Coordination Works
+              <T text="How Donation Coordination Works" />
             </h2>
           </div>
 
@@ -304,15 +301,15 @@ export default function AboutPage() {
                   <div>
                     <div className="flex items-center justify-between mb-3.5">
                       <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                        STEP {item.step}
+                        <T text="STEP {n}" values={{ n: item.step }} />
                       </span>
                       <Icon className="w-4 h-4 text-primary" />
                     </div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      {item.title}
+                      <T text={item.title} />
                     </h3>
                     <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                      {item.description}
+                      <T text={item.description} />
                     </p>
                   </div>
                 </div>
@@ -324,14 +321,14 @@ export default function AboutPage() {
         {/* Who NeedMap Serves */}
         <section aria-labelledby="audience-heading">
           <div className="mb-5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-              Platform Ecosystem
+            <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+              <T text="Platform Ecosystem" />
             </p>
             <h2
               id="audience-heading"
               className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5"
             >
-              Designed for Every Role in Relief
+              <T text="Designed for Every Role in Relief" />
             </h2>
           </div>
 
@@ -350,10 +347,10 @@ export default function AboutPage() {
                       <Icon className="w-4 h-4" />
                     </div>
                     <h3 className="text-base font-bold text-slate-900">
-                      {card.title}
+                      <T text={card.title} />
                     </h3>
                     <p className="mt-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      {card.description}
+                      <T text={card.description} />
                     </p>
                   </div>
 
@@ -362,7 +359,7 @@ export default function AboutPage() {
                       href={card.href}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-teal-700 transition-colors"
                     >
-                      {card.cta}
+                      <T text={card.cta} />
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>

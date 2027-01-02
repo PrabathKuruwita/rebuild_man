@@ -48,6 +48,9 @@ SECURE_SSL_REDIRECT = False  # Traefik handles SSL, not Django
 
 # Google Gemini Configuration
 GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
+# Google retires models after a while. Then set a newer one here, without changing code:
+# https://ai.google.dev/gemini-api/docs/deprecations
+GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-3.8-flash')
 
 # Frontend Configuration
 FRONTEND_URL = config('FRONTEND_URL', default='https://needmap.rikili.org')
@@ -65,6 +68,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'core',  # Our main app
     'rest_framework',  # DRF for API development
+    'rest_framework_simplejwt.token_blacklist',  # Makes logout and single-use refresh tokens work
     'corsheaders',  # For handling CORS
 ]
 
@@ -75,6 +79,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 MIDDLEWARE = [ 
     'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # Serves CSS/JS of the Django admin in production
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # Add CORS middleware (must be before CommonMiddleware)
     'django.middleware.common.CommonMiddleware',
@@ -165,6 +170,9 @@ AUTH_PASSWORD_VALIDATORS = [
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
     },
     {
+        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
+    },
+    {
         'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
     },
 ]
@@ -197,14 +205,13 @@ MEDIA_ROOT = BASE_DIR / 'media'
 # Django REST Framework Configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'core.authentication.ApprovedUserJWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticatedOrReadOnly',
     ],
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 20,
+    'DEFAULT_PAGINATION_CLASS': 'core.pagination.StandardPagination',
     'DEFAULT_FILTER_BACKENDS': [
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
@@ -219,12 +226,31 @@ REST_FRAMEWORK = {
 }
 
 # JWT Configuration
+# Password reset links work for 1 hour, as the email says
+PASSWORD_RESET_TIMEOUT = 60 * 60
+
+# Holds the login limits. The default of 300 entries would let an attacker push counters out.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'OPTIONS': {'MAX_ENTRIES': 20000},
+    }
+}
+
+# Tests run background work at once, so they can check the result, and never
+# ask the real map service unless they turn this on.
+RUN_TASKS_IMMEDIATELY = TESTING
+MAP_LOOKUPS_ENABLED = not TESTING
+
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=5),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
     'UPDATE_LAST_LOGIN': False,
+    # Changing the password ends every session that was started with the old one
+    'CHECK_REVOKE_TOKEN': True,
+    'TOKEN_REFRESH_SERIALIZER': 'core.serializers_jwt.SafeTokenRefreshSerializer',
     'ALGORITHM': 'HS256',
     'SIGNING_KEY': SECRET_KEY,
     'TOKEN_OBTAIN_SERIALIZER': 'core.serializers_jwt.CustomTokenObtainPairSerializer',
@@ -238,4 +264,4 @@ EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=True, cast=bool)
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
 EMAIL_TIMEOUT = config('EMAIL_TIMEOUT', default=10, cast=int)
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'noreply@needtracker.com')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default=EMAIL_HOST_USER or 'noreply@needmap.rikili.org')

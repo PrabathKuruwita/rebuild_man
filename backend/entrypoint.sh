@@ -11,11 +11,14 @@ echo "PostgreSQL is up and running!"
 echo "=== Running database migrations ==="
 python manage.py migrate --noinput
 
+echo "=== Removing expired sessions ==="
+python manage.py flushexpiredtokens || true
+
 echo "=== Creating default admin user ==="
 python manage.py create_default_admin || true
 
 echo "=== Collecting static files ==="
 python manage.py collectstatic --noinput
 
-echo "=== Starting Django development server ==="
-exec python manage.py runserver 0.0.0.0:8000 --noreload
+echo "=== Starting the web server ==="
+exec gunicorn config.wsgi:application

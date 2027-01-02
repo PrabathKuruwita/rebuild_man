@@ -12,11 +12,5 @@ admin_user = User.objects.filter(role='ADMIN').first()
 if admin_user:
     print(f"Admin user found: {admin_user.username}")
 else:
-    print("No admin user found. Creating one...")
-    admin_user = User.objects.create_superuser(
-        username='admin',
-        email='admin@needtracker.com',
-        password='admin123456',
-        role='ADMIN'
-    )
-    print(f"Created admin user: {admin_user.username}")
+    print("No admin user found.")
+    print("Set DEFAULT_ADMIN_PASSWORD and run: python manage.py create_default_admin")

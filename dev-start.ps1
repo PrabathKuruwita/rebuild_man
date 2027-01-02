@@ -1,7 +1,7 @@
-# NeedTracker Development Server Setup
+# NeedMap Development Server Setup
 # This script starts only the database in Docker and runs frontend & backend locally
 
-Write-Host "🚀 Starting NeedTracker Development Environment" -ForegroundColor Green
+Write-Host "🚀 Starting NeedMap Development Environment" -ForegroundColor Green
 Write-Host ""
 
 # Step 1: Start Database in Docker

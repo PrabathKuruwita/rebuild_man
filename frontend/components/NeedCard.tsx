@@ -8,11 +8,12 @@ import {
   priorityLabels,
   unitLabels,
 } from "@/lib/api";
-import DonateModal from "./DonateModal";
+import DonateModal from "./LazyDonateModal";
 import NeedDetailsModal from "./NeedDetailsModal";
 import { Heart, LogIn, ArrowRight, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import "./NeedCard.css";
+import { useT } from "@/lib/i18n";
 
 interface NeedCardProps {
   need: NeedItem;
@@ -32,6 +33,7 @@ export default function NeedCard({
   onEdit,
   onDelete,
 }: NeedCardProps) {
+  const t = useT();
   const { user } = useAuth();
   const [isDonateModalOpen, setIsDonateModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
@@ -78,9 +80,9 @@ export default function NeedCard({
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <span
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border shrink-0 ${priorityColors[need.priority]}`}
+                className={`px-2 py-0.5 text-xs font-semibold rounded-md border shrink-0 ${priorityColors[need.priority]}`}
               >
-                {priorityLabels[need.priority]}
+                {t(priorityLabels[need.priority])}
               </span>
               {onEdit && (
                 <button
@@ -125,7 +127,7 @@ export default function NeedCard({
           {/* Progress Bar */}
           <div className="mb-2.5">
             <div className="flex justify-between text-xs mb-1">
-              <span className="text-slate-500">Fulfillment Progress</span>
+              <span className="text-slate-500">{t("Fulfillment Progress")}</span>
               <span className="font-semibold text-slate-900 tabular-nums">
                 {progress.toFixed(0)}%
               </span>
@@ -151,22 +153,22 @@ export default function NeedCard({
           {/* Quantities */}
           <div className="flex justify-between items-center text-xs mb-2.5 tabular-nums gap-2">
             <div className="truncate">
-              <span className="text-slate-500">Confirmed: </span>
+              <span className="text-slate-500">{t("Confirmed:")} </span>
               <span className="font-semibold text-emerald-700">
-                {need.quantity_confirmed} {unitLabels[need.unit]}
+                {need.quantity_confirmed} {t(unitLabels[need.unit])}
               </span>
-              <span className="text-[11px] text-slate-400 ml-1">
-                ({need.quantity_received} rcvd)
+              <span className="text-xs text-slate-400 ml-1">
+                {t("({n} rcvd)", { n: need.quantity_received })}
               </span>
             </div>
             <div className="shrink-0">
-              <span className="text-slate-500">Left: </span>
+              <span className="text-slate-500">{t("Left:")} </span>
               <span
                 className={`font-semibold ${
                   remaining > 0 ? "text-rose-700" : "text-emerald-700"
                 }`}
               >
-                {remaining > 0 ? remaining : 0} {unitLabels[need.unit]}
+                {remaining > 0 ? remaining : 0} {t(unitLabels[need.unit])}
               </span>
             </div>
           </div>
@@ -186,7 +188,7 @@ export default function NeedCard({
                     className="w-full h-9 px-3 bg-primary text-white rounded-lg hover:bg-teal-700 transition-colors font-semibold text-xs leading-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Heart className="w-3.5 h-3.5 shrink-0" />
-                    Donate
+                    {t("Donate")}
                   </button>
                 ) : (
                   <Link
@@ -195,12 +197,12 @@ export default function NeedCard({
                     className="w-full h-9 px-3 bg-slate-700 text-white rounded-lg hover:bg-slate-800 transition-colors font-semibold text-xs leading-none whitespace-nowrap inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <LogIn className="w-3.5 h-3.5 shrink-0" />
-                    Sign in to Donate
+                    {t("Sign in to Donate")}
                   </Link>
                 )}
-                <div className="mt-3 flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
+                <div className="mt-3 flex items-center justify-end text-xs text-slate-400 group-hover:text-primary font-medium transition-colors">
                   <span className="inline-flex items-center gap-1">
-                    View full details
+                    {t("View full details")}
                     <ArrowRight className="w-3 h-3" />
                   </span>
                 </div>
@@ -209,11 +211,11 @@ export default function NeedCard({
           {remaining <= 0 && (
             <div className="pt-2.5 border-t border-slate-100">
               <div className="w-full h-9 px-3 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-lg text-center font-semibold text-xs inline-flex items-center justify-center">
-                Requirement Fulfilled
+                {t("Requirement Fulfilled")}
               </div>
-              <div className="mt-3 flex items-center justify-end text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
+              <div className="mt-3 flex items-center justify-end text-xs text-slate-400 group-hover:text-primary font-medium transition-colors">
                 <span className="inline-flex items-center gap-1">
-                  View full details
+                  {t("View full details")}
                   <ArrowRight className="w-3 h-3" />
                 </span>
               </div>
@@ -222,9 +224,9 @@ export default function NeedCard({
 
           {/* Admin view without donate button (e.g. Org Admin / Admin console) */}
           {(user?.role === "ADMIN" || user?.role === "ORG_ADMIN") && remaining > 0 && (
-            <div className="flex items-center justify-end pt-2 border-t border-slate-100 text-[11px] text-slate-400 group-hover:text-primary font-medium transition-colors">
+            <div className="flex items-center justify-end pt-2 border-t border-slate-100 text-xs text-slate-400 group-hover:text-primary font-medium transition-colors">
               <span className="inline-flex items-center gap-1">
-                View full details
+                {t("View full details")}
                 <ArrowRight className="w-3 h-3" />
               </span>
             </div>
@@ -233,12 +235,13 @@ export default function NeedCard({
       </div>
 
       {/* Donate Modal */}
-      <DonateModal
-        needItem={need}
-        isOpen={isDonateModalOpen}
-        onClose={() => setIsDonateModalOpen(false)}
-        onSuccess={handleDonationSuccess}
-      />
+      {isDonateModalOpen && (
+        <DonateModal
+          needItem={need}
+          onClose={() => setIsDonateModalOpen(false)}
+          onSuccess={handleDonationSuccess}
+        />
+      )}
 
       {/* Need Details Modal */}
       <NeedDetailsModal

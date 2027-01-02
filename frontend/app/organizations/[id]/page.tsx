@@ -15,6 +15,8 @@ import {
   getFieldAriaProps,
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 const orgTypeConfig: Record<string, { label: string; gradient: string }> = {
   HOSPITAL: { label: "Hospital", gradient: "from-blue-600 to-blue-900" },
@@ -130,6 +132,8 @@ export default function OrganizationDetailPage() {
       void fetchOrganization();
     }
   });
+
+  useEscapeKey(showAddSection, () => closeAddSectionModal());
 
   if (loading) return <StandardLoader />;
 
@@ -509,11 +513,11 @@ export default function OrganizationDetailPage() {
 
       {/* Add Section Modal */}
       {showAddSection && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
+        <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             {/* Backdrop */}
             <div
-              className="fixed inset-0 bg-black/30 transition-opacity"
+              className="fixed inset-0 bg-slate-900/50 transition-opacity"
               onMouseDown={() => {
                 isClosingAddSectionRef.current = true;
               }}
@@ -521,7 +525,7 @@ export default function OrganizationDetailPage() {
             />
 
             {/* Modal */}
-            <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+            <div {...popupProps("Add New Section")} className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4">
                 Add New Section
               </h3>

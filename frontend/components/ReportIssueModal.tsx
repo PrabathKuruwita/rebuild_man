@@ -27,6 +27,10 @@ import {
   issueCategoryLabels,
   CommunityIssueReport,
 } from "@/lib/api";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import T from "@/components/T";
+import { translateServerText, useT, type TextKey } from "@/lib/i18n";
+import { popupProps } from "@/lib/popup";
 
 interface ReportIssueModalProps {
   isOpen: boolean;
@@ -35,7 +39,7 @@ interface ReportIssueModalProps {
   onSubmitted?: (report: CommunityIssueReport) => void;
 }
 
-const CATEGORY_OPTIONS: { value: IssueReportCategory; label: string }[] = [
+const CATEGORY_OPTIONS: { value: IssueReportCategory; label: TextKey }[] = [
   { value: "BROKEN_EQUIPMENT", label: issueCategoryLabels.BROKEN_EQUIPMENT },
   { value: "FACILITY_REPAIR", label: issueCategoryLabels.FACILITY_REPAIR },
   { value: "SUPPLY_SHORTAGE", label: issueCategoryLabels.SUPPLY_SHORTAGE },
@@ -136,9 +140,12 @@ export default function ReportIssueModal({
   defaultOrganizationId,
   onSubmitted,
 }: ReportIssueModalProps) {
+  const t = useT();
   const { user } = useAuth();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [orgSearch, setOrgSearch] = useState("");
+  const [orgsFailed, setOrgsFailed] = useState(false);
+  const [orgsAttempt, setOrgsAttempt] = useState(0);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(
     defaultOrganizationId ? String(defaultOrganizationId) : "",
   );
@@ -179,6 +186,7 @@ export default function ReportIssueModal({
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   const stopCameraTracks = useCallback(() => {
     if (cameraStreamRef.current) {
@@ -256,16 +264,6 @@ export default function ReportIssueModal({
       }
     }, 0);
 
-    getOrganizations()
-      .then((orgs) => {
-        if (!cancelled) {
-          setOrganizations(orgs);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setOrganizations([]);
-      });
-
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -273,10 +271,31 @@ export default function ReportIssueModal({
   }, [isOpen, user, defaultOrganizationId]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    getOrganizations()
+      .then((orgs) => {
+        if (cancelled) return;
+        setOrganizations(orgs);
+        setOrgsFailed(false);
+      })
+      .catch(() => {
+        if (!cancelled) setOrgsFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, user, orgsAttempt]);
+
+  useEffect(() => {
     return () => {
       if (photoPreview) URL.revokeObjectURL(photoPreview);
     };
   }, [photoPreview]);
+
+  useEscapeKey(isOpen && !isOffline, () => {
+    if (!submitting) onClose();
+  });
 
   if (!isOpen || typeof document === "undefined") return null;
 
@@ -294,7 +313,7 @@ export default function ReportIssueModal({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setError("Please select a valid image file (JPG, PNG, or WebP).");
+      setError(t("Please select a valid image file (JPG, PNG, or WebP)."));
       return;
     }
     setError("");
@@ -307,7 +326,10 @@ export default function ReportIssueModal({
       setPhotoPreview(previewUrl);
       setCompressionStats(
         originalKB > compressedKB
-          ? `Optimized ${originalKB} KB -> ${compressedKB} KB`
+          ? t("Optimized {from} KB -> {to} KB", {
+              from: originalKB,
+              to: compressedKB,
+            })
           : `${compressedKB} KB`,
       );
     } finally {
@@ -334,7 +356,7 @@ export default function ReportIssueModal({
       !navigator.mediaDevices.getUserMedia
     ) {
       setError(
-        "Live camera is not available in this browser or requires HTTPS. Use Choose from Gallery instead.",
+        t("Live camera is not available in this browser or requires HTTPS. Use Choose from Gallery instead."),
       );
       return;
     }
@@ -357,7 +379,7 @@ export default function ReportIssueModal({
       setIsCameraOpen(true);
     } catch {
       setError(
-        "Could not access camera. Please allow camera permission or use Choose from Gallery instead.",
+        t("Could not access camera. Please allow camera permission or use Choose from Gallery instead."),
       );
     } finally {
       setIsStartingCamera(false);
@@ -367,7 +389,7 @@ export default function ReportIssueModal({
   const handleCaptureFromWebcam = async () => {
     const video = videoRef.current;
     if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
-      setError("Camera is still warming up. Please try capturing again.");
+      setError(t("Camera is still warming up. Please try capturing again."));
       return;
     }
 
@@ -403,13 +425,14 @@ export default function ReportIssueModal({
       setPhotoPreview(previewUrl);
       setCompressionStats(
         originalKB > compressedKB
-          ? `Optimized ${originalKB} KB -> ${compressedKB} KB`
+          ? t("Optimized {from} KB -> {to} KB", {
+              from: originalKB,
+              to: compressedKB,
+            })
           : `${compressedKB} KB`,
       );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to capture photo from camera.",
-      );
+    } catch {
+      setError(t("Failed to capture photo from camera."));
     } finally {
       setIsCompressing(false);
     }
@@ -432,28 +455,34 @@ export default function ReportIssueModal({
     }
   };
 
+  // The message is at the top of the form, the button at the bottom.
+  const showError = (text: string) => {
+    setError(text);
+    bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isOffline) {
-      setError("You are offline. Your entries are saved — reconnect to submit.");
+      showError(t("You are offline. Your entries are saved — reconnect to submit."));
       return;
     }
     setError("");
 
     if (!selectedOrgId) {
-      setError("Please select the organization where you spotted this issue.");
+      showError(t("Please select the organization where you spotted this issue."));
       return;
     }
     if (!title.trim() || !message.trim()) {
-      setError("Please provide a short title and description of the issue.");
+      showError(t("Please provide a short title and description of the issue."));
       return;
     }
     if (!reporterName.trim()) {
-      setError("Please enter your name so the organization knows who reported it.");
+      showError(t("Please enter your name so the organization knows who reported it."));
       return;
     }
     if (!user && !challengeAnswer.trim()) {
-      setError("Please answer the quick human verification question before submitting.");
+      showError(t("Please answer the quick human verification question before submitting."));
       return;
     }
 
@@ -477,7 +506,11 @@ export default function ReportIssueModal({
       setSubmittedReport(created);
       onSubmitted?.(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to submit issue report.");
+      showError(
+        err instanceof Error
+          ? translateServerText(t, err.message)
+          : t("Failed to submit issue report."),
+      );
       if (!user) {
         void loadChallenge();
       }
@@ -486,18 +519,24 @@ export default function ReportIssueModal({
     }
   };
 
+  // The server writes the question in English: "What is 3 + 4?"
+  const sum = challengeQuestion.match(/^What is (\d+) \+ (\d+)\?$/);
+  const shownQuestion = sum
+    ? t("What is {a} + {b}?", { a: sum[1], b: sum[2] })
+    : challengeQuestion || t(STANDARD_LOADER_LABEL);
+
   if (isOffline) {
     return null;
   }
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-[10050] flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+      <div {...popupProps(t("Report an Issue or Improvement"))} className="w-full sm:max-w-xl bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
         {/* Header */}
         <div className="flex items-center justify-between gap-2.5 px-4 py-3.5 sm:px-5 sm:py-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -506,22 +545,25 @@ export default function ReportIssueModal({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-lg font-extrabold leading-snug text-white">
-                Report an Issue or Improvement
+                {t("Report an Issue or Improvement")}
               </h2>
-              <p className="text-[11px] sm:text-xs text-emerald-100 leading-snug">
-                Snap a photo &amp; alert an organization directly — mobile &amp; web friendly
+              <p className="text-xs  text-emerald-100 leading-snug">
+                {t("Snap a photo & alert an organization directly — mobile & web friendly")}
               </p>
             </div>
           </div>
           <ModalCloseButton
             tone="inverse"
             onClick={onClose}
-            ariaLabel="Close modal"
+            ariaLabel={t("Close")}
           />
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4">
+        <div
+          ref={bodyRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-5 space-y-4"
+        >
           {submittedReport ? (
             <div className="py-6 text-center space-y-4">
               <div className="w-16 h-16 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
@@ -529,70 +571,83 @@ export default function ReportIssueModal({
               </div>
               <div>
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-2">
-                  Reference: {submittedReport.reference_code}
+                  {t("Reference: {code}", {
+                    code: submittedReport.reference_code,
+                  })}
                 </span>
                 <h3 className="text-xl font-extrabold text-slate-900">
-                  Issue Sent to {submittedReport.organization_name}
+                  {t("Issue Sent to {organization}", {
+                    organization: submittedReport.organization_name ?? "",
+                  })}
                 </h3>
                 <p className="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
-                  Thank you! The organization&apos;s administrators and platform governance team have been notified. Once verified, registered donors will also be able to see and help fix this issue.
+                  {t("Thank you! The organization's administrators and platform governance team have been notified. Once verified, registered donors will also be able to see and help fix this issue.")}
                 </p>
               </div>
               {user && (
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800 max-w-md mx-auto">
-                  You can track live verification and resolution updates anytime inside your{" "}
-                  <strong>My Reported Issues</strong> tab on your dashboard.
+                  <T
+                    text="You can track live verification and resolution updates anytime inside your {tab} tab on your dashboard."
+                    values={{ tab: <strong>{t("My Reported Issues")}</strong> }}
+                  />
                 </div>
               )}
               <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-2">
                 <button
                   type="button"
                   onClick={resetForm}
-                  className="px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
-                  Report Another Issue
+                  {t("Report Another Issue")}
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+                  className="btn btn-primary btn-fit"
                 >
-                  Done
+                  {t("Done")}
                 </button>
               </div>
             </div>
           ) : (
-            <form id="report-issue-form" onSubmit={handleSubmit} className="space-y-4">
+            <form id="report-issue-form" noValidate onSubmit={handleSubmit} className="space-y-4">
               {/* Role Badge */}
               {user ? (
                 <div className="flex items-center justify-between gap-2.5 px-3 py-2.5 sm:px-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
                   <div className="flex items-center gap-2 font-semibold min-w-0">
                     <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                     <span className="leading-snug break-words">
-                      Reporting as Verified{" "}
-                      {user.role === "DONOR"
-                        ? "Donor"
-                        : user.role === "ORG_ADMIN"
-                          ? "Org Admin"
-                          : "Admin"}{" "}
-                      ({user.username})
+                      {t(
+                        user.role === "DONOR"
+                          ? "Reporting as Verified Donor ({name})"
+                          : user.role === "ORG_ADMIN"
+                            ? "Reporting as Verified Org Admin ({name})"
+                            : "Reporting as Verified Admin ({name})",
+                        { name: user.username },
+                      )}
                     </span>
                   </div>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-white px-2.5 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap shrink-0">
-                    Fast-Track
+                  <span className="text-xs font-bold text-emerald-700 bg-white px-2.5 py-0.5 rounded-full border border-emerald-200 whitespace-nowrap shrink-0">
+                    {t("Fast-Track")}
                   </span>
                 </div>
               ) : (
                 <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                   <span>
-                    <strong>No account required.</strong> Reports go directly to the selected organization for verification before appearing to donors.
+                    <strong>{t("No account required.")}</strong>{" "}
+                    {t(
+                      "Reports go directly to the selected organization for verification before appearing to donors.",
+                    )}
                   </span>
                 </div>
               )}
 
               {error && (
-                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium"
+                >
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
                   <span>{error}</span>
                 </div>
@@ -601,7 +656,7 @@ export default function ReportIssueModal({
               {/* Step 1: Mobile-First Camera / Photo Capture */}
               <div className="space-y-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                  1. Attach Photo Evidence (Recommended)
+                  {t("1. Attach Photo Evidence (Recommended)")}
                 </label>
 
                 <input
@@ -635,7 +690,7 @@ export default function ReportIssueModal({
                         onClick={stopCamera}
                         className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-200 bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
                       >
-                        Cancel
+                        {t("Cancel")}
                       </button>
                       <button
                         type="button"
@@ -644,7 +699,7 @@ export default function ReportIssueModal({
                         className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-bold leading-none whitespace-nowrap text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 transition-colors cursor-pointer"
                       >
                         <Camera className="w-4 h-4" />
-                        <span>Capture Photo</span>
+                        <span>{t("Capture Photo")}</span>
                       </button>
                     </div>
                   </div>
@@ -653,12 +708,12 @@ export default function ReportIssueModal({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={photoPreview}
-                      alt="Issue preview"
+                      alt={t("Issue preview")}
                       className="w-full h-48 object-cover"
                     />
                     <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-[11px] font-semibold backdrop-blur-sm">
-                        {compressionStats || "Photo attached"}
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 text-white text-xs font-semibold backdrop-blur-sm">
+                        {compressionStats || t("Photo attached")}
                       </span>
                       <button
                         type="button"
@@ -668,9 +723,9 @@ export default function ReportIssueModal({
                           setPhotoFile(null);
                           setCompressionStats("");
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-red-600/90 hover:bg-red-700 text-white text-[11px] font-bold cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-red-600/90 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
                       >
-                        Remove
+                        {t("Remove")}
                       </button>
                     </div>
                   </div>
@@ -684,9 +739,9 @@ export default function ReportIssueModal({
                     >
                       <Camera className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
                       <span className="text-xs font-bold leading-tight">
-                        {isStartingCamera ? "Opening..." : "Take Photo"}
+                        {isStartingCamera ? t("Opening...") : t("Take Photo")}
                       </span>
-                      <span className="text-[10px] text-emerald-600 leading-tight">Camera / Webcam</span>
+                      <span className="text-xs text-emerald-600 leading-tight">{t("Camera / Webcam")}</span>
                     </button>
                     <button
                       type="button"
@@ -695,8 +750,8 @@ export default function ReportIssueModal({
                       className="flex flex-col items-center justify-center gap-1 py-3 px-2 sm:py-4 sm:px-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-center transition-colors cursor-pointer"
                     >
                       <Upload className="w-5 h-5 sm:w-6 sm:h-6 text-slate-500 shrink-0" />
-                      <span className="text-xs font-bold leading-tight">Choose Gallery</span>
-                      <span className="text-[10px] text-slate-500 leading-tight">Auto-compressed &lt;250KB</span>
+                      <span className="text-xs font-bold leading-tight">{t("Choose Gallery")}</span>
+                      <span className="text-xs text-slate-500 leading-tight">{t("Auto-compressed <250KB")}</span>
                     </button>
                   </div>
                 )}
@@ -705,7 +760,7 @@ export default function ReportIssueModal({
               {/* Step 2: Select Organization */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
-                  2. Target Organization *
+                  {t("2. Target Organization")} *
                 </label>
                 <div className="relative">
                   <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -713,7 +768,7 @@ export default function ReportIssueModal({
                     type="text"
                     value={orgSearch}
                     onChange={(e) => setOrgSearch(e.target.value)}
-                    placeholder="Filter organizations by name or district..."
+                    placeholder={t("Filter organizations by name or district...")}
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-t-xl border border-b-0 border-slate-300 bg-slate-50 text-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
@@ -723,20 +778,32 @@ export default function ReportIssueModal({
                   onChange={(e) => setSelectedOrgId(e.target.value)}
                   className="form-select rounded-t-none"
                 >
-                  <option value="">Select an organization…</option>
+                  <option value="">{t("Select an organization…")}</option>
                   {filteredOrgs.map((org) => (
                     <option key={org.id} value={org.id}>
                       {org.name} ({org.district})
                     </option>
                   ))}
                 </select>
+                {orgsFailed && organizations.length === 0 && (
+                  <p role="alert" className="text-xs text-rose-600">
+                    {t("The organizations could not be loaded.")}{" "}
+                    <button
+                      type="button"
+                      onClick={() => setOrgsAttempt((n) => n + 1)}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      {t("Try again")}
+                    </button>
+                  </p>
+                )}
               </div>
 
               {/* Step 3: Issue Details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Category *
+                    {t("Category")} *
                   </label>
                   <select
                     value={category}
@@ -745,14 +812,14 @@ export default function ReportIssueModal({
                   >
                     {CATEGORY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {t(opt.label)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Specific Ward / Location
+                    {t("Specific Ward / Location")}
                   </label>
                   <div className="relative">
                     <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -760,7 +827,7 @@ export default function ReportIssueModal({
                       type="text"
                       value={locationDetail}
                       onChange={(e) => setLocationDetail(e.target.value)}
-                      placeholder="e.g., OPD Waiting Area, Ward 4"
+                      placeholder={t("e.g., OPD Waiting Area, Ward 4")}
                       className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -769,7 +836,7 @@ export default function ReportIssueModal({
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Issue Title *
+                  {t("Issue Title")} *
                 </label>
                 <input
                   type="text"
@@ -777,22 +844,21 @@ export default function ReportIssueModal({
                   maxLength={180}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., 3 Broken Patient Wheelchairs Near Main Entrance"
+                  placeholder={t("e.g., 3 Broken Patient Wheelchairs Near Main Entrance")}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Describe What Needs Fixing or{" "}
-                  <span className="whitespace-nowrap">Improvement *</span>
+                  {t("Describe What Needs Fixing or Improvement")}{"\u00a0"}*
                 </label>
                 <textarea
                   required
                   rows={3}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Briefly explain what you observed and how it affects patients, students, or visitors..."
+                  placeholder={t("Briefly explain what you observed and how it affects patients, students, or visitors...")}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
                 />
               </div>
@@ -801,26 +867,26 @@ export default function ReportIssueModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Your Name *
+                    {t("Your Name")} *
                   </label>
                   <input
                     type="text"
                     required
                     value={reporterName}
                     onChange={(e) => setReporterName(e.target.value)}
-                    placeholder="Your full name"
+                    placeholder={t("Your full name")}
                     className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    Phone or Email (Optional)
+                    {t("Phone or Email (Optional)")}
                   </label>
                   <input
                     type="text"
                     value={reporterContact}
                     onChange={(e) => setReporterContact(e.target.value)}
-                    placeholder="07X-XXXXXXX or email"
+                    placeholder={t("07X-XXXXXXX or email")}
                     className="w-full px-3.5 py-2 text-sm rounded-xl border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   />
                 </div>
@@ -849,21 +915,21 @@ export default function ReportIssueModal({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5 min-w-0">
                       <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Anti-Bot Human Check</span>
+                      <span>{t("Anti-Bot Human Check")}</span>
                     </span>
                     <button
                       type="button"
                       onClick={() => void loadChallenge()}
                       disabled={loadingChallenge}
-                      className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                      className="text-xs font-semibold text-amber-700 hover:text-amber-900 disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <RefreshCw className="w-3 h-3 shrink-0" />
-                      <span>New Question</span>
+                      <span>{t("New Question")}</span>
                     </button>
                   </div>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                     <span className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-sm font-extrabold text-slate-900 whitespace-nowrap shrink-0 self-start sm:self-auto">
-                      {challengeQuestion || STANDARD_LOADER_LABEL}
+                      {shownQuestion}
                     </span>
                     <input
                       type="number"
@@ -871,7 +937,7 @@ export default function ReportIssueModal({
                       required
                       value={challengeAnswer}
                       onChange={(e) => setChallengeAnswer(e.target.value)}
-                      placeholder="Enter answer"
+                      placeholder={t("Enter answer")}
                       className="w-full sm:flex-1 min-w-0 px-3 py-2 text-sm rounded-lg border border-amber-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
@@ -884,29 +950,29 @@ export default function ReportIssueModal({
         {/* Footer Submit Bar */}
         {!submittedReport && (
           <div className="px-4 py-3 sm:px-5 sm:py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
-            <p className="text-[11px] leading-snug text-slate-500 hidden sm:block min-w-0 flex-1">
-              Auto-cleaned from server storage after resolution.
+            <p className="text-xs leading-snug text-slate-500 hidden sm:block min-w-0 flex-1">
+              {t("Auto-cleaned from server storage after resolution.")}
             </p>
             <div className="flex items-center gap-2.5 w-full sm:w-auto sm:justify-end shrink-0">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 sm:flex-initial min-w-0 inline-flex items-center justify-center h-10 px-3 sm:px-4 rounded-lg text-sm font-semibold border border-slate-200 sm:border-transparent bg-white sm:bg-transparent text-slate-600 hover:bg-slate-200/70 transition-colors cursor-pointer whitespace-nowrap"
+                className="btn btn-secondary btn-fit flex-1 sm:flex-initial min-w-0"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 type="submit"
                 form="report-issue-form"
                 disabled={submitting || isCompressing}
-                className="flex-[1.5] sm:flex-initial min-w-0 inline-flex items-center justify-center gap-1.5 sm:gap-2 h-10 px-3 sm:px-5 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                className="btn btn-primary btn-fit flex-[1.5] sm:flex-initial min-w-0"
               >
                 {submitting ? (
-                  <span>Sending...</span>
+                  <span>{t("Sending...")}</span>
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>Submit Issue Report</span>
+                    <span>{t("Submit Issue Report")}</span>
                   </>
                 )}
               </button>

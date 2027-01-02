@@ -6,16 +6,13 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
 spec:
+  tls:
+  - hosts: [needmap.rikili.org]
+    secretName: needmap-tls  # Created by k8s/https
   rules:
   - host: needmap.rikili.org
     http:
       paths:
-      - path: /metrics
-        pathType: Exact
-        backend:
-          service:
-            name: backend
-            port: {number: 8000}
       - path: /api
         pathType: Prefix
         backend:

@@ -3,19 +3,31 @@
 import { useState, useRef } from "react";
 import { UploadCloud, CheckCircle2, WifiOff } from "lucide-react";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
-import { isNetworkApiError } from "@/lib/api";
+import { isNetworkApiError, type Organization } from "@/lib/api";
 
 interface DocumentUploadFormProps {
-  onUpload: (file: File) => Promise<void>;
+  onUpload: (file: File, organizationId: number) => Promise<void>;
+  organizations: Organization[];
+  /** System admins pick the hospital. Hospital admins always use their own. */
+  canChooseOrganization: boolean;
 }
 
-export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps) {
+export default function DocumentUploadForm({
+  onUpload,
+  organizations,
+  canChooseOrganization,
+}: DocumentUploadFormProps) {
+  const [chosenId, setChosenId] = useState("");
   const [isDragging, setIsDragging] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { isOffline } = useNetworkStatus();
+
+  const organization = canChooseOrganization
+    ? organizations.find((org) => String(org.id) === chosenId)
+    : organizations[0];
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -53,12 +65,20 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
 
   const handleSubmit = async () => {
     if (!file || isOffline) return;
+    if (!organization) {
+      setError(
+        canChooseOrganization
+          ? "Please select the organization this document belongs to."
+          : "No organization found for your account.",
+      );
+      return;
+    }
 
     setIsUploading(true);
     setError(null);
 
     try {
-      await onUpload(file);
+      await onUpload(file, organization.id);
       setFile(null);
       if (inputRef.current) {
         inputRef.current.value = "";
@@ -84,6 +104,40 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
       <p className="text-xs text-slate-500 mb-3">
         Upload a PDF document containing your organization&apos;s needs. Our AI will extract and categorize items automatically.
       </p>
+
+      <div className="mb-3">
+        <label htmlFor="document-organization" className="form-label">
+          Organization <span className="text-red-500">*</span>
+        </label>
+        {canChooseOrganization ? (
+          <select
+            id="document-organization"
+            value={chosenId}
+            onChange={(e) => {
+              setChosenId(e.target.value);
+              setError(null);
+            }}
+            disabled={isUploading}
+            className="form-select"
+          >
+            <option value="">Select organization…</option>
+            {organizations.map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.name}
+                {org.district ? ` — ${org.district}` : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            id="document-organization"
+            type="text"
+            readOnly
+            value={organization?.name ?? "No organization assigned"}
+            className="form-input w-full bg-gray-50 text-gray-800 cursor-default"
+          />
+        )}
+      </div>
 
       <div
         onDragOver={handleDragOver}
@@ -111,7 +165,7 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
           <div className="flex flex-col items-center gap-1.5">
             <CheckCircle2 className="w-8 h-8 text-emerald-600" />
             <p className="text-xs font-semibold text-slate-900">{file.name}</p>
-            <p className="text-[11px] text-slate-500 tabular-nums">
+            <p className="text-xs text-slate-500 tabular-nums">
               {(file.size / 1024 / 1024).toFixed(2)} MB
             </p>
           </div>
@@ -121,7 +175,7 @@ export default function DocumentUploadForm({ onUpload }: DocumentUploadFormProps
             <p className="text-xs font-semibold text-slate-800">
               Drop your PDF here or click to browse
             </p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Only PDF files are supported
             </p>
           </div>

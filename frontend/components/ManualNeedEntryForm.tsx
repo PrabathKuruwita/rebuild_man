@@ -12,6 +12,8 @@ import { useAuth } from "@/lib/AuthContext";
 import StandardLoader from "@/components/StandardLoader";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
 import ModalCloseButton from "@/components/ModalCloseButton";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface ManualNeedEntryFormProps {
   onClose: () => void;
@@ -148,6 +150,10 @@ export default function ManualNeedEntryForm({
     }
   }
 
+  useEscapeKey(true, () => {
+    if (!submitting) onClose();
+  });
+
   const priorityConfig = {
     CRITICAL: {
       dot: "bg-red-500",
@@ -172,13 +178,13 @@ export default function ManualNeedEntryForm({
   return (
     /* Backdrop */
     <div
-      className="fixed inset-0 z-[1100] flex items-center justify-end bg-black/40"
+      className="fixed inset-0 z-[1100] flex items-center justify-end bg-slate-900/50"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       {/* Slide-in panel from the right */}
-      <div className="h-full w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden animate-slide-in-right">
+      <div {...popupProps("Add Need Manually")} className="h-full w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden animate-slide-in-right">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-primary to-teal-700">
           <div>

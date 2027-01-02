@@ -4,6 +4,8 @@ import { useState } from "react";
 import { NeedItem, updateNeed, unitLabels } from "@/lib/api";
 import SuccessCheckmark from "@/components/SuccessCheckmark";
 import ModalCloseButton from "@/components/ModalCloseButton";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface EditNeedModalProps {
   need: NeedItem;
@@ -48,6 +50,10 @@ export default function EditNeedModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  useEscapeKey(true, () => {
+    if (!submitting && !success) onClose();
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -100,17 +106,17 @@ export default function EditNeedModal({
 
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-center justify-end bg-black/40"
+      className="fixed inset-0 z-[2000] flex items-center justify-end bg-slate-900/50"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="h-full w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden">
+      <div {...popupProps("Edit Need")} className="h-full w-full max-w-lg bg-white shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-indigo-600 to-indigo-700">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-gradient-to-r from-primary to-teal-700">
           <div>
             <h2 className="text-lg font-semibold text-white">Edit Need</h2>
-            <p className="text-indigo-200 text-sm mt-0.5">
+            <p className="text-teal-100 text-sm mt-0.5">
               Update the details for this need item
             </p>
           </div>

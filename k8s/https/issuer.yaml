@@ -1,0 +1,14 @@
+# Free certificates from Let's Encrypt, renewed automatically by cert-manager
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: needmap-letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: needmap-letsencrypt-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

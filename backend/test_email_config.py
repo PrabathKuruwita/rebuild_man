@@ -36,7 +36,7 @@ def check_email_configuration():
             if recipient:
                 try:
                     send_mail(
-                        subject="NeedTracker Email Service Test",
+                        subject="NeedMap Email Service Test",
                         message="Congratulations! Your deployed email service configuration is working correctly.",
                         from_email=settings.DEFAULT_FROM_EMAIL,
                         recipient_list=[recipient],

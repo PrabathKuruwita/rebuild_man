@@ -136,7 +136,7 @@ def save(self, *args, **kwargs):
 
 ### To Access Full Dashboard
 1. **Logout** from frontend (http://localhost:3000)
-2. **Login again** with admin / Admin@1234
+2. **Login again** with admin / <DEFAULT_ADMIN_PASSWORD>
 3. **Verify** you see full dashboard with Create Organization button
 
 ### Why Logout/Login?

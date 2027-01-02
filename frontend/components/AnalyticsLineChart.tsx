@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { Activity } from "lucide-react";
 import { useTheme } from "@/lib/ThemeContext";
+import { msg, useT, type TextKey } from "@/lib/i18n";
 
 interface ChartData {
   month: string;
@@ -38,20 +39,36 @@ interface CustomTooltipProps {
   label?: string;
 }
 
+const MONTHS: TextKey[] = [
+  msg("Jan"),
+  msg("Feb"),
+  msg("Mar"),
+  msg("Apr"),
+  msg("May"),
+  msg("Jun"),
+  msg("Jul"),
+  msg("Aug"),
+  msg("Sep"),
+  msg("Oct"),
+  msg("Nov"),
+  msg("Dec"),
+];
+
 const emptySubscribe = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
 const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
+  const t = useT();
   if (active && payload && payload.length) {
     return (
       <div className="bg-white p-2.5 rounded-lg shadow-sm border border-slate-200 min-w-[155px]">
         <div className="flex items-center justify-between mb-1.5 border-b border-slate-100 pb-1">
-          <p className="font-label text-slate-500 text-[11px] font-semibold uppercase">
+          <p className="font-label text-slate-500 text-xs font-semibold uppercase">
             {label}
           </p>
-          <span className="text-[10px] font-semibold text-primary bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/70 uppercase">
-            Units
+          <span className="text-xs font-semibold text-primary bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/70 uppercase">
+            {t("Units")}
           </span>
         </div>
         {payload.map((entry, index: number) => (
@@ -68,9 +85,9 @@ const CustomTooltip = ({ active, payload, label }: CustomTooltipProps) => {
             </span>
             <span className="font-semibold text-xs text-slate-900 ml-3 whitespace-nowrap tabular-nums">
               {typeof entry.value === "number"
-                ? `${entry.value.toLocaleString()} ${
-                    entry.value === 1 ? "unit" : "units"
-                  }`
+                ? t(entry.value === 1 ? "{n} unit" : "{n} units", {
+                    n: entry.value.toLocaleString(),
+                  })
                 : itemValueText(entry.value)}
             </span>
           </div>
@@ -88,10 +105,11 @@ function itemValueText(value: number | string | undefined): string {
 
 export default function AnalyticsLineChart({
   data,
-  title = "Donation Volume Trends",
+  title,
   subtitle,
   compact = false,
 }: AnalyticsLineChartProps) {
+  const t = useT();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const isMounted = useSyncExternalStore(
@@ -112,7 +130,10 @@ export default function AnalyticsLineChart({
     );
   }
 
-  const chartData = data || [];
+  const chartData = (data || []).map((item) => {
+    const month = MONTHS.find((name) => name === item.month);
+    return month ? { ...item, month: t(month) } : item;
+  });
   const hasActivity =
     chartData.length > 0 &&
     chartData.some((d) => (d.donations || 0) > 0 || (d.fulfilled || 0) > 0);
@@ -123,17 +144,17 @@ export default function AnalyticsLineChart({
         {!compact && (
           <div className="mb-4">
             <h3 className="font-semibold text-slate-900 text-base truncate">
-              {title}
+              {title ?? t("Donation Volume Trends")}
             </h3>
             {subtitle && (
               <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
             )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
-                Metric: Donations
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+                {t("Metric: Donations")}
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
-                Last 6 Months
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
+                {t("Last 6 Months")}
               </span>
             </div>
           </div>
@@ -147,10 +168,10 @@ export default function AnalyticsLineChart({
             <Activity className="text-slate-400 w-4 h-4" />
           </div>
           <h4 className="font-semibold text-slate-800 text-xs sm:text-sm mb-0.5 text-center">
-            No Donation Activity Yet
+            {t("No Donation Activity Yet")}
           </h4>
           <p className="text-xs text-slate-500 text-center">
-            Wait for donations to start charting trends.
+            {t("Wait for donations to start charting trends.")}
           </p>
         </div>
       </div>
@@ -162,56 +183,56 @@ export default function AnalyticsLineChart({
       {compact ? (
         <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
-              Metric: Units Pledged vs Fulfilled
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
+              {t("Metric: Units Pledged vs Fulfilled")}
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
-              Last 6 Months
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider whitespace-nowrap">
+              {t("Last 6 Months")}
             </span>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600 shrink-0 whitespace-nowrap">
+          <div className="flex items-center gap-3 text-xs font-semibold text-slate-600 shrink-0 whitespace-nowrap">
             <span className="flex items-center gap-1.5">
               <span className="w-3.5 h-[2.5px] rounded-full bg-[#6366f1] inline-block" />
-              Pledged
+              {t("Pledged")}
             </span>
             <span className="flex items-center gap-1.5">
               <span
                 className="w-3.5 h-[2.5px] rounded-full inline-block"
                 style={{ backgroundColor: "var(--color-primary, #0d9488)" }}
               />
-              Fulfilled
+              {t("Fulfilled")}
             </span>
           </div>
         </div>
       ) : (
         <div className="mb-4">
           <h3 className="font-semibold text-slate-900 text-base truncate">
-            {title}
+            {title ?? t("Donation Volume Trends")}
           </h3>
           {subtitle && (
             <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
           )}
           <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center flex-wrap gap-1.5">
-              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
-                Metric: Donations
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+                {t("Metric: Donations")}
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
-                Last 6 Months
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
+                {t("Last 6 Months")}
               </span>
             </div>
 
-            <div className="flex items-center flex-wrap gap-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 w-fit text-[11px] font-semibold text-slate-600">
+            <div className="flex items-center flex-wrap gap-3 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 w-fit text-xs font-semibold text-slate-600">
               <span className="flex items-center gap-1.5">
                 <span className="w-3.5 h-[2.5px] rounded-full bg-[#6366f1] inline-block" />
-                Pledged Donations
+                {t("Pledged Donations")}
               </span>
               <span className="flex items-center gap-1.5">
                 <span
                   className="w-3.5 h-[2.5px] rounded-full inline-block"
                   style={{ backgroundColor: "var(--color-primary, #0d9488)" }}
                 />
-                Fulfilled Donations
+                {t("Fulfilled Donations")}
               </span>
             </div>
           </div>
@@ -243,7 +264,7 @@ export default function AnalyticsLineChart({
               }}
               dy={6}
               label={{
-                value: "Month",
+                value: t("Month"),
                 position: "insideBottom",
                 offset: -12,
                 style: {
@@ -266,7 +287,7 @@ export default function AnalyticsLineChart({
                 value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value)
               }
               label={{
-                value: "Units",
+                value: t("Units"),
                 angle: -90,
                 position: "insideLeft",
                 offset: 2,
@@ -290,7 +311,7 @@ export default function AnalyticsLineChart({
             <Line
               type="linear"
               dataKey="fulfilled"
-              name="Fulfilled Donations"
+              name={t("Fulfilled Donations")}
               stroke="var(--color-primary, #0d9488)"
               strokeWidth={2}
               dot={{
@@ -309,7 +330,7 @@ export default function AnalyticsLineChart({
             <Line
               type="linear"
               dataKey="donations"
-              name="Pledged Donations"
+              name={t("Pledged Donations")}
               stroke="#6366f1"
               strokeWidth={2}
               dot={{

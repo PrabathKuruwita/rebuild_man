@@ -13,9 +13,11 @@ import {
   receiveDonation,
   isNetworkApiError,
   sortSectionsByName,
+  unitLabels,
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import SearchBar from "@/components/SearchBar";
 import ModalCloseButton from "@/components/ModalCloseButton";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
@@ -35,6 +37,10 @@ import {
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PieChart, Pie, Cell, Tooltip } from "recharts";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
+
+const unitName = (unit: string | undefined) => unitLabels[unit as NeedItem["unit"]] ?? "Units";
 
 interface DonationDialogState {
   isOpen: boolean;
@@ -59,12 +65,12 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
     const data = payload[0].payload;
     return (
       <div className="bg-slate-950 text-white px-3 py-2 rounded-xl shadow-md border border-slate-800 text-xs">
-        <p className="font-semibold text-[11px]">{data.name}</p>
-        <p className="mt-1 text-[11px]">
+        <p className="font-semibold text-xs">{data.name}</p>
+        <p className="mt-1 text-xs">
           Value:{" "}
           <span className="font-bold">{data.value.toLocaleString()}</span>
         </p>
-        <p className="text-[11px]">
+        <p className="text-xs">
           Share: <span className="font-bold">{data.percentage}%</span>
         </p>
       </div>
@@ -511,6 +517,26 @@ function DonationsContent() {
     }
   };
 
+  const handleCloseConfirmDialog = () => {
+    setConfirmDialog({
+      isOpen: false,
+      type: null,
+      donationId: null,
+      donationDetails: null,
+    });
+  };
+
+  useEscapeKey(selectedDonation !== null, handleCloseViewDialog);
+  useEscapeKey(confirmDialog.isOpen, () => {
+    if (confirming !== null || cancelling !== null || receiving !== null) return;
+    if (isReasonStep) {
+      setIsReasonStep(false);
+      setCancelErrors({});
+    } else {
+      handleCloseConfirmDialog();
+    }
+  });
+
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "CONFIRMED":
@@ -676,6 +702,19 @@ function DonationsContent() {
     );
   }
 
+  if (error && donations.length === 0) {
+    return (
+      <LoadErrorState
+        message={error}
+        onRetry={async () => {
+          setIsLoading(true);
+          await fetchDonations();
+          setIsLoading(false);
+        }}
+      />
+    );
+  }
+
   if (user?.role !== "ORG_ADMIN") {
     return (
       <div className="min-h-screen bg-gray-50 py-12 px-4">
@@ -697,8 +736,8 @@ function DonationsContent() {
     const needName = needsMap.get(donation.need_item)?.name || "Unknown Need";
 
     return (
-      <div className="fixed inset-0 bg-slate-900/40 flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-8 z-[1100] w-screen h-screen">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-lg w-full max-h-[85vh] my-auto shrink-0 flex flex-col overflow-hidden">
+      <div className="fixed inset-0 bg-slate-900/50 flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-8 z-[1100] w-screen h-screen">
+        <div {...popupProps("Pledge Details")} className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full max-h-[85vh] my-auto shrink-0 flex flex-col overflow-hidden">
           <div className="flex justify-between items-center px-5 py-3.5 border-b border-slate-200 bg-slate-50 shrink-0">
             <h3 className="text-sm font-semibold text-slate-900">Pledge Details</h3>
             <ModalCloseButton onClick={handleCloseViewDialog} />
@@ -730,7 +769,7 @@ function DonationsContent() {
                 Quantity
               </span>
               <span className="sm:col-span-2 text-gray-900 text-sm break-words">
-                {donation.quantity} {donation.need_item_detail?.unit || "UNIT"}
+                {donation.quantity} {unitName(donation.need_item_detail?.unit)}
               </span>
             </div>
 
@@ -1018,8 +1057,8 @@ function DonationsContent() {
 
     if (isReasonStep && !isConfirm) {
       return (
-        <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-50 px-4">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-md w-full p-5">
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-[1100] px-4">
+          <div {...popupProps("Reason for Cancellation")} className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5">
             <div className="flex items-center justify-center mb-3">
               <div className="w-10 h-10 rounded-lg bg-rose-50 border border-rose-200 flex items-center justify-center">
                 <XCircle className="text-rose-600" size={20} />
@@ -1037,7 +1076,7 @@ function DonationsContent() {
             <div className="mb-3">
               <label
                 htmlFor="admin-cancel-reason"
-                className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
+                className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
               >
                 Cancellation Reason
                 <RequiredAsterisk />
@@ -1104,7 +1143,7 @@ function DonationsContent() {
               <div className="mb-4">
                 <label
                   htmlFor="admin-cancel-other"
-                  className="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
+                  className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5"
                 >
                   Please specify
                   <RequiredAsterisk />
@@ -1165,7 +1204,7 @@ function DonationsContent() {
               <button
                 type="button"
                 onClick={handleCancelApprove}
-                className="flex-1 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                className="btn btn-delete btn-fit flex-1"
                 disabled={cancelling !== null}
               >
                 {cancelling !== null ? "Cancelling..." : "Submit"}
@@ -1179,8 +1218,8 @@ function DonationsContent() {
     const isReceive = confirmDialog.type === "receive";
 
     return (
-      <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-[1100] px-4">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-lg max-w-md w-full p-5">
+      <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-[1100] px-4">
+        <div {...popupProps("Confirm change")} className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-5">
           <div className="flex items-center justify-center mb-3">
             <div
               className={`w-10 h-10 rounded-lg border flex items-center justify-center ${
@@ -1228,7 +1267,7 @@ function DonationsContent() {
             <div className="flex justify-between gap-2">
               <span className="text-slate-500">Quantity:</span>
               <span className="text-slate-900 font-semibold tabular-nums">
-                {donation.quantity} {donation.need_item_detail?.unit || "units"}
+                {donation.quantity} {unitName(donation.need_item_detail?.unit)}
               </span>
             </div>
             <div className="flex justify-between gap-2">
@@ -1254,12 +1293,12 @@ function DonationsContent() {
                     This request (
                     <strong>
                       {donation.quantity}{" "}
-                      {donation.need_item_detail?.unit || "units"}
+                      {unitName(donation.need_item_detail?.unit)}
                     </strong>
                     ) exceeds the remaining needed quantity of{" "}
                     <strong>
                       {remainingNeeded}{" "}
-                      {donation.need_item_detail?.unit || "units"}
+                      {unitName(donation.need_item_detail?.unit)}
                     </strong>
                     . How would you like to handle this?
                   </p>
@@ -1277,14 +1316,14 @@ function DonationsContent() {
                         Confirm remaining needed only (
                         <strong>
                           {remainingNeeded}{" "}
-                          {donation.need_item_detail?.unit || "units"}
+                          {unitName(donation.need_item_detail?.unit)}
                         </strong>
                         )
-                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                        <span className="block text-xs text-slate-500 mt-0.5">
                           Split and auto-cancel the surplus of{" "}
                           <strong>
                             {donation.quantity - remainingNeeded}{" "}
-                            {donation.need_item_detail?.unit || "units"}
+                            {unitName(donation.need_item_detail?.unit)}
                           </strong>
                           .
                         </span>
@@ -1303,10 +1342,10 @@ function DonationsContent() {
                         Confirm full amount (
                         <strong>
                           {donation.quantity}{" "}
-                          {donation.need_item_detail?.unit || "units"}
+                          {unitName(donation.need_item_detail?.unit)}
                         </strong>
                         )
-                        <span className="block text-[11px] text-slate-500 mt-0.5">
+                        <span className="block text-xs text-slate-500 mt-0.5">
                           Accept full pledge and allow over-allocation.
                         </span>
                       </span>
@@ -1319,7 +1358,7 @@ function DonationsContent() {
                   Confirming this request will accept the full pledge of{" "}
                   <strong>
                     {donation.quantity}{" "}
-                    {donation.need_item_detail?.unit || "units"}
+                    {unitName(donation.need_item_detail?.unit)}
                   </strong>{" "}
                   and result in over-allocation.
                 </p>
@@ -1330,14 +1369,7 @@ function DonationsContent() {
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() =>
-                setConfirmDialog({
-                  isOpen: false,
-                  type: null,
-                  donationId: null,
-                  donationDetails: null,
-                })
-              }
+              onClick={handleCloseConfirmDialog}
               className="flex-1 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 text-xs font-semibold transition-colors cursor-pointer"
               disabled={
                 confirming !== null || cancelling !== null || receiving !== null
@@ -1535,7 +1567,7 @@ function DonationsContent() {
                   }`}
                 >
                   {status}
-                  <span className="ml-1.5 text-[11px] tabular-nums opacity-80">({count})</span>
+                  <span className="ml-1.5 text-xs tabular-nums opacity-80">({count})</span>
                 </button>
               );
             },
@@ -1555,7 +1587,7 @@ function DonationsContent() {
 
         {/* Filter dropdowns toolbar */}
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 w-full xl:w-auto shrink-0">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 shrink-0">
+          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 shrink-0">
             <Filter size={13} className="text-slate-400" />
             <span>Filter:</span>
           </div>
@@ -1692,7 +1724,7 @@ function DonationsContent() {
                                     <div className="flex items-center gap-1.5">
                                       {getStatusIcon("FULFILLED")}
                                       <span
-                                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${getStatusBadge("FULFILLED")}`}
+                                        className={`px-2 py-0.5 rounded-md text-xs font-semibold ${getStatusBadge("FULFILLED")}`}
                                       >
                                         FULFILLED
                                       </span>
@@ -1728,21 +1760,21 @@ function DonationsContent() {
                                     className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {needItem?.quantity_required
-                                      ? `${needItem.quantity_required} ${needItem.unit || "UNIT"}`
+                                      ? `${needItem.quantity_required} ${unitName(needItem.unit)}`
                                       : "-"}
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
                                     className="px-3 py-2.5 text-xs text-primary font-semibold align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
-                                    {`${totalQuantity} ${needItem?.unit || "UNIT"}`}
+                                    {`${totalQuantity} ${unitName(needItem?.unit)}`}
                                   </td>
                                   <td
                                     rowSpan={rowSpan}
                                     className="px-3 py-2.5 text-xs text-emerald-700 font-semibold align-middle bg-white border-b border-slate-200 tabular-nums"
                                   >
                                     {needItem?.quantity_confirmed !== undefined
-                                      ? `${needItem.quantity_confirmed} ${needItem.unit || "UNIT"}`
+                                      ? `${needItem.quantity_confirmed} ${unitName(needItem.unit)}`
                                       : "-"}
                                   </td>
                                   <td
@@ -1758,7 +1790,7 @@ function DonationsContent() {
                                     }`}
                                   >
                                     {needItem
-                                      ? `${Math.max(0, (needItem.quantity_required || 0) - (needItem.quantity_confirmed || 0))} ${needItem.unit || "UNIT"}`
+                                      ? `${Math.max(0, (needItem.quantity_required || 0) - (needItem.quantity_confirmed || 0))} ${unitName(needItem.unit)}`
                                       : "-"}
                                   </td>
                                 </>
@@ -1766,12 +1798,12 @@ function DonationsContent() {
                               <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                                 <div>
                                   {donation.quantity}{" "}
-                                  {donation.need_item_detail?.unit || "units"}
+                                  {unitName(donation.need_item_detail?.unit)}
                                 </div>
                               </td>
                               <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
                                 <span
-                                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
+                                  className={`px-2 py-0.5 rounded-md text-xs font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
                                 >
                                   {donation.donor_type === "private"
                                     ? "Private"
@@ -1789,7 +1821,7 @@ function DonationsContent() {
                                   ? donation.donor_email
                                   : donation.organization_email ||
                                     donation.government_email) && (
-                                  <div className="text-slate-500 text-[11px] mt-0.5">
+                                  <div className="text-slate-500 text-xs mt-0.5">
                                     {donation.donor_type === "private"
                                       ? donation.donor_email
                                       : donation.organization_email ||
@@ -1808,7 +1840,7 @@ function DonationsContent() {
                                 <button
                                   type="button"
                                   onClick={() => setViewDialog(donation)}
-                                  className="h-7 px-2.5 text-[11px] font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
+                                  className="h-7 px-2.5 text-xs font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
                                 >
                                   View
                                 </button>
@@ -1827,7 +1859,7 @@ function DonationsContent() {
                             <div className="flex items-center gap-1.5">
                               {getStatusIcon(displayStatus)}
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${getStatusBadge(displayStatus)}`}
+                                className={`px-2 py-0.5 rounded-md text-xs font-semibold ${getStatusBadge(displayStatus)}`}
                               >
                                 {displayStatus}
                               </span>
@@ -1852,19 +1884,19 @@ function DonationsContent() {
                           </td>
                           <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)?.quantity_required
-                              ? `${needsMap.get(donation.need_item)?.quantity_required} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
+                              ? `${needsMap.get(donation.need_item)?.quantity_required} ${unitName(needsMap.get(donation.need_item)?.unit)}`
                               : "-"}
                           </td>
                           <td className="px-3 py-2.5 text-xs text-primary font-semibold align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)
                               ?.quantity_received !== undefined
-                              ? `${needsMap.get(donation.need_item)?.quantity_received} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
+                              ? `${needsMap.get(donation.need_item)?.quantity_received} ${unitName(needsMap.get(donation.need_item)?.unit)}`
                               : "-"}
                           </td>
                           <td className="px-3 py-2.5 text-xs text-emerald-700 font-semibold align-middle border-b border-slate-200 tabular-nums">
                             {needsMap.get(donation.need_item)
                               ?.quantity_confirmed !== undefined
-                              ? `${needsMap.get(donation.need_item)?.quantity_confirmed} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
+                              ? `${needsMap.get(donation.need_item)?.quantity_confirmed} ${unitName(needsMap.get(donation.need_item)?.unit)}`
                               : "-"}
                           </td>
                           <td
@@ -1881,18 +1913,18 @@ function DonationsContent() {
                             }`}
                           >
                             {needsMap.get(donation.need_item)
-                              ? `${Math.max(0, (needsMap.get(donation.need_item)?.quantity_required || 0) - (needsMap.get(donation.need_item)?.quantity_confirmed || 0))} ${needsMap.get(donation.need_item)?.unit || "UNIT"}`
+                              ? `${Math.max(0, (needsMap.get(donation.need_item)?.quantity_required || 0) - (needsMap.get(donation.need_item)?.quantity_confirmed || 0))} ${unitName(needsMap.get(donation.need_item)?.unit)}`
                               : "-"}
                           </td>
                           <td className="px-3 py-2.5 text-xs text-slate-900 font-medium align-middle border-b border-slate-200 tabular-nums">
                             <div>
                               {donation.quantity}{" "}
-                              {donation.need_item_detail?.unit || "units"}
+                              {unitName(donation.need_item_detail?.unit)}
                             </div>
                           </td>
                           <td className="px-3 py-2.5 text-xs align-middle border-b border-slate-200">
                             <span
-                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
+                              className={`px-2 py-0.5 rounded-md text-xs font-semibold inline-block border ${donation.donor_type === "private" ? "bg-slate-100 text-slate-700 border-slate-200" : "bg-teal-50 text-primary border-teal-200/70"}`}
                             >
                               {donation.donor_type === "private"
                                 ? "Private"
@@ -1910,7 +1942,7 @@ function DonationsContent() {
                               ? donation.donor_email
                               : donation.organization_email ||
                                 donation.government_email) && (
-                              <div className="text-slate-500 text-[11px] mt-0.5">
+                              <div className="text-slate-500 text-xs mt-0.5">
                                 {donation.donor_type === "private"
                                   ? donation.donor_email
                                   : donation.organization_email ||
@@ -1930,7 +1962,7 @@ function DonationsContent() {
                               <button
                                 type="button"
                                 onClick={() => setViewDialog(donation)}
-                                className="h-7 px-2.5 text-[11px] font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
+                                className="h-7 px-2.5 text-xs font-semibold leading-none whitespace-nowrap bg-primary hover:bg-teal-700 text-white rounded-md inline-flex items-center justify-center transition-colors cursor-pointer"
                               >
                                 View
                               </button>
@@ -1940,7 +1972,7 @@ function DonationsContent() {
                                     type="button"
                                     onClick={() => handleConfirm(donation.id)}
                                     disabled={confirming === donation.id}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {confirming === donation.id
                                       ? "Confirming..."
@@ -1950,7 +1982,7 @@ function DonationsContent() {
                                     type="button"
                                     onClick={() => handleCancel(donation.id)}
                                     disabled={cancelling === donation.id}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {cancelling === donation.id
                                       ? "Cancelling..."
@@ -1964,7 +1996,7 @@ function DonationsContent() {
                                     type="button"
                                     onClick={() => handleReceive(donation.id)}
                                     disabled={receiving === donation.id}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-teal-50 hover:bg-teal-100 text-primary border border-teal-200/70 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-semibold bg-teal-50 hover:bg-teal-100 text-primary border border-teal-200/70 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {receiving === donation.id
                                       ? "Receiving..."
@@ -1974,7 +2006,7 @@ function DonationsContent() {
                                     type="button"
                                     onClick={() => handleCancel(donation.id)}
                                     disabled={cancelling === donation.id}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+                                    className="px-2.5 py-1 text-xs font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
                                   >
                                     {cancelling === donation.id
                                       ? "Cancelling..."
@@ -2054,12 +2086,12 @@ function DonationsContent() {
                 <div className="min-w-0">
                   <div className={`text-xs font-semibold tracking-wide ${titleColors[status]}`}>
                     {status}
-                    <span className="ml-1 text-[11px] font-medium opacity-80">
+                    <span className="ml-1 text-xs font-medium opacity-80">
                       Requests
                     </span>
                   </div>
                   <div
-                    className={`text-[11px] mt-0.5 font-medium opacity-85 ${titleColors[status]}`}
+                    className={`text-xs mt-0.5 font-medium opacity-85 ${titleColors[status]}`}
                   >
                     Total: {totalQuantity} units
                   </div>
@@ -2124,10 +2156,10 @@ function DonationsContent() {
                 Needs Fulfillment Overview
               </h3>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
+                <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
                   Metric: Needs
                 </span>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
                   {activeChartSectionName}
                 </span>
               </div>
@@ -2172,7 +2204,7 @@ function DonationsContent() {
                         duration={900}
                       />
                     </span>
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
                       Fulfilled
                     </span>
                   </div>
@@ -2193,7 +2225,7 @@ function DonationsContent() {
                         <p className="text-xs font-semibold text-slate-700 leading-tight">
                           {entry.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 font-semibold mt-0.5 tabular-nums">
+                        <p className="text-xs text-slate-500 font-semibold mt-0.5 tabular-nums">
                           {entry.value} {entry.value === 1 ? "need" : "needs"} (
                           {entry.percentage}%)
                         </p>
@@ -2201,7 +2233,7 @@ function DonationsContent() {
                     </div>
                   ))}
                   <div className="pt-1.5 px-1 border-t border-slate-200 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-xs text-slate-500 font-medium">
                       Total Created Needs
                     </span>
                     <span className="text-xs font-semibold text-slate-800 tabular-nums">
@@ -2230,10 +2262,10 @@ function DonationsContent() {
                 Quantity Fulfillment Overview
               </h3>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
+                <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold uppercase rounded border border-teal-200/70 tracking-wide">
                   Metric: Units
                 </span>
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
                   {activeChartSectionName}
                 </span>
               </div>
@@ -2278,7 +2310,7 @@ function DonationsContent() {
                         duration={900}
                       />
                     </span>
-                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mt-1">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">
                       Received
                     </span>
                   </div>
@@ -2299,7 +2331,7 @@ function DonationsContent() {
                         <p className="text-xs font-semibold text-slate-700 leading-tight">
                           {entry.name}
                         </p>
-                        <p className="text-[11px] text-slate-500 font-semibold mt-0.5 tabular-nums">
+                        <p className="text-xs text-slate-500 font-semibold mt-0.5 tabular-nums">
                           {entry.value.toLocaleString()} units (
                           {entry.percentage}%)
                         </p>
@@ -2307,7 +2339,7 @@ function DonationsContent() {
                     </div>
                   ))}
                   <div className="pt-1.5 px-1 border-t border-slate-200 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-xs text-slate-500 font-medium">
                       Total Required Qty
                     </span>
                     <span className="text-xs font-semibold text-slate-800 tabular-nums">

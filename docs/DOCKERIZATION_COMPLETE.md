@@ -45,7 +45,7 @@ docker-compose up --build
 - Backend: http://localhost:8000
 - Admin: http://localhost:8000/admin
 
-**Login:** admin / Admin@1234
+**Login:** admin / <DEFAULT_ADMIN_PASSWORD>
 
 ### Option 2: Manual (Local Development)
 ```powershell
@@ -215,7 +215,7 @@ After running `docker-compose up --build`, verify:
 - [ ] **Backend responding**: `curl http://localhost:8000/api/organizations/` returns 200
 - [ ] **Frontend accessible**: `curl http://localhost:3000` returns HTML
 - [ ] **Frontend loads**: Browser at http://localhost:3000 shows login page
-- [ ] **Login works**: admin / Admin@1234 successful
+- [ ] **Login works**: admin / <DEFAULT_ADMIN_PASSWORD> successful
 - [ ] **Dashboard correct**: Shows full admin dashboard with 4 stat cards
 - [ ] **Can create org**: "Create Organization" button works
 - [ ] **Database persists**: Data survives container restart

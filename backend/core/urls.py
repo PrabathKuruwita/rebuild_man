@@ -1,7 +1,7 @@
 from django.urls import path, include, re_path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
+    TokenBlacklistView,
     TokenRefreshView,
 )
 
@@ -49,8 +49,8 @@ urlpatterns = [
     re_path(r'^auth/register/?$', RegisterView.as_view(), name='auth_register'),
     re_path(r'^auth/register-org-admin/?$', OrgAdminRegisterView.as_view(), name='auth_register_org_admin'),
     re_path(r'^auth/login/?$', custom_login, name='custom_login'),
-    re_path(r'^auth/login-jwt/?$', TokenObtainPairView.as_view(), name='token_obtain_pair'),
     re_path(r'^auth/refresh/?$', TokenRefreshView.as_view(), name='token_refresh'),
+    re_path(r'^auth/logout/?$', TokenBlacklistView.as_view(), name='auth_logout'),
     re_path(r'^auth/me/?$', MeView.as_view(), name='auth_me'),
     re_path(r'^auth/forgot-password/?$', forgot_password, name='auth_forgot_password'),
     re_path(r'^auth/reset-password/?$', reset_password, name='auth_reset_password'),

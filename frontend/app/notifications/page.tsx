@@ -1,14 +1,22 @@
 "use client";
 
 import { useAuthGuard } from "@/lib/useAuthGuard";
+import { useAuth } from "@/lib/AuthContext";
+import { inEnglish, useT, type TextKey } from "@/lib/i18n";
 import { useNotifications } from "@/lib/NotificationContext";
 import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bell, CheckCheck, Trash2, Inbox, ChevronRight, AlertCircle, Eye, EyeOff } from "lucide-react";
 import StandardLoader from "@/components/StandardLoader";
 import PageHeader from "@/components/PageHeader";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 function NotificationsContent() {
+  const { user } = useAuth();
+  const translate = useT();
+  // Staff see this page inside the admin console, which stays in English.
+  const t = user?.role === "DONOR" ? translate : inEnglish;
   const { authorized, isLoading } = useAuthGuard();
   const { 
     notifications, 
@@ -40,6 +48,10 @@ function NotificationsContent() {
     onConfirm: () => {},
     confirmText: "",
   });
+
+  useEscapeKey(confirmModal.isOpen, () =>
+    setConfirmModal((prev) => ({ ...prev, isOpen: false })),
+  );
 
   if (isLoading || !authorized) {
     return <StandardLoader />;
@@ -108,14 +120,19 @@ function NotificationsContent() {
 
   const formatDate = (dateStr: string) => {
     try {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString("en-US", {
+      // Not every browser knows Sinhala dates, so the month comes from our texts.
+      return new Intl.DateTimeFormat("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
         hour: "2-digit",
         minute: "2-digit",
-      });
+      })
+        .formatToParts(new Date(dateStr))
+        .map((part) =>
+          part.type === "month" ? t(part.value as TextKey) : part.value,
+        )
+        .join("");
     } catch {
       return dateStr;
     }
@@ -124,8 +141,8 @@ function NotificationsContent() {
   return (
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       <PageHeader
-        title="Notifications"
-        subtitle="Manage your platform alerts and updates."
+        title={t("Notifications")}
+        subtitle={t("Manage your platform alerts and updates.")}
         actions={
           <>
             {unreadCount > 0 && (
@@ -135,7 +152,7 @@ function NotificationsContent() {
                 className="btn btn-secondary text-xs"
               >
                 <CheckCheck className="w-3.5 h-3.5" />
-                <span>Mark all as read</span>
+                <span>{t("Mark all as read")}</span>
               </button>
             )}
             {notifications.length > 0 && (
@@ -144,9 +161,9 @@ function NotificationsContent() {
                 onClick={() => {
                   setConfirmModal({
                     isOpen: true,
-                    title: "Clear All Notifications",
-                    message: "Are you sure you want to clear all notifications? This will permanently delete all records and cannot be undone.",
-                    confirmText: "Clear All",
+                    title: t("Clear All Notifications"),
+                    message: t("Are you sure you want to clear all notifications? This will permanently delete all records and cannot be undone."),
+                    confirmText: t("Clear All"),
                     isDanger: true,
                   onConfirm: () => clearAll(),
                 });
@@ -154,7 +171,7 @@ function NotificationsContent() {
               className="btn btn-danger text-xs"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear all</span>
+              <span>{t("Clear all")}</span>
             </button>
           )}
           </>
@@ -164,13 +181,13 @@ function NotificationsContent() {
       <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
       {selectedId !== null && (
         <div className="mb-4 flex items-center justify-between bg-teal-50 border border-teal-200/70 rounded-xl px-4 py-3 text-xs sm:text-sm text-primary">
-          <span>Showing a single notification.</span>
+          <span>{t("Showing a single notification.")}</span>
           <button
             type="button"
             onClick={() => router.replace("/notifications")}
             className="font-semibold hover:underline cursor-pointer"
           >
-            Show all notifications
+            {t("Show all notifications")}
           </button>
         </div>
       )}
@@ -187,8 +204,8 @@ function NotificationsContent() {
                   : "border-transparent text-slate-500 hover:text-slate-700"
               }`}
             >
-              <span>All Notifications</span>
-              <span className={`px-2 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold ${
+              <span>{t("All Notifications")}</span>
+              <span className={`px-2 py-0.5 rounded-full text-xs  font-semibold ${
                 activeTab === "all" ? "bg-teal-100 text-teal-700" : "bg-slate-200 text-slate-600"
               }`}>
                 {notifications.length}
@@ -202,9 +219,9 @@ function NotificationsContent() {
                   : "border-transparent text-slate-500 hover:text-slate-700"
               }`}
             >
-              <span>Unread</span>
+              <span>{t("Unread")}</span>
               {unreadCount > 0 && (
-                <span className="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full text-[11px] sm:text-xs font-bold">
+                <span className="px-2 py-0.5 bg-rose-100 text-rose-700 rounded-full text-xs  font-bold">
                   {unreadCount}
                 </span>
               )}
@@ -218,9 +235,9 @@ function NotificationsContent() {
             ) : filteredNotifications.length === 0 ? (
               <div className="p-12 sm:p-16 text-center text-slate-400">
                 <Inbox size={48} className="mx-auto mb-4 text-slate-300" />
-                <p className="text-base font-bold text-slate-900">No notifications here</p>
+                <p className="text-base font-bold text-slate-900">{t("No notifications here")}</p>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  {activeTab === "unread" ? "You have read all your notifications!" : "You will receive updates when important things happen."}
+                  {activeTab === "unread" ? t("You have read all your notifications!") : t("You will receive updates when important things happen.")}
                 </p>
               </div>
             ) : (
@@ -251,7 +268,7 @@ function NotificationsContent() {
 
                       {/* Right Container: Timestamp and Tablet/Desktop Actions perfectly aligned */}
                       <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 shrink-0">
-                        <span className="text-[11px] sm:text-xs text-slate-400 font-medium whitespace-nowrap">
+                        <span className="text-xs  text-slate-400 font-medium whitespace-nowrap">
                           {formatDate(n.created_at)}
                         </span>
 
@@ -260,15 +277,15 @@ function NotificationsContent() {
                           {!n.is_read ? (
                             <button
                               onClick={() => markAsRead(n.id)}
-                              title="Mark as read"
-                              aria-label="Mark as read"
+                              title={t("Mark as read")}
+                              aria-label={t("Mark as read")}
                               className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 bg-blue-50 hover:bg-blue-100 hover:text-blue-700 border border-blue-100/80 transition-all cursor-pointer shadow-2xs"
                             >
                               <Eye size={15} />
                             </button>
                           ) : (
                             <div
-                              title="Already read"
+                              title={t("Already read")}
                               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 bg-slate-100/70 border border-slate-200/60"
                             >
                               <EyeOff size={15} />
@@ -278,15 +295,15 @@ function NotificationsContent() {
                             onClick={() => {
                               setConfirmModal({
                                 isOpen: true,
-                                title: "Delete Notification",
-                                message: "Are you sure you want to delete this notification? This action cannot be undone.",
-                                confirmText: "Delete",
+                                title: t("Delete Notification"),
+                                message: t("Are you sure you want to delete this notification? This action cannot be undone."),
+                                confirmText: t("Delete"),
                                 isDanger: true,
                                 onConfirm: () => deleteNotification(n.id),
                               });
                             }}
-                            title="Delete notification"
-                            aria-label="Delete notification"
+                            title={t("Delete notification")}
+                            aria-label={t("Delete notification")}
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-rose-600 bg-rose-50 hover:bg-rose-100 hover:text-rose-700 border border-rose-100/80 transition-all cursor-pointer shadow-2xs"
                           >
                             <Trash2 size={15} />
@@ -308,7 +325,7 @@ function NotificationsContent() {
                             }}
                             className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 transition-colors cursor-pointer"
                           >
-                            <span>View details</span>
+                            <span>{t("View details")}</span>
                             <ChevronRight size={14} />
                           </button>
                         ) : (
@@ -321,15 +338,15 @@ function NotificationsContent() {
                         {!n.is_read ? (
                           <button
                             onClick={() => markAsRead(n.id)}
-                            title="Mark as read"
-                            aria-label="Mark as read"
+                            title={t("Mark as read")}
+                            aria-label={t("Mark as read")}
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-blue-600 bg-blue-50/90 active:bg-blue-100 border border-blue-100/80 transition-colors cursor-pointer"
                           >
                             <Eye size={15} />
                           </button>
                         ) : (
                           <div
-                            title="Already read"
+                            title={t("Already read")}
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 bg-slate-100/70 border border-slate-200/60"
                           >
                             <EyeOff size={15} />
@@ -339,15 +356,15 @@ function NotificationsContent() {
                           onClick={() => {
                             setConfirmModal({
                               isOpen: true,
-                              title: "Delete Notification",
-                              message: "Are you sure you want to delete this notification? This action cannot be undone.",
-                              confirmText: "Delete",
+                              title: t("Delete Notification"),
+                              message: t("Are you sure you want to delete this notification? This action cannot be undone."),
+                              confirmText: t("Delete"),
                               isDanger: true,
                               onConfirm: () => deleteNotification(n.id),
                             });
                           }}
-                          title="Delete notification"
-                          aria-label="Delete notification"
+                          title={t("Delete notification")}
+                          aria-label={t("Delete notification")}
                           className="w-8 h-8 rounded-lg flex items-center justify-center text-rose-600 bg-rose-50/90 active:bg-rose-100 border border-rose-100/80 transition-colors cursor-pointer"
                         >
                           <Trash2 size={15} />
@@ -363,8 +380,8 @@ function NotificationsContent() {
 
       {/* Custom Confirmation Modal */}
       {confirmModal.isOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-100 animate-scale-up">
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-[1100] animate-fade-in">
+          <div {...popupProps(confirmModal.title)} className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-100 animate-scale-up">
             <div className="flex items-center gap-3 mb-4">
               <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
                 confirmModal.isDanger ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"
@@ -383,20 +400,16 @@ function NotificationsContent() {
             <div className="flex justify-end gap-3">
               <button
                 onClick={() => setConfirmModal({ ...confirmModal, isOpen: false })}
-                className="px-4 py-2 text-sm font-semibold text-slate-500 hover:text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition"
+                className="btn btn-secondary btn-fit"
               >
-                Cancel
+                {t("Cancel")}
               </button>
               <button
                 onClick={() => {
                   confirmModal.onConfirm();
                   setConfirmModal({ ...confirmModal, isOpen: false });
                 }}
-                className={`px-4 py-2 text-sm font-semibold text-white rounded-xl shadow-sm transition ${
-                  confirmModal.isDanger 
-                    ? "bg-rose-600 hover:bg-rose-700 shadow-rose-600/10" 
-                    : "bg-primary hover:bg-teal-700 shadow-primary/10"
-                }`}
+                className={`btn btn-fit ${confirmModal.isDanger ? "btn-delete" : "btn-primary"}`}
               >
                 {confirmModal.confirmText}
               </button>

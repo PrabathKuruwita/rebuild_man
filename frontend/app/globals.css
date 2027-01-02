@@ -10,6 +10,38 @@ input[type="password"]::-ms-clear {
   --palette-primary-rgb: 13 148 136;
 }
 
+/* Top bar: Sinhala and Tamil words need more room than English ones.
+   desknav = the full menu fits; navorg = "Register Organization" fits too. */
+@custom-variant desknav {
+  @media (width >= 80rem) {
+    html:not([lang="ta"]) & {
+      @slot;
+    }
+  }
+  @media (width >= 96rem) {
+    html[lang="ta"] & {
+      @slot;
+    }
+  }
+}
+@custom-variant navorg {
+  @media (width >= 80rem) {
+    html:not([lang="si"], [lang="ta"]) & {
+      @slot;
+    }
+  }
+  @media (width >= 90rem) {
+    html[lang="si"] & {
+      @slot;
+    }
+  }
+  @media (width >= 112.5rem) {
+    html[lang="ta"] & {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --color-background: #f9fafb;
   --color-foreground: #171717;
@@ -481,10 +513,10 @@ button:active {
   z-index: 20;
   background: var(--color-primary, #0d9488);
   color: #ffffff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
   display: flex;
   align-items: center;
@@ -785,6 +817,16 @@ span.inline-flex.items-center:not(.flex-col) > svg {
   border-radius: 0.5rem;
 }
 
+.btn-delete {
+  padding: 0 1.25rem;
+  background-color: #e11d48; /* rose-600: the final "yes, delete" button */
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+}
+.btn-delete:hover { background-color: #be123c; }
+.btn-delete:focus { outline: none; box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.2); }
+
 .btn-danger:hover {
   background-color: #fee2e2; /* red-100 */
   color: #991b1b;
@@ -961,7 +1003,7 @@ span.inline-flex.items-center:not(.flex-col) > svg {
   padding: 0.875rem 1.5rem; /* py-3.5 px-6 */
   background-color: #f8fafc; /* slate-50 */
   text-align: left;
-  font-size: 0.625rem; /* text-[10px] */
+  font-size: 0.75rem; /* text-xs */
   font-weight: 700; /* font-bold */
   color: #64748b; /* slate-500 */
   text-transform: uppercase;
@@ -1893,14 +1935,6 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   animation: progressFillBar 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-@keyframes testimonialTimer {
-  0% {
-    width: 0%;
-  }
-  100% {
-    width: 100%;
-  }
-}
 
 @keyframes lineTravel {
   0% {
@@ -2025,3 +2059,46 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   font-family: var(--font-brand), "Outfit", system-ui, sans-serif;
   letter-spacing: -0.03em;
 }
+
+/* Languages: the page stays hidden until the saved language is loaded */
+html[data-lang-loading] body {
+  visibility: hidden;
+}
+
+/* Only the chosen language adds its font, so English visitors download neither */
+html[lang="si"] {
+  --font-sans: var(--font-inter), var(--font-sinhala), system-ui, sans-serif;
+  --font-heading: var(--font-inter), var(--font-sinhala), system-ui, sans-serif;
+  --font-body: var(--font-inter), var(--font-sinhala), system-ui, sans-serif;
+  --font-label: var(--font-inter), var(--font-sinhala), system-ui, sans-serif;
+}
+html[lang="ta"] {
+  --font-sans: var(--font-inter), var(--font-tamil), system-ui, sans-serif;
+  --font-heading: var(--font-inter), var(--font-tamil), system-ui, sans-serif;
+  --font-body: var(--font-inter), var(--font-tamil), system-ui, sans-serif;
+  --font-label: var(--font-inter), var(--font-tamil), system-ui, sans-serif;
+}
+
+/* Sinhala and Tamil letters are taller and must not be spaced apart */
+html:is([lang="si"], [lang="ta"]) body :where(*) {
+  letter-spacing: normal;
+}
+html:is([lang="si"], [lang="ta"]) :is(h1, h2, h3) {
+  line-height: 1.4;
+}
+html:is([lang="si"], [lang="ta"]) :is(.leading-none, .leading-tight, .truncate) {
+  line-height: 1.5;
+}
+
+/* Popup buttons: long Sinhala and Tamil labels may take two lines */
+.btn.btn-fit {
+  height: auto;
+  padding: 0.5rem 1rem;
+  white-space: normal;
+  line-height: 1.25;
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* A popup takes the focus itself when it opens; its buttons still show theirs */
+[role="dialog"]:focus,
+[role="alertdialog"]:focus { outline: none; }

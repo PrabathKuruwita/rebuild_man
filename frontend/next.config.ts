@@ -36,6 +36,8 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    // Reading a document with AI can take longer than the usual 30 seconds
+    proxyTimeout: 60000,
     agentUpgrade: "security",
   },
 };

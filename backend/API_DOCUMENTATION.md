@@ -254,7 +254,7 @@ file: <pdf_file>
   "id": 1,
   "uploaded_by": 1,
   "organization": 1,
-  "file": "http://localhost:8000/media/needs_pdfs/document.pdf",
+  "file": "http://localhost:8000/api/documents/1/file",
   "uploaded_at": "2026-03-04T12:00:00Z",
   "status": "PENDING",
   "ai_extracted_json": null
@@ -335,7 +335,7 @@ GET /api/documents/
       "id": 1,
       "uploaded_by": 1,
       "organization": 1,
-      "file": "http://localhost:8000/media/needs_pdfs/doc1.pdf",
+      "file": "http://localhost:8000/api/documents/1/file",
       "uploaded_at": "2026-03-04T12:00:00Z",
       "status": "APPROVED",
       "ai_extracted_json": {...}

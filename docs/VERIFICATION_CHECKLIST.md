@@ -88,7 +88,7 @@ docker-compose logs | grep -i failed
 
 ### ✅ Test 2: Login
 1. Username: `admin`
-2. Password: `Admin@1234`
+2. Password: `<DEFAULT_ADMIN_PASSWORD>`
 3. Click Login
 4. Expected: Redirects to dashboard
 
@@ -148,7 +148,7 @@ curl -X GET http://localhost:8000/api/organizations/
 
 ### ✅ Test 2: Admin Panel
 1. Open: **http://localhost:8000/admin**
-2. Login with: admin / Admin@1234
+2. Login with: admin / <DEFAULT_ADMIN_PASSWORD>
 3. Expected:
    - [ ] Admin panel loads
    - [ ] Can see organizations, sections, needs, documents
@@ -173,7 +173,7 @@ docker-compose exec backend python manage.py showmigrations
 
 #### Step 1: Login
 - [ ] Access http://localhost:3000
-- [ ] Login: admin/Admin@1234
+- [ ] Login: admin/<DEFAULT_ADMIN_PASSWORD>
 - [ ] Dashboard loads
 
 #### Step 2: Create Organization
@@ -271,7 +271,7 @@ docker-compose logs | grep -i "exception"
 - [ ] Database connected and contains migrations
 
 ### Authentication
-- [ ] Can login with admin/Admin@1234
+- [ ] Can login with admin/<DEFAULT_ADMIN_PASSWORD>
 - [ ] Dashboard shows "Dashboard" title (not "Donor")
 - [ ] Admin has full access to features
 
@@ -299,7 +299,7 @@ docker-compose logs | grep -i "exception"
 ✅ **System is ready if:**
 1. All 3 services show "Up (healthy)"
 2. Can access frontend at localhost:3000
-3. Can login with admin/Admin@1234  
+3. Can login with admin/<DEFAULT_ADMIN_PASSWORD>  
 4. Dashboard shows full admin interface
 5. Can create an organization
 6. API endpoints respond with 200 OK

@@ -1,0 +1,12 @@
+# Uploaded files: hospital documents, donation letters, photos.
+# Deleting this claim deletes every uploaded file.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backend-media
+  namespace: rikili001
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi

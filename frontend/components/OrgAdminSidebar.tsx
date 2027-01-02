@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { scrollToTopInstant } from "@/lib/scrollUtils";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -158,7 +157,7 @@ export default function OrgAdminSidebar({
               {isCollapsed ? (
                 groupIdx > 0 && <div className="my-2 mx-3 border-t border-slate-200" />
               ) : (
-                <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
                   {group.title}
                 </div>
               )}

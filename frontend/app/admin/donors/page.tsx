@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { getDonors, DonorUser, isNetworkApiError } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import SearchBar from "@/components/SearchBar";
 import PageHeader from "@/components/PageHeader";
 import Pagination, { paginateItems } from "@/components/Pagination";
@@ -52,10 +53,10 @@ export default function DonorsPage() {
   const loadDonors = useCallback(async (isPolling = false) => {
     try {
       if (!isPolling) setLoading(true);
-      setError("");
-      setNetworkError(false);
       const donorList = await getDonors();
       setDonors(donorList);
+      setError("");
+      setNetworkError(false);
     } catch (err: unknown) {
       if (isNetworkApiError(err)) {
         setNetworkError(true);
@@ -99,6 +100,12 @@ export default function DonorsPage() {
   if (networkError && donors.length === 0) {
     return (
       <LostConnectionState variant="page" onRetry={() => void loadDonors()} />
+    );
+  }
+
+  if (error && donors.length === 0) {
+    return (
+      <LoadErrorState message={error} onRetry={() => void loadDonors()} />
     );
   }
 

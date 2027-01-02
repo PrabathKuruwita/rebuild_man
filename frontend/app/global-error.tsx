@@ -1,6 +1,7 @@
 "use client";
 
 import LostConnectionPlaceholder from "@/components/LostConnectionPlaceholder";
+import { useLanguage, useT } from "@/lib/i18n";
 
 export default function GlobalError({
   error,
@@ -9,6 +10,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useT();
+  const language = useLanguage();
   const isNetworkOrChunk =
     (typeof navigator !== "undefined" && !navigator.onLine) ||
     error.name === "ChunkLoadError" ||
@@ -17,7 +20,7 @@ export default function GlobalError({
     );
 
   return (
-    <html lang="en">
+    <html lang={language}>
       <body className="bg-slate-50 text-slate-900 antialiased">
         {isNetworkOrChunk ? (
           <LostConnectionPlaceholder
@@ -28,17 +31,17 @@ export default function GlobalError({
           <div className="min-h-screen w-full flex flex-col items-center justify-center px-4 py-12 text-center">
             <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
               <h2 className="text-lg font-bold text-slate-900">
-                Something went wrong
+                {t("Something went wrong")}
               </h2>
               <p className="mt-2 text-sm text-slate-500">
-                An unexpected error occurred. Please retry.
+                {t("An unexpected error occurred. Please retry.")}
               </p>
               <button
                 type="button"
                 onClick={() => reset()}
                 className="mt-5 px-5 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition cursor-pointer"
               >
-                Try again
+                {t("Try again")}
               </button>
             </div>
           </div>

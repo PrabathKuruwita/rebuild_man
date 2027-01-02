@@ -2,7 +2,7 @@
 ## Comprehensive Project Overview & Operational User Guide
 
 **Target Audience:** Hospital Directors, Medical Superintendents, Section Heads, Administrative Personnel, and Donors  
-**Platform Reference:** Rebuild Management System (NeedTracker / Parithyaga)  
+**Platform Reference:** Rebuild Management System (NeedMap / Parithyaga)  
 **Document Classification:** Non-Technical Stakeholder Overview & Standard Operating Procedure (SOP)
 
 ---

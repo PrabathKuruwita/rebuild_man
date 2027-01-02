@@ -2,6 +2,7 @@
 
 import React from "react";
 import { X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export interface ModalCloseButtonProps {
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
@@ -23,12 +24,13 @@ export default function ModalCloseButton({
   onClick,
   onMouseDown,
   tone = "light",
-  ariaLabel = "Close",
-  title = "Close",
+  ariaLabel,
+  title,
   disabled = false,
   dataModalClose = false,
   className = "",
 }: ModalCloseButtonProps) {
+  const t = useT();
   const toneClasses =
     tone === "inverse"
       ? "text-white/85 hover:text-white hover:bg-white/15 focus-visible:ring-white/60"
@@ -40,8 +42,8 @@ export default function ModalCloseButton({
       onClick={onClick}
       onMouseDown={onMouseDown}
       disabled={disabled}
-      aria-label={ariaLabel}
-      title={title}
+      aria-label={ariaLabel ?? t("Close")}
+      title={title ?? t("Close")}
       {...(dataModalClose ? { "data-modal-close": "true" } : {})}
       className={`w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed ${toneClasses} ${className}`.trim()}
     >

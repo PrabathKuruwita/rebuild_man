@@ -9,8 +9,11 @@ import MobileNav from "./MobileNav";
 import NeedMapLogo from "./NeedMapLogo";
 import { useNotifications } from "@/lib/NotificationContext";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
+import { LanguageSelect } from "./LanguageSwitch";
+import { useT } from "@/lib/i18n";
 
 export default function Navbar() {
+  const t = useT();
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
@@ -76,12 +79,12 @@ export default function Navbar() {
       const now = new Date();
       const diffMs = now.getTime() - date.getTime();
       const diffMins = Math.floor(diffMs / 60000);
-      if (diffMins < 1) return "Just now";
-      if (diffMins < 60) return `${diffMins}m ago`;
+      if (diffMins < 1) return t("Just now");
+      if (diffMins < 60) return t("{n}m ago", { n: diffMins });
       const diffHours = Math.floor(diffMins / 60);
-      if (diffHours < 24) return `${diffHours}h ago`;
+      if (diffHours < 24) return t("{n}h ago", { n: diffHours });
       const diffDays = Math.floor(diffHours / 24);
-      return `${diffDays}d ago`;
+      return t("{n}d ago", { n: diffDays });
     } catch {
       return "";
     }
@@ -200,7 +203,7 @@ export default function Navbar() {
           {/* Navigation Links - Hidden below XL, flex-centered to prevent overlap at all widths */}
           <div
             aria-disabled={isOffline}
-            className={`hidden xl:flex flex-1 items-center justify-center gap-5 2xl:gap-8 px-4 min-w-0 whitespace-nowrap ${
+            className={`hidden desknav:flex flex-1 items-center justify-center gap-5 2xl:gap-8 px-4 min-w-0 whitespace-nowrap ${
               isOffline ? "opacity-50 pointer-events-none" : ""
             }`}
           >
@@ -211,31 +214,31 @@ export default function Navbar() {
                   href="/"
                   className={`font-label text-sm font-medium transition-colors tracking-wide ${pathname === "/" ? (isSolid ? "text-primary" : "text-white") : textColor} ${textHoverColor}`}
                 >
-                  {user?.role === "DONOR" ? "Dashboard" : "Home"}
+                  {user?.role === "DONOR" ? t("Dashboard") : t("Home")}
                 </Link>
                 <Link
                   href="/needs"
                   className={`font-label text-sm font-medium transition-colors tracking-wide ${pathname === "/needs" ? (isSolid ? "text-primary" : "text-white") : textColor} ${textHoverColor}`}
                 >
-                  Current Needs
+                  {t("Current Needs")}
                 </Link>
                 <Link
                   href="/impact"
                   className={`font-label text-sm font-medium transition-colors tracking-wide ${pathname === "/impact" ? (isSolid ? "text-primary" : "text-white") : textColor} ${textHoverColor}`}
                 >
-                  Our Impact
+                  {t("Our Impact")}
                 </Link>
                 <Link
                   href="/about"
                   className={`font-label text-sm font-medium transition-colors tracking-wide ${pathname === "/about" ? (isSolid ? "text-primary" : "text-white") : textColor} ${textHoverColor}`}
                 >
-                  About Us
+                  {t("About Us")}
                 </Link>
                 <Link
                   href="/contact"
                   className={`font-label text-sm font-medium transition-colors tracking-wide ${pathname === "/contact" ? (isSolid ? "text-primary" : "text-white") : textColor} ${textHoverColor}`}
                 >
-                  Contact Us
+                  {t("Contact Us")}
                 </Link>
               </>
             )}
@@ -243,12 +246,16 @@ export default function Navbar() {
 
           {/* Search + Auth Section */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-auto">
+            <div className={isSidebarLayout ? "hidden lg:block" : "hidden desknav:block"}>
+              <LanguageSelect isSolid={isSolid} />
+            </div>
+
             {/* Desktop Auth Buttons (Unauthenticated) */}
             {!user ? (
               <>
                 {/* Full Desktop Buttons (XL+ screens) */}
                 <div
-                  className={`hidden xl:flex items-center gap-2.5 2xl:gap-3 ${
+                  className={`hidden desknav:flex items-center gap-2.5 2xl:gap-3 ${
                     isOffline ? "opacity-50 pointer-events-none select-none" : ""
                   }`}
                 >
@@ -258,15 +265,15 @@ export default function Navbar() {
                     tabIndex={isOffline ? -1 : undefined}
                     className={`text-sm font-medium transition-colors whitespace-nowrap px-1 ${textColor} ${textHoverColor}`}
                   >
-                    Sign In
+                    {t("Sign In")}
                   </Link>
                   <Link
                     href="/login?tab=org-admin"
                     aria-disabled={isOffline}
                     tabIndex={isOffline ? -1 : undefined}
-                    className={`text-sm font-medium px-4 py-2 transition-all transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap ${btnOutlineClass}`}
+                    className={`hidden navorg:block text-sm font-medium px-4 py-2 transition-all transform hover:-translate-y-0.5 active:translate-y-0 whitespace-nowrap ${btnOutlineClass}`}
                   >
-                    Register Organization
+                    {t("Register Organization")}
                   </Link>
                   <Link
                     href="/login?tab=register"
@@ -284,7 +291,7 @@ export default function Navbar() {
                     <span className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/35 to-transparent -skew-x-12 translate-x-[-150%] animate-btn-shimmer pointer-events-none"></span>
 
                     <span className="relative z-10 flex items-center gap-1.5 drop-shadow-2xs">
-                      Become a Donor
+                      {t("Become a Donor")}
                     </span>
                   </Link>
                 </div>
@@ -294,7 +301,7 @@ export default function Navbar() {
               </>
             ) : (
               <div
-                className={`${isSidebarLayout ? "hidden lg:flex" : "hidden xl:flex"} items-center gap-2 sm:gap-3`}
+                className={`${isSidebarLayout ? "hidden lg:flex" : "hidden desknav:flex"} items-center gap-2 sm:gap-3`}
               >
                 {/* Live System Status (Synced with Active Probe + Offline State) */}
                 {isSidebarLayout && (
@@ -310,14 +317,14 @@ export default function Navbar() {
                     {isOffline ? (
                       <>
                         <WifiOff className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span className="text-[11px] font-semibold">
+                        <span className="text-xs font-semibold">
                           Offline
                         </span>
                       </>
                     ) : (
                       <>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        <span className="text-[11px] font-medium">
+                        <span className="text-xs font-medium">
                           System Online
                         </span>
                       </>
@@ -360,7 +367,7 @@ export default function Navbar() {
                     >
                       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-slate-50">
                         <span className="font-bold text-sm text-slate-900">
-                          Notifications
+                          {t("Notifications")}
                         </span>
                         {unreadCount > 0 && (
                           <button
@@ -373,7 +380,7 @@ export default function Navbar() {
                             }}
                             className="text-xs font-semibold text-primary hover:text-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                           >
-                            Mark all as read
+                            {t("Mark all as read")}
                           </button>
                         )}
                       </div>
@@ -381,7 +388,7 @@ export default function Navbar() {
                       <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
                         {notifications.length === 0 ? (
                           <div className="p-6 text-center text-slate-400">
-                            <p className="text-sm">No notifications yet</p>
+                            <p className="text-sm">{t("No notifications yet")}</p>
                           </div>
                         ) : (
                           notifications.slice(0, 5).map((n) => (
@@ -418,11 +425,11 @@ export default function Navbar() {
                                   >
                                     {n.title}
                                   </p>
-                                  <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
+                                  <span className="text-xs text-slate-400 shrink-0 whitespace-nowrap">
                                     {formatTimeAgo(n.created_at)}
                                   </span>
                                 </div>
-                                <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
+                                <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
                                   {n.message}
                                 </p>
                               </div>
@@ -437,7 +444,7 @@ export default function Navbar() {
                           onClick={() => setShowNotifications(false)}
                           className="block text-center text-xs font-bold text-primary hover:text-teal-700 py-1.5 transition-colors"
                         >
-                          View all notifications
+                          {t("View all notifications")}
                         </Link>
                       </div>
                     </div>
@@ -454,15 +461,15 @@ export default function Navbar() {
                       <span
                         className={
                           isSidebarLayout
-                            ? "text-[10px] font-semibold text-slate-700 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200"
-                            : "text-[10px] font-bold text-primary uppercase tracking-widest bg-teal-50 px-2.5 py-1 rounded border border-teal-100"
+                            ? "text-xs font-semibold text-slate-700 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200"
+                            : "text-xs font-bold text-primary uppercase tracking-widest bg-teal-50 px-2.5 py-1 rounded border border-teal-100"
                         }
                       >
                         {user.role === "ADMIN"
                           ? "ADMIN"
                           : user.role === "ORG_ADMIN"
                             ? "ORG ADMIN"
-                            : "DONOR"}
+                            : t("DONOR")}
                       </span>
                     </div>
                   )}
@@ -494,20 +501,20 @@ export default function Navbar() {
                               {`${user.first_name || ""} ${user.last_name || ""}`.trim() ||
                                 user.username}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
                               {user.email || `@${user.username}`}
                             </p>
                             <div className="mt-1.5 flex items-center gap-1.5">
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
+                              <span className="text-xs font-semibold px-1.5 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
                                 {user.role === "ADMIN"
                                   ? "System Admin"
                                   : user.role === "ORG_ADMIN"
                                     ? "Organization Admin"
-                                    : "Donor"}
+                                    : t("Donor")}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700">
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                Active
+                                {t("Active")}
                               </span>
                             </div>
                           </div>
@@ -522,7 +529,7 @@ export default function Navbar() {
                         >
                           <span className="flex items-center gap-2.5">
                             <UserCircle className="w-4 h-4 text-slate-400 group-hover:text-primary transition-colors" />
-                            <span>My Profile</span>
+                            <span>{t("My Profile")}</span>
                           </span>
                           <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700 transition-colors" />
                         </Link>
@@ -541,7 +548,7 @@ export default function Navbar() {
                           className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors group cursor-pointer touch-manipulation"
                         >
                           <LogOut className="w-4 h-4 text-rose-600 shrink-0" />
-                          <span>Sign out</span>
+                          <span>{t("Sign out")}</span>
                         </button>
                       </div>
                     </div>
@@ -553,12 +560,12 @@ export default function Navbar() {
             {/* Mobile Actions for Logged in Users */}
             {user && (
               <div
-                className={`${isSidebarLayout ? "lg:hidden" : "xl:hidden"} flex items-center gap-1 sm:gap-1.5 ml-auto`}
+                className={`${isSidebarLayout ? "lg:hidden" : "desknav:hidden"} flex items-center gap-1 sm:gap-1.5 ml-auto`}
               >
                 <Link
                   href="/notifications"
-                  title={isOffline ? "Unavailable while offline" : "Notifications"}
-                  aria-label="Notifications"
+                  title={isOffline ? t("Unavailable while offline") : t("Notifications")}
+                  aria-label={t("Notifications")}
                   aria-disabled={isOffline}
                   tabIndex={isOffline ? -1 : undefined}
                   className={`p-2 rounded-lg transition-colors relative touch-manipulation flex items-center justify-center ${

@@ -323,6 +323,7 @@ jobs:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           EMAIL_HOST_USER: ${{ secrets.EMAIL_HOST_USER }}
           EMAIL_HOST_PASSWORD: ${{ secrets.EMAIL_HOST_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           kubectl create secret generic backend-secrets \
             --from-literal=SECRET_KEY="$DJANGO_SECRET_KEY" \
@@ -330,11 +331,28 @@ jobs:
             --from-literal=EMAIL_HOST_USER="$EMAIL_HOST_USER" \
             --from-literal=EMAIL_HOST_PASSWORD="$EMAIL_HOST_PASSWORD" \
             --from-literal=DEFAULT_FROM_EMAIL="$EMAIL_HOST_USER" \
+            --from-literal=GEMINI_API_KEY="$GEMINI_API_KEY" \
             -n rikili001 \
             --dry-run=client -o yaml | kubectl apply -f -
 
       - name: Apply PostgreSQL manifests
         run: kubectl apply -f k8s/postgres.yaml
+
+      - name: Apply upload storage and daily backup
+        run: kubectl apply -f k8s/media.yaml -f k8s/backup.yaml
+
+      - name: Back up before changing anything
+        env:
+          JOB: backup-deploy-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          kubectl create job "$JOB" --from=cronjob/backup -n rikili001
+          if ! kubectl wait --for=condition=complete "job/$JOB" -n rikili001 --timeout=300s; then
+            kubectl describe "job/$JOB" -n rikili001
+            kubectl logs "job/$JOB" -n rikili001
+            echo "::error::The backup failed, so nothing was deployed. The running site is unchanged."
+            exit 1
+          fi
+          kubectl logs "job/$JOB" -n rikili001
 
       - name: Record current images for rollback
         run: |
@@ -348,20 +366,24 @@ jobs:
           sed -i "s|ravindudilhan/rebuild-frontend:latest|ravindudilhan/rebuild-frontend:${{ github.sha }}|g" k8s/frontend.yaml
 
       - name: Apply backend manifests
+        id: apply_backend
         run: kubectl apply -f k8s/backend.yaml
 
       - name: Apply frontend manifests
+        id: apply_frontend
         run: kubectl apply -f k8s/frontend.yaml
 
       - name: Apply ingress manifest
         run: kubectl apply -f k8s/ingress.yaml
 
       - name: Wait for application rollouts
+        id: rollout
         run: |
-          kubectl rollout status deployment/backend -n rikili001 --timeout=180s
+          kubectl rollout status deployment/backend -n rikili001 --timeout=360s
           kubectl rollout status deployment/frontend -n rikili001 --timeout=180s
 
       - name: Smoke test frontend service
+        id: smoke_test
         run: |
           kubectl port-forward --namespace rikili001 service/frontend 18080:3000 > /tmp/frontend-port-forward.log 2>&1 &
           PORT_FORWARD_PID=$!
@@ -375,23 +397,22 @@ jobs:
           cat /tmp/frontend-port-forward.log
           exit 1
 
-      - name: Check public HTTPS certificate
-        if: always()
-        run: |
-          if curl --fail --silent --show-error --retry 3 --retry-delay 5 --retry-all-errors https://needmap.rikili.org/; then
-            echo "Public HTTPS check passed."
-          else
-            echo "::warning::Public HTTPS check failed. Verify the Traefik certificate; the internal application smoke test passed or failed independently."
-          fi
-
       - name: Apply Grafana ingress manifest
         run: kubectl apply -f k8s/grafana-ingress.yaml
         
       - name: Apply Prometheus scrape config manifest
         run: kubectl apply -f k8s/prometheus-scrape-config.yaml
 
+      # A problem here only shows a warning: the site keeps working as before
+      - name: Set up HTTPS
+        continue-on-error: true
+        run: bash k8s/https/setup.sh
+
+      # Only when the new version itself failed, not when a step before or after it did
       - name: Roll back failed application rollout
-        if: failure()
+        if: >-
+          failure() && (steps.apply_backend.outcome == 'failure' || steps.apply_frontend.outcome == 'failure'
+          || steps.rollout.outcome == 'failure' || steps.smoke_test.outcome == 'failure')
         run: |
           kubectl rollout undo deployment/backend -n rikili001 || true
           kubectl rollout undo deployment/frontend -n rikili001 || true

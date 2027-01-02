@@ -33,14 +33,21 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import {
+  translateServerText,
+  useLanguage,
+  useT,
+  type TextKey,
+} from "@/lib/i18n";
 
-const ROLE_LABELS: Record<string, string> = {
+const ROLE_LABELS: Record<string, TextKey> = {
   ADMIN: "System Admin",
   ORG_ADMIN: "Organization Admin",
   DONOR: "Donor",
 };
 
 export default function ProfilePage() {
+  const t = useT();
   const router = useRouter();
   const { user, loading: authLoading, setUser } = useAuth();
 
@@ -60,7 +67,9 @@ export default function ProfilePage() {
     `${user.first_name?.[0] || ""}${user.last_name?.[0] || ""}`
       .trim()
       .toUpperCase() || user.username.slice(0, 2).toUpperCase();
-  const roleLabel = ROLE_LABELS[user.role] || user.role;
+  const roleLabel = ROLE_LABELS[user.role]
+    ? t(ROLE_LABELS[user.role])
+    : user.role;
   const backHref =
     user.role === "ADMIN"
       ? "/admin"
@@ -69,8 +78,8 @@ export default function ProfilePage() {
         : "/";
   const backLabel =
     user.role === "ADMIN" || user.role === "ORG_ADMIN"
-      ? "Back to Dashboard"
-      : "Back to Home";
+      ? t("Back to Dashboard")
+      : t("Back to Home");
 
   return (
     <div className="admin-flat min-h-[calc(100vh-4rem)] sm:min-h-[calc(100vh-5rem)] bg-slate-50 flex flex-col font-sans">
@@ -86,16 +95,17 @@ export default function ProfilePage() {
                 <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
                   {displayName}
                 </h1>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70">
                   {roleLabel}
                 </span>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Active Session
+                  {t("Active Session")}
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 truncate">
-                @{user.username} &middot; Manage personal information and account security
+                @{user.username} &middot;{" "}
+                {t("Manage personal information and account security")}
               </p>
             </div>
           </div>
@@ -128,6 +138,8 @@ interface ProfileFormContentProps {
 }
 
 function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
+  const t = useT();
+  const language = useLanguage();
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -147,7 +159,12 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showPasswordGuidelines, setShowPasswordGuidelines] = useState(false);
+  // Changing the email needs the password, because reset links go to that address
+  const [emailPassword, setEmailPassword] = useState("");
+  const emailChanged =
+    profileForm.email.trim().toLowerCase() !== (user.email || "").toLowerCase();
   const [profileErrors, setProfileErrors] = useState<{
+    current_password?: string;
     email?: string;
     phone_number?: string;
   }>({});
@@ -157,9 +174,12 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
     new_password2?: string;
   }>({});
 
+  const fieldError = (err: ApiError, field: string): string | undefined =>
+    err.fieldErrors[field] && translateServerText(t, err.fieldErrors[field]);
+
   const validateProfileEmail = (val: string): string | undefined => {
-    if (!val.trim()) return "Email address is required.";
-    if (!isValidEmail(val)) return "Please enter a valid email address.";
+    if (!val.trim()) return t("Email address is required.");
+    if (!isValidEmail(val)) return t("Please enter a valid email address.");
     return undefined;
   };
 
@@ -169,18 +189,18 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
     form = passwordForm,
   ): string | undefined => {
     if (field === "current_password") {
-      return val ? undefined : "Current password is required.";
+      return val ? undefined : t("Current password is required.");
     }
     if (field === "new_password") {
-      if (!val) return "New password is required.";
+      if (!val) return t("New password is required.");
       if (val !== val.trim()) {
-        return "Password cannot start or end with spaces.";
+        return t("Password cannot start or end with spaces.");
       }
-      if (val.length < 8) return "Password must be at least 8 characters.";
+      if (val.length < 8) return t("Password must be at least 8 characters.");
       return undefined;
     }
-    if (!val) return "Please confirm your new password.";
-    if (val !== form.new_password) return "New passwords do not match.";
+    if (!val) return t("Please confirm your new password.");
+    if (val !== form.new_password) return t("New passwords do not match.");
     return undefined;
   };
 
@@ -204,26 +224,42 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
     const emailErr = validateProfileEmail(profileForm.email);
     const phoneErr = validatePhoneNumber(profileForm.phone_number, {
       required: false,
-      label: "Phone number",
+      translation: { t, language },
     });
-    setProfileErrors({ email: emailErr, phone_number: phoneErr });
-    if (emailErr || phoneErr) return;
+    const passwordErr =
+      emailChanged && !emailPassword
+        ? t("Enter your current password to change your email.")
+        : undefined;
+    setProfileErrors({
+      email: emailErr,
+      phone_number: phoneErr,
+      current_password: passwordErr,
+    });
+    if (emailErr || phoneErr || passwordErr) return;
 
     setSavingProfile(true);
     try {
-      const updated = await updateCurrentUser(profileForm);
+      const updated = await updateCurrentUser({
+        ...profileForm,
+        email: profileForm.email.trim(),
+        ...(emailChanged && { current_password: emailPassword }),
+      });
       setUser(updated);
-      setMessage("Profile details updated successfully.");
+      setEmailPassword("");
+      setMessage(t("Profile details updated successfully."));
       setTimeout(() => setMessage(null), 3500);
     } catch (err: unknown) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
         setProfileErrors({
-          email: err.fieldErrors.email,
-          phone_number: err.fieldErrors.phone_number,
+          email: fieldError(err, "email"),
+          current_password: fieldError(err, "current_password"),
+          phone_number: fieldError(err, "phone_number"),
         });
       } else {
         setError(
-          err instanceof Error ? err.message : "Failed to update profile.",
+          err instanceof Error
+            ? translateServerText(t, err.message)
+            : t("Failed to update profile."),
         );
       }
     } finally {
@@ -261,21 +297,22 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
 
     setSavingPassword(true);
     try {
-      await updateCurrentUser(passwordForm);
+      setUser(await updateCurrentUser(passwordForm));
       setPasswordForm({
         current_password: "",
         new_password: "",
         new_password2: "",
       });
       setPasswordErrors({});
-      setMessage("Password updated successfully.");
+      setMessage(t("Password updated. Other devices have been logged out."));
       setTimeout(() => setMessage(null), 3500);
     } catch (err: unknown) {
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) {
         const mappedCurrent =
-          err.fieldErrors.current_password || err.fieldErrors.old_password;
-        const mappedNew = err.fieldErrors.new_password;
-        const mappedConfirm = err.fieldErrors.new_password2;
+          fieldError(err, "current_password") ||
+          fieldError(err, "old_password");
+        const mappedNew = fieldError(err, "new_password");
+        const mappedConfirm = fieldError(err, "new_password2");
         if (mappedCurrent || mappedNew || mappedConfirm) {
           setPasswordErrors({
             current_password: mappedCurrent,
@@ -291,11 +328,13 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
       ) {
         setPasswordErrors((prev) => ({
           ...prev,
-          current_password: "Current password is incorrect.",
+          current_password: t("Current password is incorrect."),
         }));
       } else {
         setError(
-          err instanceof Error ? err.message : "Failed to change password.",
+          err instanceof Error
+            ? translateServerText(t, err.message)
+            : t("Failed to change password."),
         );
       }
     } finally {
@@ -309,12 +348,12 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
         <div className="mb-3.5 px-3.5 py-2 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center justify-between gap-2 text-xs font-semibold">
           <div className="flex items-center gap-2 min-w-0">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="truncate">{message}</span>
+            <span>{message}</span>
           </div>
           <button
             type="button"
             onClick={() => setMessage(null)}
-            aria-label="Dismiss notification"
+            aria-label={t("Dismiss notification")}
             className="p-0.5 text-emerald-700 hover:text-emerald-900 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
@@ -326,12 +365,12 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
         <div className="mb-3.5 px-3.5 py-2 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg flex items-center justify-between gap-2 text-xs font-semibold">
           <div className="flex items-center gap-2 min-w-0">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span className="truncate">{error}</span>
+            <span>{error}</span>
           </div>
           <button
             type="button"
             onClick={() => setError(null)}
-            aria-label="Dismiss error"
+            aria-label={t("Dismiss error")}
             className="p-0.5 text-rose-700 hover:text-rose-900 cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
@@ -349,19 +388,20 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Profile Details
+                  {t("Profile Details")}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Update your contact name, email, and phone number
+                  {t("Update your contact name, email, and phone number")}
                 </p>
               </div>
             </div>
-            <span className="hidden sm:inline-flex text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+            <span className="hidden sm:inline-flex text-xs font-mono px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
               @{user.username}
             </span>
           </div>
 
           <form
+            noValidate
             onSubmit={handleProfileSave}
             className="p-5 flex-1 flex flex-col justify-between gap-4"
           >
@@ -370,14 +410,14 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 <div>
                   <label
                     htmlFor="first_name"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                   >
-                    First Name
+                    {t("First Name")}
                   </label>
                   <input
                     id="first_name"
-                    title="First Name"
-                    placeholder="First Name"
+                    title={t("First Name")}
+                    placeholder={t("First Name")}
                     value={profileForm.first_name}
                     onChange={(e) =>
                       setProfileForm((p) => ({
@@ -391,14 +431,14 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 <div>
                   <label
                     htmlFor="last_name"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                   >
-                    Last Name
+                    {t("Last Name")}
                   </label>
                   <input
                     id="last_name"
-                    title="Last Name"
-                    placeholder="Last Name"
+                    title={t("Last Name")}
+                    placeholder={t("Last Name")}
                     value={profileForm.last_name}
                     onChange={(e) =>
                       setProfileForm((p) => ({
@@ -414,32 +454,84 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               <div>
                 <label
                   htmlFor="email"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                 >
-                  Email Address
+                  {t("Email Address")}
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="email"
-                    title="Email"
-                    placeholder="Email Address"
+                    title={t("Email Address")}
+                    placeholder={t("Email Address")}
                     type="email"
                     value={profileForm.email}
-                    onChange={(e) =>
-                      setProfileForm((p) => ({ ...p, email: e.target.value }))
-                    }
-                    className="w-full h-9 pl-9 pr-3 text-xs sm:text-sm rounded-lg border border-slate-200 bg-slate-50 text-slate-900 focus:bg-white focus:outline-none focus:border-slate-400 transition-colors"
+                    {...getFieldAriaProps(
+                      profileErrors.email,
+                      "profile-email-error",
+                      true,
+                    )}
+                    onChange={(e) => {
+                      setProfileForm((p) => ({ ...p, email: e.target.value }));
+                      setProfileErrors((prev) => ({ ...prev, email: undefined }));
+                    }}
+                    className={`w-full h-9 pl-9 pr-3 text-xs sm:text-sm rounded-lg border bg-slate-50 text-slate-900 focus:bg-white focus:outline-none transition-colors ${getFieldBorderClass(
+                      profileErrors.email,
+                      "border-slate-200 focus:border-slate-400",
+                    )}`}
                   />
                 </div>
+                <FieldError
+                  id="profile-email-error"
+                  error={profileErrors.email}
+                />
               </div>
+
+              {emailChanged && (
+                <div>
+                  <label
+                    htmlFor="email_password"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                  >
+                    {t("Current Password")}
+                    <RequiredAsterisk />
+                  </label>
+                  <input
+                    id="email_password"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder={t("Needed to change your email")}
+                    value={emailPassword}
+                    {...getFieldAriaProps(
+                      profileErrors.current_password,
+                      "profile-email-password-error",
+                      true,
+                    )}
+                    onChange={(e) => {
+                      setEmailPassword(e.target.value);
+                      setProfileErrors((prev) => ({
+                        ...prev,
+                        current_password: undefined,
+                      }));
+                    }}
+                    className={`w-full h-9 px-3 text-xs sm:text-sm rounded-lg border bg-slate-50 text-slate-900 focus:bg-white focus:outline-none transition-colors ${getFieldBorderClass(
+                      profileErrors.current_password,
+                      "border-slate-200 focus:border-slate-400",
+                    )}`}
+                  />
+                  <FieldError
+                    id="profile-email-password-error"
+                    error={profileErrors.current_password}
+                  />
+                </div>
+              )}
 
               <div>
                 <label
                   htmlFor="phone_number"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                 >
-                  Phone Number
+                  {t("Phone Number")}
                 </label>
                 <PhoneNumberInput
                   id="phone_number"
@@ -465,8 +557,8 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
             </div>
 
             <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-slate-500">
-                Changes apply immediately across your account
+              <span className="text-xs text-slate-500">
+                {t("Changes apply immediately across your account")}
               </span>
               <button
                 type="submit"
@@ -474,7 +566,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-primary hover:bg-teal-700 text-white rounded-lg text-xs font-semibold leading-none whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Save className="w-3.5 h-3.5" />
-                {savingProfile ? "Saving..." : "Save Changes"}
+                {savingProfile ? t("Saving...") : t("Save Changes")}
               </button>
             </div>
           </form>
@@ -489,16 +581,16 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  Security &amp; Password
+                  {t("Security & Password")}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Update your password to keep your account protected
+                  {t("Update your password to keep your account protected")}
                 </p>
               </div>
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-slate-500 shrink-0">
               <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-              Protected
+              {t("Protected")}
             </span>
           </div>
 
@@ -511,17 +603,17 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               <div>
                 <label
                   htmlFor="current_password"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                 >
-                  Current Password
+                  {t("Current Password")}
                   <RequiredAsterisk />
                 </label>
                 <div className="relative">
                   <input
                     id="current_password"
-                    title="Current Password"
+                    title={t("Current Password")}
                     autoComplete="current-password"
-                    placeholder="Enter current password"
+                    placeholder={t("Enter current password")}
                     type={showCurrentPassword ? "text" : "password"}
                     {...getFieldAriaProps(
                       passwordErrors.current_password,
@@ -543,8 +635,8 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
                     aria-label={
                       showCurrentPassword
-                        ? "Hide current password"
-                        : "Show current password"
+                        ? t("Hide current password")
+                        : t("Show current password")
                     }
                   >
                     {showCurrentPassword ? (
@@ -564,9 +656,9 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 <div className="flex items-center gap-1.5 mb-1">
                   <label
                     htmlFor="new_password"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-500"
                   >
-                    New Password
+                    {t("New Password")}
                     <RequiredAsterisk />
                   </label>
                   <PasswordInfoButton
@@ -578,9 +670,9 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 <div className="relative">
                   <input
                     id="new_password"
-                    title="New Password"
+                    title={t("New Password")}
                     autoComplete="new-password"
-                    placeholder="Enter new password"
+                    placeholder={t("Enter new password")}
                     type={showNewPassword ? "text" : "password"}
                     {...getFieldAriaProps(
                       passwordErrors.new_password,
@@ -602,8 +694,8 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
                     aria-label={
                       showNewPassword
-                        ? "Hide new password"
-                        : "Show new password"
+                        ? t("Hide new password")
+                        : t("Show new password")
                     }
                   >
                     {showNewPassword ? (
@@ -629,17 +721,17 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
               <div>
                 <label
                   htmlFor="confirm_password"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1"
                 >
-                  Confirm New Password
+                  {t("Confirm New Password")}
                   <RequiredAsterisk />
                 </label>
                 <div className="relative">
                   <input
                     id="confirm_password"
-                    title="Confirm new password"
+                    title={t("Confirm new password")}
                     autoComplete="new-password"
-                    placeholder="Confirm new password"
+                    placeholder={t("Confirm new password")}
                     type={showConfirmPassword ? "text" : "password"}
                     {...getFieldAriaProps(
                       passwordErrors.new_password2,
@@ -661,8 +753,8 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 rounded-md transition-colors cursor-pointer"
                     aria-label={
                       showConfirmPassword
-                        ? "Hide confirm password"
-                        : "Show confirm password"
+                        ? t("Hide confirm password")
+                        : t("Show confirm password")
                     }
                   >
                     {showConfirmPassword ? (
@@ -680,8 +772,8 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
             </div>
 
             <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-3">
-              <span className="text-[11px] text-slate-500">
-                Enter current password to authorize change
+              <span className="text-xs text-slate-500">
+                {t("Enter current password to authorize change")}
               </span>
               <button
                 type="submit"
@@ -689,7 +781,7 @@ function ProfileFormContent({ user, setUser }: ProfileFormContentProps) {
                 className="inline-flex items-center justify-center gap-1.5 h-9 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold leading-none whitespace-nowrap transition-colors disabled:opacity-60 cursor-pointer shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" />
-                {savingPassword ? "Updating..." : "Update Password"}
+                {savingPassword ? t("Updating...") : t("Update Password")}
               </button>
             </div>
           </form>

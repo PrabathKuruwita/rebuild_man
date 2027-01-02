@@ -1,0 +1,137 @@
+# Daily copy of the database and the uploaded files.
+# How to check, download and restore: docs/BACKUP_AND_RESTORE.md
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+  namespace: rikili001
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-scripts
+  namespace: rikili001
+data:
+  backup.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    umask 077
+
+    name=$(date +%Y-%m-%d_%H%M%S)
+    work="/backups/.unfinished-$name"
+    trap 'rm -rf "$work"' EXIT
+    # Left behind by a backup that was killed
+    find /backups -maxdepth 1 -name '.unfinished-*' -mtime +0 -exec rm -rf {} +
+    mkdir "$work"
+
+    for attempt in {1..30}; do
+      pg_isready -q && break
+      sleep 2
+    done
+
+    pg_dump --format=custom --file="$work/database.dump"
+    pg_restore --list "$work/database.dump" > /dev/null
+    # tar returns 1 when a file changes or is deleted meanwhile: the copy is still good
+    tar -C /media -cf "$work/uploads.tar" . || [ $? -eq 1 ]
+
+    # Only a complete backup gets its final name
+    mv "$work" "/backups/$name"
+    echo "Backup finished: $name"
+    du -ah "/backups/$name"
+
+    # Delete backups older than 14 days, but always keep the newest 7
+    ls -1d /backups/20* | sort | head -n -7 | while read -r old; do
+      if [ -n "$(find "$old" -maxdepth 0 -mtime +14)" ]; then
+        rm -rf "$old"
+        echo "Deleted old backup: $(basename "$old")"
+      fi
+    done
+  restore.sh: |
+    #!/bin/bash
+    # Usage: restore.sh 2027-01-31_020000
+    set -euo pipefail
+
+    from="/backups/${1:-}"
+    if [ -z "${1:-}" ] || [ ! -f "$from/database.dump" ] || [ ! -f "$from/uploads.tar" ]; then
+      echo "Give the name of a backup:"
+      ls -1 /backups
+      exit 1
+    fi
+
+    users=$(psql -Atd postgres -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$PGDATABASE'")
+    if [ "$users" != 0 ]; then
+      echo "The database is in use. Stop the backend first."
+      exit 1
+    fi
+
+    # Fill a new database first, so a damaged backup cannot harm the current one
+    dropdb --if-exists restore_in_progress
+    createdb restore_in_progress
+    pg_restore --exit-on-error --no-owner --dbname=restore_in_progress "$from/database.dump"
+    tar -C /media -xpf "$from/uploads.tar"
+
+    previous="${PGDATABASE}_before_$(date +%Y%m%d%H%M%S)"
+    psql -q --single-transaction -v ON_ERROR_STOP=1 -d postgres \
+      -c "ALTER DATABASE $PGDATABASE RENAME TO $previous" \
+      -c "ALTER DATABASE restore_in_progress RENAME TO $PGDATABASE"
+    echo "Restored $1. The database from before is kept as: $previous"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: backup
+  namespace: rikili001
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Colombo
+  concurrencyPolicy: Forbid
+  # If the server was off at 2:00, still make the backup when it is back
+  startingDeadlineSeconds: 43200
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      ttlSecondsAfterFinished: 604800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999 # "postgres" in this image
+            runAsGroup: 999
+          containers:
+            - name: backup
+              image: postgres:15
+              command: [bash, /scripts/backup.sh]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
+              env:
+                - { name: TZ, value: Asia/Colombo }
+                - { name: PGHOST, value: postgres }
+                - { name: PGUSER, value: postgres }
+                - { name: PGDATABASE, value: rebuild_db }
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: backend-secrets
+                      key: DB_PASSWORD
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts }
+                - { name: media, mountPath: /media, readOnly: true }
+                - { name: backups, mountPath: /backups }
+          volumes:
+            - name: scripts
+              configMap: { name: backup-scripts }
+            - name: media
+              persistentVolumeClaim: { claimName: backend-media }
+            - name: backups
+              persistentVolumeClaim: { claimName: backups }

@@ -8,12 +8,16 @@ import NeedCard from "@/components/NeedCard";
 import PriorityFilter from "@/components/PriorityFilter";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import SearchBar from "@/components/SearchBar";
 import Pagination, { paginateItems } from "@/components/Pagination";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { ClipboardList } from "lucide-react";
+import T from "@/components/T";
+import { useT } from "@/lib/i18n";
 
 export default function NeedsContent() {
+  const t = useT();
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const [needs, setNeeds] = useState<NeedItem[]>([]);
@@ -46,11 +50,7 @@ export default function NeedsContent() {
       if (isNetworkApiError(err)) {
         setNetworkError(true);
       }
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load needs. Please check your connection and try again.",
-      );
+      setError(err instanceof Error ? err.message : "");
       console.error("Failed to fetch needs:", err);
     } finally {
       setLoading(false);
@@ -146,6 +146,18 @@ export default function NeedsContent() {
     );
   }
 
+  if (error !== null && needs.length === 0) {
+    return (
+      <LoadErrorState
+        message={
+          error ||
+          t("Failed to load needs. Please check your connection and try again.")
+        }
+        onRetry={() => void fetchNeedsWithLoader(true)}
+      />
+    );
+  }
+
   return (
     <div
       className={`admin-flat min-h-screen bg-slate-50 font-sans ${
@@ -157,12 +169,12 @@ export default function NeedsContent() {
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              All Needs
+              {t("All Needs")}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               {user?.role === "ORG_ADMIN"
-                ? "View and manage all registered needs of the organization"
-                : "View all registered needs across organizations"}
+                ? t("View and manage all registered needs of the organization")
+                : t("View all registered needs across organizations")}
             </p>
           </div>
 
@@ -170,19 +182,19 @@ export default function NeedsContent() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-              Total: <strong>{stats.total}</strong>
+              {t("Total:")} <strong>{stats.total}</strong>
             </span>
             <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-              Critical: <strong>{stats.critical}</strong>
+              {t("Critical:")} <strong>{stats.critical}</strong>
             </span>
             <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              Essential: <strong>{stats.essential}</strong>
+              {t("Essential:")} <strong>{stats.essential}</strong>
             </span>
             <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 inline-flex items-center gap-1.5 tabular-nums">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              Nice to Have: <strong>{stats.nice}</strong>
+              {t("Nice to Have:")} <strong>{stats.nice}</strong>
             </span>
           </div>
         </div>
@@ -198,7 +210,7 @@ export default function NeedsContent() {
               setSearchQuery(val);
               setCurrentPage(1);
             }}
-            placeholder="Search by need, organization, or section..."
+            placeholder={t("Search by need, organization, or section...")}
             containerClassName="flex-1 xl:min-w-[340px]"
           />
 
@@ -211,9 +223,9 @@ export default function NeedsContent() {
               }}
             />
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-w-full">
               <label htmlFor="sort-select" className="text-xs text-slate-500 font-medium whitespace-nowrap">
-                Sort by:
+                {t("Sort by:")}
               </label>
               <select
                 id="sort-select"
@@ -224,9 +236,9 @@ export default function NeedsContent() {
                 }}
                 className="form-select w-auto min-w-[140px] cursor-pointer"
               >
-                <option value="priority">Priority</option>
-                <option value="date">Most Recent</option>
-                <option value="progress">Least Fulfilled</option>
+                <option value="priority">{t("Priority")}</option>
+                <option value="date">{t("Most Recent")}</option>
+                <option value="progress">{t("Least Fulfilled")}</option>
               </select>
             </div>
           </div>
@@ -236,15 +248,22 @@ export default function NeedsContent() {
         {priorityFilter && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-slate-600 tabular-nums">
-              Showing <strong>{sortedNeeds.length}</strong>{" "}
-              {priorityLabels[priorityFilter as keyof typeof priorityLabels]} needs
+              <T
+                text="Showing {count} {priority} needs"
+                values={{
+                  count: <strong>{sortedNeeds.length}</strong>,
+                  priority: t(
+                    priorityLabels[priorityFilter as keyof typeof priorityLabels],
+                  ),
+                }}
+              />
             </span>
             <button
               type="button"
               onClick={() => setPriorityFilter(null)}
               className="text-xs font-semibold text-primary hover:text-teal-700 cursor-pointer"
             >
-              Clear filter
+              {t("Clear filter")}
             </button>
           </div>
         )}
@@ -279,12 +298,12 @@ export default function NeedsContent() {
           <div className="bg-white rounded-xl border border-slate-200 p-10 text-center">
             <ClipboardList className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <h2 className="text-sm font-semibold text-slate-900">
-              No needs found
+              {t("No needs found")}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               {user?.role === "ORG_ADMIN"
-                ? "There are currently no registered needs matching your criteria."
-                : "There are currently no registered needs matching criteria of organizations."}
+                ? t("There are currently no registered needs matching your criteria.")
+                : t("There are currently no registered needs matching criteria of organizations.")}
             </p>
           </div>
         )}

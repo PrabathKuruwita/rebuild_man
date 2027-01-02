@@ -109,10 +109,6 @@ export default function OrganizationCard({
               >
                 {type.label}
               </span>
-              {/* TODO(backend): Organization lacks a status field (e.g. is_active or approval_status). Stubbed to Active for now. */}
-              <span className="inline-flex self-start px-2 py-0.5 bg-emerald-500/20 text-emerald-100 border border-emerald-500/30 rounded text-[10px] font-bold uppercase tracking-wider">
-                Active
-              </span>
             </div>
             {criticalUnfulfilledNeeds > 0 && (
               <span className="flex items-center gap-1 bg-red-500 text-white text-xs font-bold px-2.5 py-1 rounded-full">

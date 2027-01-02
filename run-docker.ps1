@@ -39,7 +39,7 @@ Write-Host "   Frontend: http://localhost:3000" -ForegroundColor Cyan
 Write-Host "   Backend:  http://localhost:8000" -ForegroundColor Cyan
 Write-Host "   Admin:    http://localhost:8000/admin" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "   Login: admin / Admin@1234" -ForegroundColor Magenta
+Write-Host "   Login: admin / the DEFAULT_ADMIN_PASSWORD you set in .env" -ForegroundColor Magenta
 Write-Host ""
 
 # Build and run

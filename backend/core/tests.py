@@ -3,6 +3,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from django.contrib.auth import get_user_model
 from core.models import Organization, Section, NeedItem, Donation
+from django.test import override_settings
 from unittest.mock import patch, MagicMock
 
 User = get_user_model()
@@ -373,8 +374,13 @@ class DonationSplitTests(APITestCase):
         self.assertEqual(self.need_item.quantity_received, 30)
 
 
+@override_settings(MAP_LOOKUPS_ENABLED=True)
 class OrganizationGeocodingTests(APITestCase):
     def setUp(self):
+        # Skip the pause between two questions to the map service
+        pause = patch('core.geocoding.time.sleep')
+        pause.start()
+        self.addCleanup(pause.stop)
         self.admin = User.objects.create_superuser(
             username="admin",
             email="admin@example.com",
@@ -398,6 +404,7 @@ class OrganizationGeocodingTests(APITestCase):
             district="Colombo"
         )
 
+        org.refresh_from_db()
         self.assertEqual(org.latitude, 6.9271)
         self.assertEqual(org.longitude, 79.8612)
 
@@ -416,6 +423,7 @@ class OrganizationGeocodingTests(APITestCase):
             address="123 Hospital Road",
             district="Colombo"
         )
+        org.refresh_from_db()
         self.assertEqual(org.latitude, 6.9271)
 
         # Update address
@@ -426,6 +434,7 @@ class OrganizationGeocodingTests(APITestCase):
         org.address = "456 Kandy Road"
         org.save()
 
+        org.refresh_from_db()
         self.assertEqual(org.latitude, 7.2906)
         self.assertEqual(org.longitude, 80.6337)
 
@@ -478,6 +487,7 @@ class OrganizationGeocodingTests(APITestCase):
         org.address = "456 Kandy Road"
         org.save()
 
+        org.refresh_from_db()
         self.assertEqual(org.latitude, 7.2906)
         self.assertEqual(org.longitude, 80.6337)
         self.assertTrue(mock_urlopen.called)
@@ -552,6 +562,16 @@ class AdminApprovalSerializerTests(APITestCase):
         from core.serializers import AdminApprovalSerializer
         serializer = AdminApprovalSerializer(user)
         self.assertEqual(serializer.data['approval_decided_by_username'], "Org Admin (orgadmin_noname)")
+
+    def test_pending_request_has_no_decision(self):
+        user = User.objects.create_user(
+            username="new_user_5", email="new5@example.com", password="password",
+            role="ORG_ADMIN", approval_status="PENDING",
+        )
+        from core.serializers import AdminApprovalSerializer
+        data = AdminApprovalSerializer(user).data
+        self.assertIsNone(data['approval_decided_at'])
+        self.assertIsNone(data['approval_decided_by_username'])
 
     def test_fallback_to_oldest_org_admin(self):
         # approval_decided_by is None, but user belongs to an organization that has orgadmin_name as oldest

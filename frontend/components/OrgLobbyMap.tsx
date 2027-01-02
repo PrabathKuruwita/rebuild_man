@@ -442,7 +442,7 @@ export default function OrgLobbyMap({
             <div className="flex flex-wrap items-center gap-1.5 min-h-[24px] mb-3">
               {urgentNeedsCount > 0 && (
                 <span
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider"
                   title={`${urgentNeedsCount} unfulfilled critical ${
                     urgentNeedsCount === 1 ? "need" : "needs"
                   }`}
@@ -453,7 +453,7 @@ export default function OrgLobbyMap({
               )}
               {pendingDonationsCount > 0 && (
                 <span
-                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md uppercase tracking-wider"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md uppercase tracking-wider"
                   title={`${pendingDonationsCount} donation(s) pending confirmation`}
                 >
                   <Clock className="w-3 h-3 shrink-0" />
@@ -461,7 +461,7 @@ export default function OrgLobbyMap({
                 </span>
               )}
               {urgentNeedsCount === 0 && pendingDonationsCount === 0 && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                   <CheckCircle2 className="w-3 h-3 shrink-0" />
                   All Clear
                 </span>
@@ -513,7 +513,7 @@ export default function OrgLobbyMap({
 
             {/* Inline Preview of Active (Unfulfilled) Needs */}
             <div className="mt-3 pt-3 border-t border-slate-200">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                 Active Needs ({activeNeeds.length})
               </p>
               {activeNeeds.length > 0 ? (
@@ -526,13 +526,13 @@ export default function OrgLobbyMap({
                       <span className="font-medium text-slate-700 truncate">
                         {item.name}
                       </span>
-                      <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
+                      <span className="text-xs font-semibold text-slate-600 shrink-0 tabular-nums">
                         {getNeedReceived(item)}/{item.quantity_required}
                       </span>
                     </div>
                   ))}
                   {activeNeeds.length > 3 && (
-                    <p className="text-[11px] text-primary font-semibold text-center pt-0.5">
+                    <p className="text-xs text-primary font-semibold text-center pt-0.5">
                       +{activeNeeds.length - 3} more active{" "}
                       {activeNeeds.length - 3 === 1 ? "need" : "needs"}
                     </p>
@@ -540,7 +540,7 @@ export default function OrgLobbyMap({
                 </div>
               ) : (
                 <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-3 text-center">
-                  <span className="text-[11px] font-medium text-slate-400">
+                  <span className="text-xs font-medium text-slate-400">
                     {sectionNeeds.length > 0
                       ? "All needs fulfilled"
                       : "No active needs yet"}
@@ -682,7 +682,7 @@ export default function OrgLobbyMap({
                   type="button"
                   onClick={handleResetView}
                   title="Reset Zoom to 100%"
-                  className="min-w-[46px] px-1.5 py-1 text-center text-[11px] font-semibold tabular-nums text-slate-700 hover:bg-white rounded-md transition-colors cursor-pointer"
+                  className="min-w-[46px] px-1.5 py-1 text-center text-xs font-semibold tabular-nums text-slate-700 hover:bg-white rounded-md transition-colors cursor-pointer"
                 >
                   {Math.round(zoom * 100)}%
                 </button>
@@ -780,7 +780,7 @@ export default function OrgLobbyMap({
                 <h4 className="font-bold text-sm text-slate-900 truncate">
                   {organization.name}
                 </h4>
-                <span className="bg-white text-slate-700 border border-slate-200 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shrink-0">
+                <span className="bg-white text-slate-700 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-semibold uppercase tracking-wider shrink-0">
                   {organization.org_type || "Institution"}
                 </span>
               </div>
@@ -893,19 +893,19 @@ export default function OrgLobbyMap({
 
                     <div className="flex flex-wrap items-center gap-1.5 min-h-[24px] mb-3">
                       {urgentNeedsCount > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
                           <AlertTriangle className="w-3 h-3 shrink-0" />
                           {urgentNeedsCount} Urgent
                         </span>
                       )}
                       {pendingDonationsCount > 0 && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md uppercase tracking-wider">
                           <Clock className="w-3 h-3 shrink-0" />
                           {pendingDonationsCount} Pending
                         </span>
                       )}
                       {urgentNeedsCount === 0 && pendingDonationsCount === 0 && (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                           <CheckCircle2 className="w-3 h-3 shrink-0" />
                           All Clear
                         </span>
@@ -932,7 +932,7 @@ export default function OrgLobbyMap({
                     </div>
 
                     <div className="mt-3 pt-3 border-t border-slate-200">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                         Active Needs ({activeNeeds.length})
                       </p>
                       {activeNeeds.length > 0 ? (
@@ -943,13 +943,13 @@ export default function OrgLobbyMap({
                               className="flex items-center justify-between gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200"
                             >
                               <span className="font-medium text-slate-700 truncate">{item.name}</span>
-                              <span className="text-[11px] font-semibold text-slate-600 shrink-0 tabular-nums">
+                              <span className="text-xs font-semibold text-slate-600 shrink-0 tabular-nums">
                                 {getNeedReceived(item)}/{item.quantity_required}
                               </span>
                             </div>
                           ))}
                           {activeNeeds.length > 3 && (
-                            <p className="text-[11px] text-primary font-semibold text-center pt-0.5">
+                            <p className="text-xs text-primary font-semibold text-center pt-0.5">
                               +{activeNeeds.length - 3} more active{" "}
                               {activeNeeds.length - 3 === 1 ? "need" : "needs"}
                             </p>
@@ -957,7 +957,7 @@ export default function OrgLobbyMap({
                         </div>
                       ) : (
                         <div className="flex items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-3 text-center">
-                          <span className="text-[11px] font-medium text-slate-400">
+                          <span className="text-xs font-medium text-slate-400">
                             {sectionNeeds.length > 0 ? "All needs fulfilled" : "No active needs yet"}
                           </span>
                         </div>
@@ -1072,7 +1072,7 @@ export default function OrgLobbyMap({
                   <h4 className="font-bold text-sm text-slate-900 truncate">
                     {organization.name}
                   </h4>
-                  <span className="bg-white text-slate-700 border border-slate-200 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider shrink-0">
+                  <span className="bg-white text-slate-700 border border-slate-200 rounded-md px-2 py-0.5 text-xs font-semibold uppercase tracking-wider shrink-0">
                     {organization.org_type || "Institution"}
                   </span>
                 </div>
@@ -1170,7 +1170,7 @@ export default function OrgLobbyMap({
         </div>
 
         {/* Bottom-left Floating Legend & Controls Hint */}
-        <div className="absolute bottom-3 left-3 pointer-events-none hidden sm:flex items-center gap-3 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-500">
+        <div className="absolute bottom-3 left-3 pointer-events-none hidden sm:flex items-center gap-3 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5">
             <span
               className="w-4 h-[2px] inline-block"

@@ -26,7 +26,7 @@ class Command(BaseCommand):
             
             title = "Upcoming Pledge Delivery Reminder"
             message = (
-                f"Reminder: Your donation pledge of {donation.quantity} {need_item.unit}(s) of '{need_item.name}' "
+                f"Reminder: Your donation pledge of {need_item.amount(donation.quantity)} of '{need_item.name}' "
                 f"for {section.name} of {org.name} is scheduled for delivery on {donation.estimated_delivery_date} (in 3 days). "
                 f"Please note that if you are unable to deliver the pledge within the estimated timeframe, the pledge will be cancelled."
             )

@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import AnalyticsView from "@/components/AnalyticsView";
 import OrgLobbyMap from "@/components/OrgLobbyMap";
@@ -31,6 +32,8 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface SectionMetric {
   label: string;
@@ -75,7 +78,7 @@ export default function OrgAdminDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [networkError, setNetworkError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
-  const [, setError] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!authLoading && user?.role !== "ORG_ADMIN") {
@@ -83,16 +86,7 @@ export default function OrgAdminDashboard() {
     }
   }, [user, authLoading, router]);
 
-  useEffect(() => {
-    if (!quickViewNeed) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setQuickViewNeed(null);
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [quickViewNeed]);
+  useEscapeKey(quickViewNeed !== null, () => setQuickViewNeed(null));
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -370,6 +364,15 @@ export default function OrgAdminDashboard() {
     );
   }
 
+  if (error) {
+    return (
+      <LoadErrorState
+        message={error}
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
+  }
+
   if (!organization) {
     return (
       <div className="admin-flat min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
@@ -406,7 +409,7 @@ export default function OrgAdminDashboard() {
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 {organization.name}
               </h1>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0">
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-teal-50 text-primary border border-teal-200/70 shrink-0">
                 Org Admin
               </span>
             </div>
@@ -452,14 +455,14 @@ export default function OrgAdminDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
           <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Sections
               </span>
               <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
                   {stats.sections.toLocaleString()}
                 </span>
-                <span className="text-[11px] text-slate-500 leading-tight">
+                <span className="text-xs text-slate-500 leading-tight">
                   Internal hospital sections
                 </span>
               </div>
@@ -471,14 +474,14 @@ export default function OrgAdminDashboard() {
 
           <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Total Needs
               </span>
               <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
                   {stats.totalNeeds.toLocaleString()}
                 </span>
-                <span className="text-[11px] text-slate-500 leading-tight">
+                <span className="text-xs text-slate-500 leading-tight">
                   Overall received: {analytics.fulfillmentRate}%
                 </span>
               </div>
@@ -496,14 +499,14 @@ export default function OrgAdminDashboard() {
 
           <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Critical Needs
               </span>
               <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
                   {stats.criticalNeeds.toLocaleString()}
                 </span>
-                <span className="text-[11px] text-slate-500 leading-tight">
+                <span className="text-xs text-slate-500 leading-tight">
                   {criticalNeeds.length} unfulfilled urgent
                 </span>
               </div>
@@ -515,14 +518,14 @@ export default function OrgAdminDashboard() {
 
           <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
+              <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 leading-none">
                 Total Donations
               </span>
               <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                 <span className="text-xl font-bold text-slate-900 tracking-tight tabular-nums leading-none">
                   {stats.donations.toLocaleString()}
                 </span>
-                <span className="text-[11px] text-slate-500 leading-tight">
+                <span className="text-xs text-slate-500 leading-tight">
                   Engagement rate: {analytics.donationRate}%
                 </span>
               </div>
@@ -651,7 +654,7 @@ export default function OrgAdminDashboard() {
                     Monthly Snapshot
                   </h3>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   Live metric
                 </span>
@@ -659,7 +662,7 @@ export default function OrgAdminDashboard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
+                  <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider">
                     Total Received
                   </p>
                   <div className="flex items-center justify-between gap-1.5 mt-1.5">
@@ -667,7 +670,7 @@ export default function OrgAdminDashboard() {
                       {analytics.fulfillmentRate}%
                     </span>
                     <span
-                      className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md border tabular-nums ${
+                      className={`text-xs font-semibold px-1.5 py-0.5 rounded-md border tabular-nums ${
                         analytics.monthlyGrowth >= 0
                           ? "bg-emerald-50 text-emerald-700 border-emerald-200/70"
                           : "bg-rose-50 text-rose-700 border-rose-200/70"
@@ -680,7 +683,7 @@ export default function OrgAdminDashboard() {
                 </div>
 
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <p className="text-slate-500 text-[11px] font-semibold uppercase tracking-wider">
+                  <p className="text-slate-500 text-xs font-semibold uppercase tracking-wider">
                     Month Donations
                   </p>
                   <div className="flex items-baseline justify-between gap-1.5 mt-1.5">
@@ -701,11 +704,12 @@ export default function OrgAdminDashboard() {
       {/* Quick-View Need Modal */}
       {quickViewNeed && (
         <div
-          className="fixed inset-0 bg-slate-900/40 z-[1200] flex items-center justify-center p-4"
+          className="fixed inset-0 bg-slate-900/50 z-[1200] flex items-center justify-center p-4"
           onClick={() => setQuickViewNeed(null)}
         >
           <div
-            className="bg-white rounded-xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
+            {...popupProps(quickViewNeed.name)}
+            className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -730,7 +734,7 @@ export default function OrgAdminDashboard() {
               )}
               <div className="grid grid-cols-3 gap-2.5 text-center">
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
                     Required
                   </span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
@@ -738,7 +742,7 @@ export default function OrgAdminDashboard() {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200/70">
-                  <span className="text-[11px] uppercase tracking-wider text-emerald-700 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-emerald-700 font-semibold block">
                     Confirmed
                   </span>
                   <span className="text-sm font-bold text-emerald-700 tabular-nums mt-0.5 block">
@@ -746,7 +750,7 @@ export default function OrgAdminDashboard() {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200/70">
-                  <span className="text-[11px] uppercase tracking-wider text-rose-700 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-rose-700 font-semibold block">
                     Left
                   </span>
                   <span className="text-sm font-bold text-rose-700 tabular-nums mt-0.5 block">

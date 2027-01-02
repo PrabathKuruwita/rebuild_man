@@ -94,7 +94,7 @@ export default function StatsCard({
         {/* Left column: uppercase label, metric value, inline footer */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate font-label">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate font-label">
               {label}
             </span>
             {status === "critical" && (

@@ -2,6 +2,8 @@
 
 import React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import T from "@/components/T";
+import { useT } from "@/lib/i18n";
 
 export interface PaginationProps {
   currentPage: number;
@@ -71,6 +73,7 @@ export default function Pagination({
   pageSizeOptions = [6, 12, 24, 48],
   itemLabel = "items",
 }: PaginationProps) {
+  const t = useT();
   if (totalItems <= 0) return null;
 
   const safeSize = Math.max(1, pageSize);
@@ -85,9 +88,15 @@ export default function Pagination({
       {/* Left: Range Summary & Optional Page Size Selector */}
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
         <span className="tabular-nums whitespace-nowrap">
-          Showing <strong className="text-slate-900">{startItem}</strong>–
-          <strong className="text-slate-900">{endItem}</strong> of{" "}
-          <strong className="text-slate-900">{totalItems}</strong> {itemLabel}
+          <T
+            text="Showing {from}–{to} of {total} {items}"
+            values={{
+              from: <strong className="text-slate-900">{startItem}</strong>,
+              to: <strong className="text-slate-900">{endItem}</strong>,
+              total: <strong className="text-slate-900">{totalItems}</strong>,
+              items: itemLabel,
+            }}
+          />
         </span>
 
         {onPageSizeChange && (
@@ -96,7 +105,7 @@ export default function Pagination({
               htmlFor={`page-size-${itemLabel.replace(/\s+/g, "-")}`}
               className="text-xs text-slate-500 font-medium whitespace-nowrap"
             >
-              Per page:
+              {t("Per page:")}
             </label>
             <select
               id={`page-size-${itemLabel.replace(/\s+/g, "-")}`}
@@ -116,18 +125,18 @@ export default function Pagination({
 
       {/* Right: Prev / Page Numbers / Next */}
       <nav
-        aria-label={`${itemLabel} pagination`}
+        aria-label={t("Page navigation")}
         className="flex flex-wrap items-center gap-1.5"
       >
         <button
           type="button"
           onClick={() => onPageChange(safePage - 1)}
           disabled={safePage <= 1}
-          aria-label="Previous page"
+          aria-label={t("Previous page")}
           className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold leading-none whitespace-nowrap text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white cursor-pointer"
         >
           <ChevronLeft className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Previous</span>
+          <span className="hidden sm:inline">{t("Previous")}</span>
         </button>
 
         {visiblePages.map((entry) =>
@@ -136,7 +145,7 @@ export default function Pagination({
               key={entry}
               type="button"
               onClick={() => onPageChange(entry)}
-              aria-label={`Page ${entry}`}
+              aria-label={t("Page {n}", { n: entry })}
               aria-current={entry === safePage ? "page" : undefined}
               className={`inline-flex items-center justify-center h-9 min-w-[36px] px-2.5 rounded-lg border text-xs font-semibold leading-none tabular-nums transition-colors cursor-pointer ${
                 entry === safePage
@@ -161,10 +170,10 @@ export default function Pagination({
           type="button"
           onClick={() => onPageChange(safePage + 1)}
           disabled={safePage >= totalPages}
-          aria-label="Next page"
+          aria-label={t("Next page")}
           className="inline-flex items-center justify-center gap-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold leading-none whitespace-nowrap text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white cursor-pointer"
         >
-          <span className="hidden sm:inline">Next</span>
+          <span className="hidden sm:inline">{t("Next")}</span>
           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         </button>
       </nav>

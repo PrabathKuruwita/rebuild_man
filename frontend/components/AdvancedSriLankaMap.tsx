@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Marker } from "leaflet";
 import { Organization } from "@/lib/api";
+import { escapeHtml } from "@/lib/escapeHtml";
+import T from "@/components/T";
 import StandardLoader from "@/components/StandardLoader";
+import { msg, useT, type TextKey } from "@/lib/i18n";
 import "leaflet/dist/leaflet.css";
 
 type LeafletMap = {
@@ -66,6 +69,13 @@ const normalizeDistrictKey = (district: string): string =>
 export default function AdvancedSriLankaMap({
   organizations = [],
 }: AdvancedSriLankaMapProps) {
+  const t = useT();
+  // Popups are built when they open, so they use the language of that moment.
+  const translateRef = useRef(t);
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
+
   const mapWrapperRef = useRef<HTMLDivElement>(null);
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<LeafletMap | null>(null);
@@ -78,7 +88,7 @@ export default function AdvancedSriLankaMap({
   const [isMapReady, setIsMapReady] = useState(false);
   const [isInView, setIsInView] = useState(false);
   const [hasEnteredView, setHasEnteredView] = useState(false);
-  const [mapError, setMapError] = useState<string | null>(null);
+  const [mapError, setMapError] = useState<TextKey | null>(null);
   const [mappedOrganizations, setMappedOrganizations] = useState(0);
 
   // 1. Observe when map container enters viewport on scroll
@@ -187,7 +197,7 @@ export default function AdvancedSriLankaMap({
         setMapError(null);
       } catch (error) {
         console.error("Map initialization error:", error);
-        setMapError("Map failed to load. Please refresh the page.");
+        setMapError(msg("Map failed to load. Please refresh the page."));
       } finally {
         if (!isCancelled) {
           setIsLoading(false);
@@ -293,10 +303,14 @@ export default function AdvancedSriLankaMap({
       const timeoutId = setTimeout(() => {
         if (!map.current) return;
 
+        const markerTitle = translateRef.current("{name} (#{n} Registered)", {
+          name: entry.organization.name,
+          n: index + 1,
+        });
         const customIcon = LeafletLib.divIcon({
           className: "custom-map-marker bg-transparent border-none",
           html: `
-            <div class="heart-marker-spring" style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer;" title="${entry.organization.name} (#${index + 1} Registered)">
+            <div class="heart-marker-spring" style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer;" title="${escapeHtml(markerTitle)}">
               <!-- Expanding Ping Ripple Wave -->
               <div class="heart-ping-wave" style="position: absolute; inset: -4px; border-radius: 9999px; background: radial-gradient(circle, rgba(244, 63, 94, 0.6) 0%, rgba(13, 148, 136, 0.25) 55%, transparent 75%); pointer-events: none;"></div>
               
@@ -324,31 +338,33 @@ export default function AdvancedSriLankaMap({
         const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(googleMapsQuery)}`;
 
         const marker = LeafletLib.marker([entry.lat, entry.lng], {
-          title: `${entry.organization.name} (#${index + 1} Registered)`,
+          title: markerTitle,
           icon: customIcon,
         }).addTo(map.current);
 
         markersRef.current.push(marker);
 
-        const popupContent = `
+        const buildPopup = () => {
+          const translate = translateRef.current;
+          return `
           <div style="padding: 14px 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; width: 100%; max-width: 260px; box-sizing: border-box;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
               <span style="background: #f0fdf4; color: #16a34a; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 9999px; border: 1px solid #bbf7d0; text-transform: uppercase; letter-spacing: 0.05em;">
-                Registered #${index + 1}
+                ${translate("Registered #{n}", { n: index + 1 })}
               </span>
               <span style="font-size: 11px; color: #64748b; font-weight: 500;">
-                Verified Org
+                ${translate("Verified Org")}
               </span>
             </div>
-            <a href="${googleMapsUrl}" target="_blank" rel="noopener noreferrer" style="font-weight: 700; color: #0f172a; font-size: 14px; text-decoration: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; line-height: 1.35; margin-bottom: 8px;" title="Open in Google Maps">
-              <span>${entry.organization.name}</span>
+            <a href="${googleMapsUrl}" target="_blank" rel="noopener noreferrer" style="font-weight: 700; color: #0f172a; font-size: 14px; text-decoration: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; line-height: 1.35; margin-bottom: 8px;" title="${translate("Open in Google Maps")}">
+              <span>${escapeHtml(entry.organization.name)}</span>
               <span style="color: #0d9488; font-size: 13px;">↗</span>
             </a>
             <hr style="margin: 8px 0; border: none; border-top: 1px solid #f1f5f9;">
             <div style="font-size: 12px; color: #334155; line-height: 1.6;">
-              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">District:</strong> <span style="font-weight: 600;">${entry.organization.district || "N/A"}</span></p>
-              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">Category:</strong> <span style="font-weight: 600;">${entry.organization.org_type || "HOSPITAL"}</span></p>
-              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">Status:</strong> <span style="color: #0d9488; font-weight: 700;">Active Partner</span></p>
+              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">${translate("District:")}</strong> <span style="font-weight: 600;">${escapeHtml(entry.organization.district || "N/A")}</span></p>
+              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">${translate("Category:")}</strong> <span style="font-weight: 600;">${escapeHtml(entry.organization.org_type || "HOSPITAL")}</span></p>
+              <p style="margin: 3px 0; display: flex; justify-content: space-between;"><strong style="color: #64748b;">${translate("Status:")}</strong> <span style="color: #0d9488; font-weight: 700;">${translate("Active Partner")}</span></p>
             </div>
             <a href="${googleMapsUrl}" target="_blank" rel="noopener noreferrer"
                style="display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; margin-top: 12px; padding: 8px 12px; background: #0d9488; color: #ffffff; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; box-shadow: 0 2px 6px rgba(13,148,136,0.3); cursor: pointer; box-sizing: border-box; transition: background 0.2s ease;">
@@ -357,12 +373,13 @@ export default function AdvancedSriLankaMap({
                 <polyline points="15 3 21 3 21 9"></polyline>
                 <line x1="10" y1="14" x2="21" y2="3"></line>
               </svg>
-              Open in Google Maps
+              ${translate("Open in Google Maps")}
             </a>
           </div>
         `;
+        };
 
-        marker.bindPopup(popupContent, {
+        marker.bindPopup(buildPopup, {
           maxWidth: 280,
           minWidth: 240,
           closeButton: true,
@@ -386,6 +403,9 @@ export default function AdvancedSriLankaMap({
       timeoutsRef.current.push(timeoutId);
     });
   }, [isMapReady, isInView, organizations]);
+
+  const shownCount =
+    mappedOrganizations > 0 ? mappedOrganizations : organizations.length;
 
   return (
     <div ref={mapWrapperRef} className="w-full h-full rounded-xl overflow-hidden shadow-2xl relative">
@@ -461,10 +481,8 @@ export default function AdvancedSriLankaMap({
       {mapError && !isLoading && (
         <div className="absolute inset-0 bg-red-50/95 flex items-center justify-center z-50">
           <div className="text-center px-4">
-            <p className="text-sm font-semibold text-red-700">{mapError}</p>
-            <p className="text-xs text-red-600 mt-1">
-              Check network access to OpenStreetMap tiles.
-            </p>
+            <p className="text-sm font-semibold text-red-700">{t(mapError)}</p>
+            <p className="text-xs text-red-600 mt-1">{t("Check network access to OpenStreetMap tiles.")}</p>
           </div>
         </div>
       )}
@@ -493,32 +511,35 @@ export default function AdvancedSriLankaMap({
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 sm:h-2.5 sm:w-2.5 bg-emerald-500"></span>
               </span>
-              <span className="text-[9px] xs:text-[10px] sm:text-[11px] font-bold tracking-wider uppercase text-emerald-400 font-label truncate">
-                Live Network Map
-              </span>
+              <span className="text-xs xs:text-xs  font-bold tracking-wider uppercase text-emerald-400 font-label">{t("Live Network Map")}</span>
             </div>
             
-            <span className="bg-emerald-500/15 text-emerald-400 text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full border border-emerald-500/30 tabular-nums shrink-0">
-              {mappedOrganizations > 0 ? mappedOrganizations : organizations.length} Active
+            <span className="bg-emerald-500/15 text-emerald-400 text-xs  font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full border border-emerald-500/30 tabular-nums shrink-0">
+              {t("{n} Active", { n: shownCount })}
             </span>
           </div>
 
-          <div className="space-y-1 sm:space-y-1.5 text-[10px] sm:text-xs">
+          <div className="space-y-1 sm:space-y-1.5 text-xs">
             <div className="flex items-center gap-1.5 sm:gap-2 text-slate-200 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0"></span>
               <span className="truncate">
-                <strong className="text-white font-bold">{mappedOrganizations > 0 ? mappedOrganizations : organizations.length}</strong> verified organizations
+                <T
+                  text="{n} verified organizations"
+                  values={{
+                    n: <strong className="text-white font-bold">{shownCount}</strong>,
+                  }}
+                />
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 text-slate-400 text-[9px] sm:text-[11px]">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-slate-400 text-xs">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
-              <span className="truncate">Tap heart markers for details</span>
+              <span>{t("Tap heart markers for details")}</span>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 text-slate-400 text-[9px] sm:text-[11px]">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-slate-400 text-xs">
               <span className="w-1.5 h-1.5 rounded-full bg-slate-500 shrink-0"></span>
-              <span className="truncate">Click popup for Google Maps</span>
+              <span>{t("Click popup for Google Maps")}</span>
             </div>
           </div>
         </div>

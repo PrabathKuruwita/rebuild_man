@@ -1,0 +1,37 @@
+# A temporary pod for downloading or restoring backups, see docs/BACKUP_AND_RESTORE.md.
+# The pipeline does not apply this file. The pod stops by itself after 4 hours.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backup-tools
+  namespace: rikili001
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 14400
+  automountServiceAccountToken: false
+  containers:
+    - name: tools
+      # Runs as root, so restored files keep their original owner
+      image: postgres:15
+      command: [sleep, infinity]
+      env:
+        - { name: TZ, value: Asia/Colombo }
+        - { name: PGHOST, value: postgres }
+        - { name: PGUSER, value: postgres }
+        - { name: PGDATABASE, value: rebuild_db }
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: backend-secrets
+              key: DB_PASSWORD
+      volumeMounts:
+        - { name: scripts, mountPath: /scripts }
+        - { name: media, mountPath: /media }
+        - { name: backups, mountPath: /backups }
+  volumes:
+    - name: scripts
+      configMap: { name: backup-scripts }
+    - name: media
+      persistentVolumeClaim: { claimName: backend-media }
+    - name: backups
+      persistentVolumeClaim: { claimName: backups }
