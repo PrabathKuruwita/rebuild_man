@@ -129,7 +129,7 @@ export default function NeedMapLogo({
           </span>
           {subtitle && (
             <span
-              className={`text-[10px] font-semibold uppercase tracking-wider leading-tight mt-0.5 ${
+              className={`text-xs font-semibold uppercase tracking-wider leading-tight mt-0.5 ${
                 subtitleClassName || defaultSubtitle
               }`}
             >

@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import {
   Building2,
@@ -48,6 +49,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BroadcastModal from "@/components/BroadcastModal";
 import ModalCloseButton from "@/components/ModalCloseButton";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -101,7 +104,7 @@ export default function AdminDashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [networkError, setNetworkError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
-  const [, setError] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!authLoading) {
@@ -130,9 +133,6 @@ export default function AdminDashboard() {
         if (!silent) {
           setIsLoading(true);
         }
-        setError("");
-        setNetworkError(false);
-
         const [orgs, sections, allNeeds, allDonations, allDonors] =
           await Promise.all([
             getOrganizations(),
@@ -141,6 +141,9 @@ export default function AdminDashboard() {
             getDonations(),
             getDonors(),
           ]);
+        // Cleared only now, so a background refresh cannot briefly show an empty page
+        setError("");
+        setNetworkError(false);
 
         const critical = allNeeds.filter((n) => n.priority === "CRITICAL");
 
@@ -434,6 +437,8 @@ export default function AdminDashboard() {
     setRetryTick((t) => t + 1);
   });
 
+  useEscapeKey(quickViewNeed !== null, () => setQuickViewNeed(null));
+
   if (authLoading || isLoading) {
     return <StandardLoader />;
   }
@@ -442,6 +447,15 @@ export default function AdminDashboard() {
     return (
       <LostConnectionState
         variant="page"
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
+  }
+
+  if (error) {
+    return (
+      <LoadErrorState
+        message={error}
         onRetry={() => setRetryTick((t) => t + 1)}
       />
     );
@@ -464,7 +478,7 @@ export default function AdminDashboard() {
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
                 Admin Dashboard
               </h1>
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
                 System Admin
               </span>
             </div>
@@ -504,7 +518,7 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Total Needs
                 </span>
                 <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center shrink-0">
@@ -523,7 +537,7 @@ export default function AdminDashboard() {
 
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Supplies Delivered
                 </span>
                 <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/70 flex items-center justify-center shrink-0">
@@ -543,7 +557,7 @@ export default function AdminDashboard() {
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                     Fulfillment Rate
                   </span>
                   <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0">
@@ -569,7 +583,7 @@ export default function AdminDashboard() {
 
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Total Pledges
                 </span>
                 <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0">
@@ -591,7 +605,7 @@ export default function AdminDashboard() {
           <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
             <div className="px-5 py-3.5 flex items-center justify-between gap-3">
               <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
                   Organizations
                 </span>
                 <div className="flex items-baseline gap-2 mt-0.5">
@@ -608,7 +622,7 @@ export default function AdminDashboard() {
 
             <div className="px-5 py-3.5 flex items-center justify-between gap-3">
               <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
                   Sections
                 </span>
                 <div className="flex items-baseline gap-2 mt-0.5">
@@ -625,7 +639,7 @@ export default function AdminDashboard() {
 
             <div className="px-5 py-3.5 flex items-center justify-between gap-3">
               <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
                   Active Donors
                 </span>
                 <div className="flex items-baseline gap-2 mt-0.5">
@@ -654,7 +668,7 @@ export default function AdminDashboard() {
                   Critical Needs Requiring Attention
                 </h2>
                 <span
-                  className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                  className={`text-xs font-medium px-2 py-0.5 rounded-md border ${
                     stats.unfulfilledCriticalNeeds > 0
                       ? "bg-rose-50 text-rose-700 border-rose-200"
                       : "bg-slate-100 text-slate-600 border-slate-200"
@@ -673,7 +687,7 @@ export default function AdminDashboard() {
             </div>
 
             {criticalNeeds.length > 0 && (
-              <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-400">
                 <div className="sm:col-span-5">Need &amp; Facility</div>
                 <div className="sm:col-span-3">Fulfillment</div>
                 <div className="sm:col-span-2">Remaining</div>
@@ -710,7 +724,7 @@ export default function AdminDashboard() {
               <h2 className="text-sm font-semibold text-slate-900">
                 Network Activity
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 Live sync
               </span>
@@ -719,7 +733,7 @@ export default function AdminDashboard() {
             <div className="p-5 space-y-4 flex-1 flex flex-col justify-between">
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
                     Total Donors
                   </span>
                   <div className="flex items-center justify-between mt-1.5">
@@ -732,7 +746,7 @@ export default function AdminDashboard() {
                   </div>
                 </div>
                 <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 block">
                     Transactions
                   </span>
                   <div className="flex items-center justify-between mt-1.5">
@@ -976,7 +990,7 @@ export default function AdminDashboard() {
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 rounded-b-xl">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                     Overall Platform Needs Coverage
                   </span>
                   <span
@@ -1139,7 +1153,7 @@ export default function AdminDashboard() {
                         />
                       </div>
                       {story.dateLabel && (
-                        <p className="text-[11px] text-slate-400 mt-1.5 tabular-nums">
+                        <p className="text-xs text-slate-400 mt-1.5 tabular-nums">
                           Latest fulfillment: {story.dateLabel}
                         </p>
                       )}
@@ -1155,11 +1169,12 @@ export default function AdminDashboard() {
       {/* Quick-View Need Modal */}
       {quickViewNeed && (
         <div
-          className="fixed inset-0 bg-slate-900/40 z-[1200] flex items-center justify-center p-4"
+          className="fixed inset-0 bg-slate-900/50 z-[1200] flex items-center justify-center p-4"
           onClick={() => setQuickViewNeed(null)}
         >
           <div
-            className="bg-white rounded-xl max-w-md w-full shadow-lg border border-slate-200 overflow-hidden"
+            {...popupProps(quickViewNeed.name)}
+            className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -1182,7 +1197,7 @@ export default function AdminDashboard() {
               )}
               <div className="grid grid-cols-3 gap-2.5 text-center">
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
                     Required
                   </span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
@@ -1190,7 +1205,7 @@ export default function AdminDashboard() {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
                     Confirmed
                   </span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums mt-0.5 block">
@@ -1198,7 +1213,7 @@ export default function AdminDashboard() {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold block">
+                  <span className="text-xs uppercase tracking-wider text-slate-500 font-semibold block">
                     Remaining
                   </span>
                   <span className="text-sm font-bold text-rose-700 tabular-nums mt-0.5 block">
@@ -1255,7 +1270,7 @@ function CriticalNeedRow({
           <span className="font-semibold text-slate-900 text-sm truncate">
             {need.name}
           </span>
-          <span className="inline-flex items-center px-1.5 py-0.5 bg-rose-50 text-rose-700 rounded text-[10px] font-semibold uppercase border border-rose-200 shrink-0">
+          <span className="inline-flex items-center px-1.5 py-0.5 bg-rose-50 text-rose-700 rounded text-xs font-semibold uppercase border border-rose-200 shrink-0">
             Critical
           </span>
         </div>

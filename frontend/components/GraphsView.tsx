@@ -36,10 +36,10 @@ const GraphTooltip = ({ active, payload, label }: CustomTooltipProps) => {
     return (
       <div className="bg-white p-2.5 rounded-lg shadow-sm border border-slate-200 min-w-[155px]">
         <div className="flex items-center justify-between mb-1.5 border-b border-slate-100 pb-1">
-          <p className="font-label text-slate-500 text-[11px] font-semibold uppercase">
+          <p className="font-label text-slate-500 text-xs font-semibold uppercase">
             {label}
           </p>
-          <span className="text-[10px] font-semibold text-primary bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/70 uppercase">
+          <span className="text-xs font-semibold text-primary bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200/70 uppercase">
             Requests
           </span>
         </div>
@@ -113,8 +113,8 @@ export default function GraphsView({
     <div
       className={`flex items-center gap-3 ${
         compactMode
-          ? "text-[11px] font-semibold text-slate-600"
-          : "bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0 text-[11px] font-semibold text-slate-600"
+          ? "text-xs font-semibold text-slate-600"
+          : "bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 shrink-0 text-xs font-semibold text-slate-600"
       }`}
     >
       <div className="flex items-center gap-1.5">
@@ -271,10 +271,10 @@ export default function GraphsView({
       {compact ? (
         <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider whitespace-nowrap">
               Last 6 Months
             </span>
           </div>
@@ -287,10 +287,10 @@ export default function GraphsView({
           </h3>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
                 Metric: Requests
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
                 Last 6 Months
               </span>
             </div>
@@ -306,7 +306,7 @@ export default function GraphsView({
             <p className="text-xs font-semibold text-slate-600">
               No donation activity yet
             </p>
-            <p className="text-[11px] text-slate-400 text-center mt-0.5">
+            <p className="text-xs text-slate-400 text-center mt-0.5">
               Data will appear here once donations are recorded.
             </p>
           </div>
@@ -328,10 +328,10 @@ export default function GraphsView({
       {compact ? (
         <div className="flex items-center justify-between gap-2 mb-3 min-h-[24px] overflow-x-auto">
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide whitespace-nowrap">
               Metric: Requests
             </span>
-            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider whitespace-nowrap">
               Last 3 Years
             </span>
           </div>
@@ -344,10 +344,10 @@ export default function GraphsView({
           </h3>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="px-2 py-0.5 bg-teal-50 text-primary text-[10px] font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
+              <span className="px-2 py-0.5 bg-teal-50 text-primary text-xs font-semibold rounded border border-teal-200/70 uppercase tracking-wide">
                 Metric: Requests
               </span>
-              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded uppercase tracking-wider">
+              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded uppercase tracking-wider">
                 Last 3 Years
               </span>
             </div>
@@ -363,7 +363,7 @@ export default function GraphsView({
             <p className="text-xs font-semibold text-slate-600">
               No donation activity yet
             </p>
-            <p className="text-[11px] text-slate-400 text-center mt-0.5">
+            <p className="text-xs text-slate-400 text-center mt-0.5">
               Data will appear here once donations are recorded.
             </p>
           </div>

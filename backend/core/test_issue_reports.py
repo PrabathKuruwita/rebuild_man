@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from PIL import Image
 
 from core.models import Organization, CommunityIssueReport
-from core.views import _generate_issue_challenge_token
+from core.views.issue_reports import _generate_issue_challenge_token
 
 User = get_user_model()
 
@@ -212,12 +212,12 @@ class CommunityIssueReportTests(TestCase):
     def test_lazy_purge_does_not_spawn_thread_during_tests_and_closes_connections_in_async(self):
         from unittest.mock import patch
         from django.conf import settings
-        from core.views import _lazy_purge_expired_issues_async
+        from core.views.issue_reports import _lazy_purge_expired_issues_async
 
         self.assertTrue(getattr(settings, "TESTING", False))
 
         # Even if DB engine is PostgreSQL, TESTING=True must keep purge synchronous (no leaked session)
-        with patch("core.views.threading.Thread") as mock_thread:
+        with patch("core.views.issue_reports.threading.Thread") as mock_thread:
             cache.clear()
             _lazy_purge_expired_issues_async()
             mock_thread.assert_not_called()
@@ -227,10 +227,10 @@ class CommunityIssueReportTests(TestCase):
         with (
             patch.object(settings, "TESTING", False),
             patch.object(settings, "DATABASES", fake_pg_db),
-            patch("core.views.sys.argv", ["gunicorn"]),
-            patch("core.views.CommunityIssueReport.purge_expired", return_value=0),
-            patch("core.views.connections.close_all") as mock_close_all,
-            patch("core.views.threading.Thread") as mock_thread,
+            patch("core.views.issue_reports.sys.argv", ["gunicorn"]),
+            patch("core.views.issue_reports.CommunityIssueReport.purge_expired", return_value=0),
+            patch("core.views.issue_reports.connections.close_all") as mock_close_all,
+            patch("core.views.issue_reports.threading.Thread") as mock_thread,
         ):
             def run_inline(target=None, **kwargs):
                 class _ImmediateThread:

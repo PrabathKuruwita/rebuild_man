@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import SearchBar from "@/components/SearchBar";
 import PageHeader from "@/components/PageHeader";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
@@ -32,6 +33,8 @@ import {
   XCircle,
   ShieldCheck,
 } from "lucide-react";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface ConfirmationDialog {
   isOpen: boolean;
@@ -73,6 +76,7 @@ export default function ApprovalsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [networkError, setNetworkError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
@@ -111,6 +115,8 @@ export default function ApprovalsPage() {
     });
   };
 
+  const nothingLoaded =
+    pendingRequests.length + approvedRequests.length + rejectedRequests.length === 0;
   const filteredPending = filterRequests(pendingRequests);
   const filteredApproved = filterRequests(approvedRequests);
   const filteredRejected = filterRequests(rejectedRequests);
@@ -191,8 +197,10 @@ export default function ApprovalsPage() {
         userId: null,
         userName: "",
       });
-      alert("Admin approved successfully!");
+      setError("");
+      setNotice("Admin approved successfully!");
     } catch (err: unknown) {
+      setNotice("");
       setError(err instanceof Error ? err.message : "Failed to approve");
       setConfirmDialog({
         isOpen: false,
@@ -252,8 +260,10 @@ export default function ApprovalsPage() {
         userId: null,
         userName: "",
       });
-      alert("Request rejected successfully!");
+      setError("");
+      setNotice("Request rejected successfully!");
     } catch (err: unknown) {
+      setNotice("");
       setError(err instanceof Error ? err.message : "Failed to reject");
       setConfirmDialog({
         isOpen: false,
@@ -269,6 +279,8 @@ export default function ApprovalsPage() {
   const handleConfirmCancel = () => {
     setConfirmDialog({ isOpen: false, type: null, userId: null, userName: "" });
   };
+
+  useEscapeKey(confirmDialog.isOpen, handleConfirmCancel);
 
   if (!user || user.role !== "ADMIN") {
     return (
@@ -288,7 +300,15 @@ export default function ApprovalsPage() {
       />
 
       <div className="w-full px-5 sm:px-6 lg:px-8 py-5">
-        {error && (
+        {notice && (
+          <div
+            role="status"
+            className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm font-medium"
+          >
+            {notice}
+          </div>
+        )}
+        {error && !nothingLoaded && (
           <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-lg text-xs font-medium">
             {error}
           </div>
@@ -338,6 +358,12 @@ export default function ApprovalsPage() {
         ) : networkError ? (
           <LostConnectionState
             variant="section"
+            onRetry={() => setRetryTick((t) => t + 1)}
+          />
+        ) : error && nothingLoaded ? (
+          <LoadErrorState
+            variant="section"
+            message={error}
             onRetry={() => setRetryTick((t) => t + 1)}
           />
         ) : (
@@ -546,8 +572,8 @@ export default function ApprovalsPage() {
 
         {/* Confirmation Modal */}
         {confirmDialog.isOpen && (
-          <div className="fixed inset-0 bg-black/30 backdrop-blur-md flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg shadow-2xl p-8 max-w-md mx-4 transform transition-all">
+          <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-[1100]">
+            <div {...popupProps("Confirm decision")} className="bg-white rounded-2xl shadow-2xl p-6 max-w-md mx-4 transform transition-all">
               <h2 className="text-xl font-bold text-gray-900 mb-4">
                 {confirmDialog.type === "approve"
                   ? "Confirm Approval"
@@ -567,17 +593,15 @@ export default function ApprovalsPage() {
                       handleRejectConfirmationAccept();
                     }
                   }}
-                  className={`flex-1 px-6 py-3 text-white font-semibold rounded-lg transition transform hover:scale-105 ${
-                    confirmDialog.type === "approve"
-                      ? "bg-green-600 hover:bg-green-700"
-                      : "bg-red-600 hover:bg-red-700"
+                  className={`btn btn-fit flex-1 ${
+                    confirmDialog.type === "approve" ? "btn-primary" : "btn-delete"
                   }`}
                 >
                   Yes, {confirmDialog.type === "approve" ? "Approve" : "Reject"}
                 </button>
                 <button
                   onClick={handleConfirmCancel}
-                  className="flex-1 px-6 py-3 bg-gray-200 text-gray-800 font-semibold rounded-lg hover:bg-gray-300 transition transform hover:scale-105"
+                  className="btn btn-secondary btn-fit flex-1"
                 >
                   Cancel
                 </button>

@@ -9,6 +9,8 @@ import {
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
 import ModalCloseButton from "@/components/ModalCloseButton";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface AddSectionModalProps {
   organizationId: number;
@@ -41,6 +43,10 @@ export default function AddSectionModal({
     onClose();
   };
 
+  useEscapeKey(true, () => {
+    if (!submitting) handleClose();
+  });
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) {
@@ -67,7 +73,7 @@ export default function AddSectionModal({
 
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           isClosingRef.current = true;
@@ -77,7 +83,7 @@ export default function AddSectionModal({
         if (e.target === e.currentTarget) handleClose(e);
       }}
     >
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
+      <div {...popupProps("Add Section")} className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -138,7 +144,7 @@ export default function AddSectionModal({
                 setNameError(name.trim() ? null : "Section name is required.");
               }}
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
-              autoFocus
+              data-autofocus
               className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
                 nameError,
                 "border-gray-200 focus:ring-2 focus:ring-primary"

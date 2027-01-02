@@ -12,11 +12,13 @@ import {
   getSystemStats,
   getPublicRecentDonations,
   PublicDonation,
+  isNetworkApiError,
+  unitLabels,
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import { useAuth } from "@/lib/AuthContext";
 import AnimatedStat from "@/components/AnimatedStat";
-import NeedMapLogo from "@/components/NeedMapLogo";
+import HomeFooter from "@/components/HomeFooter";
 
 const DonorDashboard = dynamic(() => import("@/components/DonorDashboard"), {
   ssr: false,
@@ -53,11 +55,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Sparkles,
-  Pause,
-  Mail,
-  Phone,
-  MapPin,
 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 
 interface SuccessStory {
@@ -68,79 +67,11 @@ interface SuccessStory {
   progress: number;
   quantityReceived?: number;
   quantityRequired?: number;
-  unit?: string;
+  unit: NeedItem["unit"];
 }
-
-interface TestimonialItem {
-  id: number;
-  quote: string;
-  name: string;
-  designation: string;
-  organization: string;
-  initials: string;
-  avatarBg: string;
-  avatarTextColor: string;
-}
-
-const testimonials: TestimonialItem[] = [
-  {
-    id: 1,
-    quote:
-      "NeedMap has completely transformed how we receive supplies. The transparency gives donors confidence, and we get exactly what we need, when we need it most.",
-    name: "Dr. Samarakoon",
-    designation: "Director",
-    organization: "Regional Hospital",
-    initials: "DS",
-    avatarBg: "bg-slate-200",
-    avatarTextColor: "text-slate-700",
-  },
-  {
-    id: 2,
-    quote:
-      "Directly linking our surgical department's inventory deficits with verified donors has eliminated critical equipment shortages during emergency operations.",
-    name: "Dr. Priyantha Senanayake",
-    designation: "Head of Surgery",
-    organization: "Colombo South Teaching Hospital",
-    initials: "PS",
-    avatarBg: "bg-sky-100",
-    avatarTextColor: "text-sky-800",
-  },
-  {
-    id: 3,
-    quote:
-      "Receiving essential textbooks and scientific laboratory equipment directly through this platform empowered our students with modern learning resources transparently and rapidly.",
-    name: "Mrs. Kanthi Jayawardena",
-    designation: "Principal",
-    organization: "Bandaranaike National College",
-    initials: "KJ",
-    avatarBg: "bg-amber-100",
-    avatarTextColor: "text-amber-800",
-  },
-  {
-    id: 4,
-    quote:
-      "Seeing community contributions deliver specialized neonatal care monitors within days of posting an urgent need has saved precious young lives in our pediatric ward.",
-    name: "Dr. Nirmala Wickramasinghe",
-    designation: "Consultant Pediatrician",
-    organization: "Karapitiya National Hospital",
-    initials: "NW",
-    avatarBg: "bg-emerald-100",
-    avatarTextColor: "text-emerald-800",
-  },
-  {
-    id: 5,
-    quote:
-      "The real-time tracking provides complete accountability from donor pledge to warehouse arrival, establishing unprecedented public trust across all relief operations.",
-    name: "Mr. Roshan Perera",
-    designation: "Logistics Coordinator",
-    organization: "Disaster Relief Foundation",
-    initials: "RP",
-    avatarBg: "bg-violet-100",
-    avatarTextColor: "text-violet-800",
-  },
-];
 
 export default function Home() {
+  const t = useT();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [urgentNeed, setUrgentNeed] = useState<NeedItem | null>(null);
   const [stats, setStats] = useState<SystemStats | null>(null);
@@ -155,20 +86,9 @@ export default function Home() {
   const cardsTrackRef = useRef<HTMLDivElement | null>(null);
   const howItWorksSectionRef = useRef<HTMLElement | null>(null);
   const [howItWorksVisible, setHowItWorksVisible] = useState(false);
-  const testimonialRef = useRef<HTMLDivElement | null>(null);
-  const [testimonialVisible, setTestimonialVisible] = useState(false);
-  const [activeTestimonialIndex, setActiveTestimonialIndex] = useState(0);
-  const [isTestimonialHovered, setIsTestimonialHovered] = useState(false);
-  const [isTestimonialTouching, setIsTestimonialTouching] = useState(false);
-  const [isTestimonialClicked, setIsTestimonialClicked] = useState(false);
-
-  const isTestimonialPaused =
-    isTestimonialHovered || isTestimonialTouching || isTestimonialClicked;
   const [carouselPage, setCarouselPage] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [cardsPerPage, setCardsPerPage] = useState(3);
-  const [newsletterEmail, setNewsletterEmail] = useState("");
-  const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
 
   // Responsive cards per page
   useEffect(() => {
@@ -283,39 +203,6 @@ export default function Home() {
     }
   }, [authLoading, user?.role, stories.length]);
 
-  useEffect(() => {
-    if (authLoading || user?.role === "DONOR") return;
-    const node = testimonialRef.current;
-    if (!node) return;
-
-    if (typeof IntersectionObserver !== "undefined") {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              setTestimonialVisible(true);
-              observer.disconnect();
-              break;
-            }
-          }
-        },
-        { threshold: 0.25, rootMargin: "0px 0px -40px 0px" },
-      );
-      observer.observe(node);
-      return () => observer.disconnect();
-    } else {
-      const handleScroll = () => {
-        const rect = node.getBoundingClientRect();
-        if (rect.top <= window.innerHeight * 0.8 && rect.bottom >= 0) {
-          setTestimonialVisible(true);
-          window.removeEventListener("scroll", handleScroll);
-        }
-      };
-      window.addEventListener("scroll", handleScroll, { passive: true });
-      return () => window.removeEventListener("scroll", handleScroll);
-    }
-  }, [authLoading, user?.role]);
-
   // Observer for How It Works section entrance on first scroll
   useEffect(() => {
     if (authLoading || user?.role === "DONOR") return;
@@ -350,78 +237,59 @@ export default function Home() {
     }
   }, [authLoading, user?.role]);
 
-  // Auto-advance testimonial every 6.5 seconds when visible and not paused by user
-  useEffect(() => {
-    if (!testimonialVisible || isTestimonialPaused) return;
-
-    const interval = setInterval(() => {
-      setActiveTestimonialIndex((prev) => (prev + 1) % testimonials.length);
-    }, 6500);
-
-    return () => clearInterval(interval);
-  }, [testimonialVisible, isTestimonialPaused]);
-
-  const handlePrevTestimonial = () => {
-    setActiveTestimonialIndex(
-      (prev) => (prev - 1 + testimonials.length) % testimonials.length,
-    );
-  };
-
-  const handleNextTestimonial = () => {
-    setActiveTestimonialIndex((prev) => (prev + 1) % testimonials.length);
-  };
-
   const [currentContentIndex, setCurrentContentIndex] = useState(0);
   const heroScenes = [
     {
       id: "donations",
       step: "01",
-      label: "Direct Hospital Donations",
-      caption: "Equipping verified wards with urgent supplies",
+      label: t("Direct Hospital Donations"),
       image: "/images/hero-donation-relief-light.jpg",
-      alt: "Healthcare staff and community coordinators organizing essential medical supplies in a bright hospital hall",
+      alt: t("Healthcare staff and community coordinators organizing essential medical supplies in a bright hospital hall"),
     },
     {
       id: "management",
       step: "02",
-      label: "Organization Management",
-      caption: "Coordinating wards, inventory & live tracking",
+      label: t("Organization Management"),
       image: "/images/hero-org-management-light.jpg",
-      alt: "Hospital administrators managing departmental needs and donation logistics in a bright coordination center",
+      alt: t("Hospital administrators managing departmental needs and donation logistics in a bright coordination center"),
     },
   ];
   const heroContents = [
     {
       sceneIndex: 0,
-      prefix: "The trusted platform to donate directly to ",
-      highlight: "Hospitals & Relief",
-      suffix: " that need it most.",
-      subtext:
+      prefix: t("The trusted platform to donate directly to"),
+      highlight: t("Hospitals & Relief"),
+      suffix: t("that need it most."),
+      subtext: t(
         "NeedMap connects generous donors with verified hospitals across Sri Lanka. Browse real, urgent ward needs and contribute in minutes.",
+      ),
     },
     {
       sceneIndex: 1,
-      prefix: "End-to-end management for ",
-      highlight: "Hospital Teams",
-      suffix: " behind every donation.",
-      subtext:
+      prefix: t("End-to-end management for"),
+      highlight: t("Hospital Teams"),
+      suffix: t("behind every donation."),
+      subtext: t(
         "Organizations manage internal wards, upload AI-extracted need lists, track live inventory coverage, and verify every incoming delivery.",
+      ),
     },
     {
       sceneIndex: 0,
-      prefix: "Turning community generosity into ",
-      highlight: "Verified Care",
-      suffix: " where it saves lives.",
-      subtext:
+      prefix: t("Turning community generosity into"),
+      highlight: t("Verified Care"),
+      suffix: t("where it saves lives."),
+      subtext: t(
         "See exact unit targets, confirm real hospital requests, and watch your medical supplies reach the right wards with full accountability.",
+      ),
     },
     {
       sceneIndex: 1,
-      prefix: "Coordinating sections, pledges, and ",
-      highlight: "Real-Time Relief",
-      suffix: " in one system.",
-      subtext:
+      prefix: t("Coordinating sections, pledges, and"),
+      highlight: t("Real-Time Relief"),
+      suffix: t("in one system."),
+      subtext: t(
         "From departmental coordination maps to nationwide analytics, NeedMap powers every operational step behind each contribution.",
+      ),
     },
   ];
   const activeSceneIndex = heroContents[currentContentIndex]?.sceneIndex ?? 0;
@@ -433,6 +301,7 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [currentContentIndex, heroContents.length]);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const fetchData = useCallback(
     async (
       isBackground = false,
@@ -448,6 +317,12 @@ export default function Home() {
           ]);
 
         if (!shouldApply()) return;
+        setLoadFailed(
+          [orgsRes, needsRes, statsRes].some(
+            (result) =>
+              result.status === "rejected" && !isNetworkApiError(result.reason),
+          ),
+        );
 
       const orgs = orgsRes.status === "fulfilled" ? orgsRes.value : [];
       const allNeeds = needsRes.status === "fulfilled" ? needsRes.value : [];
@@ -569,7 +444,7 @@ export default function Home() {
               progress: 100,
               quantityReceived: n.quantity_received,
               quantityRequired: n.quantity_required,
-              unit: n.unit || "Units",
+              unit: n.unit,
               createdAt: n.created_at ? new Date(n.created_at).getTime() : 0,
             };
           })
@@ -696,6 +571,10 @@ export default function Home() {
     return <DonorDashboard />;
   }
 
+  const urgentUnit = t(
+    (urgentNeed && unitLabels[urgentNeed.unit]) || "Units",
+  );
+
   // Real-time backend stats with graceful zero defaults
   const provinces =
     stats?.provinces_covered ??
@@ -708,6 +587,21 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-white font-sans overflow-x-clip">
+      {loadFailed && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-4 right-20 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-50 bg-white border border-rose-200 rounded-xl shadow-lg px-4 py-3 flex items-center gap-4 text-sm text-slate-700"
+        >
+          <span>{t("Some information on this page could not be loaded.")}</span>
+          <button
+            type="button"
+            onClick={() => void fetchData()}
+            className="font-semibold text-primary hover:text-teal-700 cursor-pointer"
+          >
+            {t("Retry")}
+          </button>
+        </div>
+      )}
       {/* Hero Section */}
       <section
         id="hero-section"
@@ -748,21 +642,23 @@ export default function Home() {
                           <span>{donation.donor_name}</span>
                           {donation.donor_type && (
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-wider border ${
+                              className={`px-1.5 py-0.5 rounded text-xs  font-bold uppercase tracking-wider border ${
                                 donation.donor_type === "organization"
                                   ? "bg-teal-500/15 text-teal-300 border-teal-400/30"
                                   : "bg-sky-500/15 text-sky-300 border-sky-400/30"
                               }`}
                             >
                               {donation.donor_type === "organization"
-                                ? "Organization"
-                                : "Private"}
+                                ? t("Organization")
+                                : t("Private")}
                             </span>
                           )}
                         </span>
-                        <span className="text-[9px] sm:text-[10px] font-bold tracking-widest uppercase text-slate-400 mt-0.5">
-                          DONATED {donation.quantity} {donation.need_item_name}{" "}
-                          TO
+                        <span className="text-xs  font-bold tracking-widest uppercase text-slate-400 mt-0.5">
+                          {t("DONATED {quantity} {item} TO", {
+                            quantity: donation.quantity,
+                            item: donation.need_item_name,
+                          })}
                         </span>
                         {donation.organization_name}
                       </span>
@@ -771,7 +667,7 @@ export default function Home() {
                 </div>
               ) : (
                 <div className="text-slate-400 text-xs sm:text-sm md:text-base font-medium animate-pulse px-4 sm:px-6">
-                  Waiting for live updates... Be the first to contribute!
+                  {t("Waiting for live updates... Be the first to contribute!")}
                 </div>
               )}
             </div>
@@ -784,8 +680,8 @@ export default function Home() {
             <div className="lg:col-span-7 lg:self-center space-y-5 sm:space-y-6 xl:space-y-7 animate-fade-in-up flex flex-col items-start text-left w-full mt-4 lg:mt-0">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/5 backdrop-blur-md rounded-sm border border-white/10 shadow-lg">
                 <span className="w-2 h-2 bg-success rounded-sm animate-pulse-ring"></span>
-                <span className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">
-                  Live across Sri Lanka
+                <span className="text-xs font-bold text-slate-300 uppercase tracking-widest">
+                  {t("Live across Sri Lanka")}
                 </span>
               </div>
 
@@ -794,10 +690,10 @@ export default function Home() {
                 className="animate-fade-in space-y-4 sm:space-y-5 xl:space-y-6 w-full min-h-[170px] sm:min-h-[190px] md:min-h-[205px] lg:min-h-[190px] xl:min-h-[230px]"
               >
                 <h1 className="text-left font-heading text-2xl sm:text-3xl md:text-4xl lg:text-3xl xl:text-5xl font-bold leading-tight tracking-tight text-white max-w-3xl uppercase">
-                  {heroContents[currentContentIndex].prefix}
+                  {heroContents[currentContentIndex].prefix}{" "}
                   <span className="text-teal-300">
                     {heroContents[currentContentIndex].highlight}
-                  </span>
+                  </span>{" "}
                   {heroContents[currentContentIndex].suffix}
                 </h1>
 
@@ -812,14 +708,14 @@ export default function Home() {
                   className="w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 bg-primary hover:bg-teal-700 text-white text-sm sm:text-base font-bold rounded-full shadow-lg shadow-teal-900/20 transition-all inline-flex items-center justify-center gap-2"
                 >
                   <Heart className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                  Donate Now
+                  {t("Donate Now")}
                 </Link>
                 <Link
                   href="/login?tab=org-admin"
                   className="w-full sm:w-auto px-5 sm:px-6 py-3 sm:py-3.5 bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm sm:text-base font-semibold rounded-full backdrop-blur-sm transition-colors inline-flex items-center justify-center gap-2"
                 >
                   <Building className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                  Manage an Organization
+                  {t("Manage an Organization")}
                 </Link>
               </div>
             </div>
@@ -835,8 +731,8 @@ export default function Home() {
                 <div className="flex items-center justify-between mb-3 relative z-10">
                   <div className="flex items-center gap-2">
                     <Activity className="w-4 h-4 text-red-400 animate-pulse" />
-                    <span className="font-label text-[11px] font-bold text-red-400 uppercase tracking-widest">
-                      Most Urgent Need
+                    <span className="font-label text-xs font-bold text-red-400 uppercase tracking-widest">
+                      {t("Most Urgent Need")}
                     </span>
                   </div>
                 </div>
@@ -861,7 +757,7 @@ export default function Home() {
                                     }
                                   ).organization,
                             )?.name ||
-                            "Verified Healthcare Facility"}
+                            t("Verified Healthcare Facility")}
                         </span>
                       </p>
                     </div>
@@ -870,16 +766,14 @@ export default function Home() {
                         <span className="text-slate-300">
                           <AnimatedStat
                             value={urgentNeed.quantity_received || 0}
-                            suffix={
-                              urgentNeed.unit
-                                ? ` ${urgentNeed.unit} fulfilled`
-                                : " fulfilled"
-                            }
+                            suffix={` ${t("{unit} fulfilled", { unit: urgentUnit })}`}
                           />
                         </span>
                         <span className="text-red-400">
-                          Target: {urgentNeed.quantity_required}{" "}
-                          {urgentNeed.unit}
+                          {t("Target: {quantity} {unit}", {
+                            quantity: urgentNeed.quantity_required,
+                            unit: urgentUnit,
+                          })}
                         </span>
                       </div>
                       <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden shadow-inner">
@@ -897,7 +791,7 @@ export default function Home() {
                       href={`/needs`}
                       className="w-full flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 bg-red-700 hover:bg-red-800 text-white text-xs sm:text-sm font-bold rounded-full transition-all shadow-lg"
                     >
-                      Fulfill this need{" "}
+                      {t("Fulfill this need")}{" "}
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
@@ -908,13 +802,13 @@ export default function Home() {
                 ) : (
                   <div className="text-center py-6 space-y-3">
                     <p className="text-slate-300 text-sm">
-                      All critical needs are currently covered or in progress.
+                      {t("All critical needs are currently covered or in progress.")}
                     </p>
                     <Link
                       href="/needs"
                       className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold rounded-full transition-colors"
                     >
-                      Browse All Needs
+                      {t("Browse All Needs")}
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
@@ -942,10 +836,10 @@ export default function Home() {
             }}
           >
             <div className="inline-block px-4 py-1.5 bg-primary/10 rounded-full font-label text-sm font-bold tracking-[0.2em] uppercase text-cyan-500">
-              How it works
+              {t("How it works")}
             </div>
             <h2 className="font-heading text-3xl md:text-4xl font-bold text-slate-900 mt-3 tracking-tight">
-              Making an impact is simple
+              {t("Making an impact is simple")}
             </h2>
           </div>
 
@@ -1047,11 +941,10 @@ export default function Home() {
                   />
                 </div>
                 <h3 className="font-heading text-xl font-semibold text-slate-900 mb-3">
-                  Browse Needs
+                  {t("Browse Needs")}
                 </h3>
                 <p className="font-body text-base text-slate-500 leading-relaxed max-w-xs">
-                  Verified organizations post their critical requirements.
-                  Browse and find a cause that resonates with you.
+                  {t("Verified organizations post their critical requirements. Browse and find a cause that resonates with you.")}
                 </p>
               </div>
 
@@ -1090,11 +983,10 @@ export default function Home() {
                   />
                 </div>
                 <h3 className="font-heading text-xl font-semibold text-slate-900 mb-3">
-                  Donate Securely
+                  {t("Donate Securely")}
                 </h3>
                 <p className="font-body text-base text-slate-500 leading-relaxed max-w-xs">
-                  Commit to fulfilling a need entirely or partially. Every
-                  contribution moves the progress bar forward.
+                  {t("Commit to fulfilling a need entirely or partially. Every contribution moves the progress bar forward.")}
                 </p>
               </div>
 
@@ -1133,11 +1025,10 @@ export default function Home() {
                   />
                 </div>
                 <h3 className="font-heading text-xl font-semibold text-slate-900 mb-3">
-                  Track Impact
+                  {t("Track Impact")}
                 </h3>
                 <p className="font-body text-base text-slate-500 leading-relaxed max-w-xs">
-                  Follow your donation end-to-end. Get notified when your items
-                  are received by the organization.
+                  {t("Follow your donation end-to-end. Get notified when your items are received by the organization.")}
                 </p>
               </div>
             </div>
@@ -1171,8 +1062,8 @@ export default function Home() {
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
-                Provinces Covered
+              <div className="font-label text-xs  font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+                {t("Provinces Covered")}
               </div>
             </div>
 
@@ -1194,8 +1085,8 @@ export default function Home() {
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
-                Verified Organizations
+              <div className="font-label text-xs  font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+                {t("Verified Organizations")}
               </div>
             </div>
 
@@ -1217,8 +1108,8 @@ export default function Home() {
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
-                Donors Onboarded
+              <div className="font-label text-xs  font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+                {t("Donors Onboarded")}
               </div>
             </div>
 
@@ -1241,8 +1132,8 @@ export default function Home() {
                   duration={1200}
                 />
               </div>
-              <div className="font-label text-[10px] sm:text-[11px] font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
-                Delivery Success Rate
+              <div className="font-label text-xs  font-semibold tracking-wider sm:tracking-widest uppercase text-slate-400 mt-1 transition-colors duration-300 group-hover:text-slate-200">
+                {t("Delivery Success Rate")}
               </div>
             </div>
           </div>
@@ -1262,14 +1153,13 @@ export default function Home() {
             <div className="space-y-2.5">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full font-label text-xs font-bold tracking-widest uppercase text-emerald-700">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600 animate-pulse" />
-                Community Impact Milestones
+                {t("Community Impact Milestones")}
               </div>
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 tracking-tight">
-                Recent Successes
+                {t("Recent Successes")}
               </h2>
               <p className="text-slate-500 max-w-2xl text-sm sm:text-base">
-                Discover the top verified needs fulfilled through generous donor
-                contributions across diverse Sri Lankan institutions.
+                {t("Discover the top verified needs fulfilled through generous donor contributions across diverse Sri Lankan institutions.")}
               </p>
             </div>
 
@@ -1278,7 +1168,7 @@ export default function Home() {
               <div className="flex items-center gap-3 self-start md:self-auto shrink-0">
                 <button
                   onClick={handlePrevSlide}
-                  aria-label="Previous slide"
+                  aria-label={t("Previous slide")}
                   className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 active:scale-95 text-slate-700 hover:text-slate-900 flex items-center justify-center transition-all shadow-sm hover:shadow"
                 >
                   <ChevronLeft className="w-5 h-5" />
@@ -1291,7 +1181,7 @@ export default function Home() {
                 </div>
                 <button
                   onClick={handleNextSlide}
-                  aria-label="Next slide"
+                  aria-label={t("Next slide")}
                   className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 active:scale-95 text-slate-700 hover:text-slate-900 flex items-center justify-center transition-all shadow-sm hover:shadow"
                 >
                   <ChevronRight className="w-5 h-5" />
@@ -1338,18 +1228,18 @@ export default function Home() {
                               <div>
                                 {/* Header Badges */}
                                 <div className="flex items-center justify-between gap-2 mb-4">
-                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-full font-label text-[11px] font-semibold tracking-wider uppercase text-slate-600">
+                                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-full font-label text-xs font-semibold tracking-wider uppercase text-slate-600">
                                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                                    Verified
+                                    {t("Verified")}
                                   </span>
                                   {story.progress >= 100 ? (
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full">
                                       <Sparkles className="w-3 h-3 text-emerald-500" />
-                                      100% Fulfilled
+                                      {t("100% Fulfilled")}
                                     </span>
                                   ) : (
-                                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
-                                      {story.progress}% Reached
+                                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full">
+                                      {t("{n}% Reached", { n: story.progress })}
                                     </span>
                                   )}
                                 </div>
@@ -1372,7 +1262,7 @@ export default function Home() {
                               <div className="space-y-2.5 pt-4 border-t border-slate-100">
                                 <div className="flex justify-between items-center text-xs sm:text-sm">
                                   <span className="font-label text-xs font-semibold tracking-wider uppercase text-slate-400">
-                                    Fulfillment Progress
+                                    {t("Fulfillment Progress")}
                                   </span>
                                   <span className="font-body text-xs sm:text-sm font-bold text-slate-800 tabular-nums">
                                     {story.quantityReceived !== undefined &&
@@ -1382,7 +1272,7 @@ export default function Home() {
                                           {story.quantityReceived}
                                         </strong>{" "}
                                         / {story.quantityRequired}{" "}
-                                        {story.unit || "Units"}
+                                        {t(unitLabels[story.unit])}
                                       </span>
                                     ) : (
                                       <AnimatedStat
@@ -1410,8 +1300,8 @@ export default function Home() {
                                   </div>
                                 </div>
 
-                                <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400 font-medium">
-                                  <span>Fulfilled by donors</span>
+                                <div className="flex items-center justify-between pt-1 text-xs text-slate-400 font-medium">
+                                  <span>{t("Fulfilled by donors")}</span>
                                   <span className="font-bold text-emerald-600 tabular-nums">
                                     <AnimatedStat
                                       value={storiesVisible ? 100 : 0}
@@ -1437,7 +1327,7 @@ export default function Home() {
                     <button
                       key={idx}
                       onClick={() => setCarouselPage(idx)}
-                      aria-label={`Go to slide ${idx + 1}`}
+                      aria-label={t("Go to slide {n}", { n: idx + 1 })}
                       className={`h-2.5 rounded-full transition-all duration-300 ${
                         visibleCarouselPage === idx
                           ? "w-8 bg-emerald-600"
@@ -1452,11 +1342,10 @@ export default function Home() {
             <div className="py-16 px-6 text-center flex flex-col items-center justify-center bg-white rounded-2xl border border-dashed border-slate-200">
               <ShieldCheck className="w-10 h-10 text-slate-300 mb-3" />
               <h3 className="font-heading font-bold text-slate-800 text-base mb-1">
-                No Success Stories Published
+                {t("No Success Stories Published")}
               </h3>
               <p className="font-body text-xs sm:text-sm text-slate-500 max-w-sm">
-                Impact milestones and successful fulfillment records will appear
-                here as ongoing hospital needs are met.
+                {t("Impact milestones and successful fulfillment records will appear here as ongoing hospital needs are met.")}
               </p>
             </div>
           )}
@@ -1471,14 +1360,13 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center space-y-3 mb-8 sm:mb-12 animate-fade-in-up">
             <div className="inline-block px-3 sm:px-4 py-1 sm:py-1.5 bg-primary/10 rounded-full font-label text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-cyan-600">
-              Live Impact Analytics
+              {t("Live Impact Analytics")}
             </div>
             <h2 className="font-heading text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 tracking-tight">
-              Donation Volume Trends
+              {t("Donation Volume Trends")}
             </h2>
             <p className="font-body text-slate-500 max-w-2xl mx-auto text-sm sm:text-base px-2">
-              Real-time monthly metrics tracking count of pledge donations vs
-              verified fulfilled donations across all registered donors.
+              {t("Real-time monthly metrics tracking count of pledge donations vs verified fulfilled donations across all registered donors.")}
             </p>
           </div>
 
@@ -1491,284 +1379,50 @@ export default function Home() {
       {/* Trust Section */}
       <section className="py-14 sm:py-20 lg:py-24 bg-slate-50 border-y border-slate-100 overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center">
-            <div className="space-y-10 animate-fade-in-up">
-              <h2 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight leading-tight">
-                Built on transparency <br />
-                and accountability.
-              </h2>
+          <div className="space-y-10 lg:space-y-14 animate-fade-in-up">
+            <h2 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight leading-tight lg:text-center">
+              {t("Built on transparency")} <br />
+              {t("and accountability.")}
+            </h2>
 
-              <div className="space-y-8">
-                <div className="flex gap-5">
-                  <div className="shrink-0 pt-1 text-secondary">
-                    <Eye className="w-10 h-10" strokeWidth={2.5} />
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-bold text-slate-900 mb-1">
-                      100% Transparent
-                    </h4>
-                    <p className="text-slate-600 leading-relaxed text-sm">
-                      Every need, donation, and fulfillment status is publicly
-                      visible on the platform.
-                    </p>
-                  </div>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12">
+              <div className="flex gap-5">
+                <div className="shrink-0 pt-1 text-secondary">
+                  <Eye className="w-10 h-10" strokeWidth={2.5} />
                 </div>
-                <div className="flex gap-5">
-                  <div className="shrink-0 pt-1 text-secondary">
-                    <Shield className="w-10 h-10" strokeWidth={2.5} />
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-bold text-slate-900 mb-1">
-                      Super Admin Verified
-                    </h4>
-                    <p className="text-slate-600 leading-relaxed text-sm">
-                      Organizations undergo strict vetting before they can
-                      publish requirements.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-5">
-                  <div className="shrink-0 pt-1 text-secondary">
-                    <Activity className="w-10 h-10" strokeWidth={2.5} />
-                  </div>
-                  <div>
-                    <h4 className="text-lg font-bold text-slate-900 mb-1">
-                      Real-time Tracking
-                    </h4>
-                    <p className="text-slate-600 leading-relaxed text-sm">
-                      Follow your contribution from the moment you pledge until
-                      it reaches the destination.
-                    </p>
-                  </div>
+                <div>
+                  <h4 className="text-lg font-bold text-slate-900 mb-1">
+                    {t("100% Transparent")}
+                  </h4>
+                  <p className="text-slate-600 leading-relaxed text-sm">
+                    {t("Every need, donation, and fulfillment status is publicly visible on the platform.")}
+                  </p>
                 </div>
               </div>
-            </div>
-
-            <div ref={testimonialRef} className="relative group">
-              <div className="absolute inset-0 bg-gradient-to-tr from-primary/25 to-teal-400/20 rounded-2xl transform rotate-2 scale-105 blur-xl opacity-75 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-
-              <div
-                className="bg-white rounded-2xl shadow-xl shadow-slate-200/50 border border-slate-100/90 relative z-10 overflow-hidden transition-all duration-300"
-                onMouseEnter={() => setIsTestimonialHovered(true)}
-                onMouseLeave={() => {
-                  setIsTestimonialHovered(false);
-                  setIsTestimonialClicked(false);
-                }}
-                onTouchStart={() => setIsTestimonialTouching(true)}
-                onTouchEnd={() => setIsTestimonialTouching(false)}
-                onTouchCancel={() => setIsTestimonialTouching(false)}
-                onClick={() => setIsTestimonialClicked((prev) => !prev)}
-                title={
-                  isTestimonialPaused
-                    ? "Click or leave to resume auto-rotation"
-                    : "Click or hover to pause and read"
-                }
-              >
-                {/* Header row: Double quote icon + Reading Mode / Auto-advancing Badge */}
-                <div className="p-5 pb-0 sm:p-8 sm:pb-0 md:p-11 md:pb-0 flex flex-wrap items-center justify-between gap-2">
-                  <svg
-                    className="w-12 h-12 text-teal-200/90 transition-all duration-700 ease-out"
-                    style={{
-                      opacity: testimonialVisible ? 1 : 0,
-                      transform: testimonialVisible
-                        ? "scale(1) rotate(0deg)"
-                        : "scale(0.7) rotate(-10deg)",
-                    }}
-                    fill="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z" />
-                  </svg>
-
-                  {/* Reading mode / auto-advancing pill */}
-                  {isTestimonialPaused ? (
-                    <div
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200/80 shadow-2xs transition-all duration-300"
-                      title="Paused to give you time to read. Move mouse away or click to continue."
-                    >
-                      <Pause className="w-3 h-3 text-amber-600 fill-amber-600" />
-                      <span>Reading mode • Paused</span>
-                    </div>
-                  ) : (
-                    <div
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50/90 text-teal-700 text-xs font-medium border border-teal-100 transition-all duration-300"
-                      title="Auto-advancing through verified testimonials. Hover, touch, or click to pause."
-                    >
-                      <span className="relative flex h-2 w-2">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
-                        <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-500"></span>
-                      </span>
-                      <span>
-                        Auto-advancing ({activeTestimonialIndex + 1}/
-                        {testimonials.length})
-                      </span>
-                    </div>
-                  )}
+              <div className="flex gap-5">
+                <div className="shrink-0 pt-1 text-secondary">
+                  <Shield className="w-10 h-10" strokeWidth={2.5} />
                 </div>
-
-                {/* Sliding Card Carousel Track */}
-                <div className="overflow-hidden">
-                  <div
-                    className="flex transition-transform duration-700 ease-[cubic-bezier(0.25,1,0.5,1)]"
-                    style={{
-                      transform: `translateX(-${activeTestimonialIndex * 100}%)`,
-                    }}
-                  >
-                    {testimonials.map((item, cardIdx) => {
-                      const words = item.quote.split(" ");
-                      const isActive = activeTestimonialIndex === cardIdx;
-                      return (
-                        <div
-                          key={item.id}
-                          className="w-full shrink-0 p-5 pt-4 pb-5 sm:p-8 sm:pt-4 sm:pb-6 md:p-11 md:pt-6 md:pb-6 flex flex-col justify-between"
-                        >
-                          {/* Quote sentence with live staggered streaming words */}
-                          <p className="text-lg md:text-xl text-slate-700 italic font-medium leading-relaxed mb-8 min-h-[110px] md:min-h-[96px]">
-                            <span
-                              className="text-primary font-bold text-2xl mr-1 select-none transition-opacity duration-500"
-                              style={{
-                                opacity: testimonialVisible && isActive ? 1 : 0,
-                              }}
-                            >
-                              &ldquo;
-                            </span>
-                            {words.map((word, wIdx) => (
-                              <span
-                                key={wIdx}
-                                className="inline-block transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-                                style={{
-                                  opacity:
-                                    testimonialVisible && isActive ? 1 : 0,
-                                  transform:
-                                    testimonialVisible && isActive
-                                      ? "translateY(0)"
-                                      : "translateY(8px)",
-                                  filter:
-                                    testimonialVisible && isActive
-                                      ? "blur(0px)"
-                                      : "blur(4px)",
-                                  transitionDelay: isActive
-                                    ? `${100 + wIdx * 35}ms`
-                                    : "0ms",
-                                }}
-                              >
-                                {word}&nbsp;
-                              </span>
-                            ))}
-                            <span
-                              className="text-primary font-bold text-2xl ml-0.5 select-none transition-opacity duration-500"
-                              style={{
-                                opacity: testimonialVisible && isActive ? 1 : 0,
-                                transitionDelay: isActive
-                                  ? `${100 + words.length * 35}ms`
-                                  : "0ms",
-                              }}
-                            >
-                              &rdquo;
-                            </span>
-                          </p>
-
-                          {/* Author info & avatar */}
-                          <div
-                            className="flex items-center gap-4 transition-all duration-700 ease-out"
-                            style={{
-                              opacity: testimonialVisible && isActive ? 1 : 0,
-                              transform:
-                                testimonialVisible && isActive
-                                  ? "translateY(0)"
-                                  : "translateY(12px)",
-                              transitionDelay: isActive
-                                ? `${100 + words.length * 35 + 80}ms`
-                                : "0ms",
-                            }}
-                          >
-                            <div
-                              className={`w-12 h-12 ${item.avatarBg} ${item.avatarTextColor} rounded-full flex items-center justify-center font-bold text-sm tracking-wide shrink-0 border border-slate-200/80 ring-2 ring-teal-50 shadow-sm`}
-                            >
-                              {item.initials}
-                            </div>
-                            <div>
-                              <div className="font-bold text-slate-900 leading-tight">
-                                {item.name}
-                              </div>
-                              <div className="text-sm text-slate-500 font-medium">
-                                {item.designation}, {item.organization}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div>
+                  <h4 className="text-lg font-bold text-slate-900 mb-1">
+                    {t("Super Admin Verified")}
+                  </h4>
+                  <p className="text-slate-600 leading-relaxed text-sm">
+                    {t("Organizations undergo strict vetting before they can publish requirements.")}
+                  </p>
                 </div>
-
-                {/* Bottom Navigation Toolbar */}
-                <div className="px-5 pb-4 pt-3 sm:px-8 sm:pb-5 md:px-11 md:pb-6 border-t border-slate-100 flex items-center justify-between gap-4 bg-slate-50/40">
-                  {/* Interactive Pagination Dots */}
-                  <div
-                    className="flex items-center gap-2"
-                    role="tablist"
-                    aria-label="Testimonials"
-                  >
-                    {testimonials.map((_, dotIdx) => (
-                      <button
-                        key={dotIdx}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveTestimonialIndex(dotIdx);
-                        }}
-                        className={`h-2 rounded-full transition-all duration-300 ${
-                          activeTestimonialIndex === dotIdx
-                            ? "w-7 bg-primary"
-                            : "w-2 bg-slate-200 hover:bg-slate-300"
-                        }`}
-                        aria-label={`Go to testimonial ${dotIdx + 1}`}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Previous / Next Controls */}
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handlePrevTestimonial();
-                      }}
-                      className="w-8 h-8 rounded-full border border-slate-200 hover:border-slate-300 hover:bg-white text-slate-600 flex items-center justify-center transition-colors shadow-2xs"
-                      aria-label="Previous testimonial"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleNextTestimonial();
-                      }}
-                      className="w-8 h-8 rounded-full border border-slate-200 hover:border-slate-300 hover:bg-white text-slate-600 flex items-center justify-center transition-colors shadow-2xs"
-                      aria-label="Next testimonial"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
+              </div>
+              <div className="flex gap-5">
+                <div className="shrink-0 pt-1 text-secondary">
+                  <Activity className="w-10 h-10" strokeWidth={2.5} />
                 </div>
-
-                {/* Bottom Animated Progress Line */}
-                <div className="w-full bg-slate-100 h-1 overflow-hidden">
-                  <div
-                    key={`progress-${activeTestimonialIndex}`}
-                    className="h-full bg-gradient-to-r from-teal-400 to-primary"
-                    style={{
-                      animation: !isTestimonialPaused
-                        ? "testimonialTimer 6500ms linear forwards"
-                        : "none",
-                      width: isTestimonialPaused ? "100%" : undefined,
-                      opacity: isTestimonialPaused ? 0.35 : 1,
-                      transition: "opacity 0.2s ease",
-                    }}
-                  />
+                <div>
+                  <h4 className="text-lg font-bold text-slate-900 mb-1">
+                    {t("Real-time Tracking")}
+                  </h4>
+                  <p className="text-slate-600 leading-relaxed text-sm">
+                    {t("Follow your contribution from the moment you pledge until it reaches the destination.")}
+                  </p>
                 </div>
               </div>
             </div>
@@ -1787,11 +1441,10 @@ export default function Home() {
                 <Heart className="w-12 h-12 text-primary mb-4" />
                 <div>
                   <h2 className="font-heading text-2xl font-bold text-white mb-4 tracking-tight">
-                    I want to donate
+                    {t("I want to donate")}
                   </h2>
                   <p className="font-body text-sm text-slate-300 leading-relaxed mt-2 mb-8 max-w-sm">
-                    Create a free account and start contributing directly to
-                    verified organizational needs today.
+                    {t("Create a free account and start contributing directly to verified organizational needs today.")}
                   </p>
                   <Link
                     href="/login?tab=register"
@@ -1808,7 +1461,7 @@ export default function Home() {
 
                     {/* Button text & icon with micro-interaction */}
                     <span className="relative z-10 flex items-center gap-2.5 tracking-wide drop-shadow-sm font-bold">
-                      Become a Donor
+                      {t("Become a Donor")}
                       <ArrowRight className="w-5 h-5 transition-transform duration-300 group-hover/donor-btn:translate-x-1.5" />
                     </span>
                   </Link>
@@ -1823,17 +1476,16 @@ export default function Home() {
                 <Building className="w-12 h-12 text-primary mb-4" />
                 <div>
                   <h2 className="font-heading text-2xl font-bold text-slate-900 mb-4 tracking-tight">
-                    We&apos;re an organization
+                    {t("We're an organization")}
                   </h2>
                   <p className="font-body text-sm text-slate-500 leading-relaxed mt-2 mb-8 max-w-sm">
-                    Join NeedMap to publish your requirements, manage
-                    donations, and reach donors nationwide.
+                    {t("Join NeedMap to publish your requirements, manage donations, and reach donors nationwide.")}
                   </p>
                   <Link
                     href="/login?tab=org-admin"
                     className="inline-flex items-center gap-2 px-8 py-4 bg-white border border-slate-200 hover:border-primary hover:bg-primary/5 text-slate-900 rounded-full transition-all shadow-sm font-body text-sm font-semibold"
                   >
-                    Register Organization{" "}
+                    {t("Register Organization")}{" "}
                     <ArrowRight className="w-5 h-5 text-primary" />
                   </Link>
                 </div>
@@ -1848,11 +1500,10 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 mb-12">
           <div className="text-center space-y-4 animate-fade-in-up">
             <h2 className="font-heading text-3xl font-bold text-slate-900 tracking-tight">
-              Live Network Map
+              {t("Live Network Map")}
             </h2>
             <p className="font-body text-base text-blue-600 leading-relaxed mt-2 max-w-2xl mx-auto">
-              Explore verified organizations and current active needs across Sri
-              Lanka.
+              {t("Explore verified organizations and current active needs across Sri Lanka.")}
             </p>
           </div>
         </div>
@@ -1862,375 +1513,7 @@ export default function Home() {
       </section>
 
       {/* Footer */}
-      <footer className="bg-slate-950 border-t border-slate-800 text-slate-400">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Pre-Footer Trust & Quick Action Strip */}
-          <div className="py-7 border-b border-slate-800/80 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                Direct accountability for Sri Lanka&rsquo;s healthcare network.
-              </h3>
-              <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  Verified Facilities
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <HandHeart className="w-3.5 h-3.5 text-teal-400 shrink-0" />
-                  Zero Platform Fees
-                </span>
-                <span className="inline-flex items-center gap-1.5 tabular-nums">
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  {provinces} Provinces &middot; {totalOrgs} Organizations
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              <Link
-                href="/login?tab=register"
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold transition-colors"
-              >
-                Become a Donor
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-              <Link
-                href="/login?tab=org-admin"
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-white text-xs sm:text-sm font-semibold transition-colors"
-              >
-                Register Organization
-              </Link>
-            </div>
-          </div>
-
-          {/* Main 4-Column Directory */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 py-12">
-            {/* Col 1: Brand, Mission & Social */}
-            <div className="lg:col-span-4 space-y-5">
-              <Link href="/" className="inline-flex items-center">
-                <NeedMapLogo
-                  variant="inverse"
-                  size="md"
-                  subtitle="Hospital Donation Platform"
-                />
-              </Link>
-
-              <p className="text-sm leading-relaxed text-slate-400 max-w-sm">
-                A transparent, secure platform connecting verified organizations
-                with willing donors to fulfill critical needs across Sri Lanka.
-              </p>
-
-              <div className="flex items-center gap-2.5 pt-1">
-                <a
-                  href="#facebook"
-                  onClick={(e) => e.preventDefault()}
-                  aria-label="NeedMap on Facebook"
-                  className="w-9 h-9 rounded-lg bg-[#1877F2] flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[18px] h-[18px]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M13.5 21v-7.6h2.55l.38-2.96H13.5V8.55c0-.86.24-1.44 1.47-1.44h1.57V4.46c-.27-.04-1.2-.12-2.29-.12-2.26 0-3.81 1.38-3.81 3.92v2.18H7.88v2.96h2.56V21h3.06Z" />
-                  </svg>
-                </a>
-                <a
-                  href="#x"
-                  onClick={(e) => e.preventDefault()}
-                  aria-label="NeedMap on X"
-                  className="w-9 h-9 rounded-lg bg-black border border-white/20 flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-4 h-4"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                  </svg>
-                </a>
-                <a
-                  href="#linkedin"
-                  onClick={(e) => e.preventDefault()}
-                  aria-label="NeedMap on LinkedIn"
-                  className="w-9 h-9 rounded-lg bg-[#0A66C2] flex items-center justify-center text-white hover:opacity-90 transition-opacity shadow-xs"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-[17px] h-[17px]"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.37 8.22 13.48 9.2 13.02 9.93V8.5H9.65C9.7 9.48 9.65 19.5 9.65 19.5H13.02V13.36C13.02 13.02 13.05 12.69 13.15 12.45C13.42 11.78 14.03 11.09 15.07 11.09C16.41 11.09 17.06 12.11 17.06 13.6V19.5H20.44V13.02Z" />
-                  </svg>
-                </a>
-                <a
-                  href="#instagram"
-                  onClick={(e) => e.preventDefault()}
-                  aria-label="NeedMap on Instagram"
-                  className="w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center hover:opacity-90 transition-opacity shadow-xs"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-9 h-9"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <radialGradient
-                        id="needmap-ig-grad"
-                        cx="30%"
-                        cy="107%"
-                        r="150%"
-                      >
-                        <stop offset="0%" stopColor="#fdf497" />
-                        <stop offset="5%" stopColor="#fdf497" />
-                        <stop offset="45%" stopColor="#fd5949" />
-                        <stop offset="60%" stopColor="#d6249f" />
-                        <stop offset="90%" stopColor="#285AEB" />
-                      </radialGradient>
-                    </defs>
-                    <rect
-                      width="24"
-                      height="24"
-                      rx="5"
-                      fill="url(#needmap-ig-grad)"
-                    />
-                    <rect
-                      x="6"
-                      y="6"
-                      width="12"
-                      height="12"
-                      rx="3.4"
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="1.65"
-                    />
-                    <circle
-                      cx="12"
-                      cy="12"
-                      r="2.8"
-                      fill="none"
-                      stroke="#ffffff"
-                      strokeWidth="1.65"
-                    />
-                    <circle cx="15.35" cy="8.65" r="0.9" fill="#ffffff" />
-                  </svg>
-                </a>
-              </div>
-            </div>
-
-            {/* Col 2: Platform Links */}
-            <div className="lg:col-span-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
-                Platform
-              </h4>
-              <ul className="space-y-2.5 text-sm">
-                <li>
-                  <Link
-                    href="/"
-                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                  >
-                    Home
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/needs"
-                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                  >
-                    Current Needs
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/impact"
-                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                  >
-                    Our Impact
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/about"
-                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                  >
-                    About Us
-                  </Link>
-                </li>
-                <li>
-                  <Link
-                    href="/contact"
-                    className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                  >
-                    Contact Us
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            {/* Col 3: Get Involved & Support Contact */}
-            <div className="lg:col-span-3 space-y-5">
-              <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-white mb-4">
-                  Get Involved
-                </h4>
-                <ul className="space-y-2.5 text-sm">
-                  <li>
-                    <Link
-                      href="/login?tab=register"
-                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                    >
-                      Become a Donor
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      href="/login?tab=org-admin"
-                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                    >
-                      Register Organization
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      href="/login"
-                      className="text-slate-400 hover:text-teal-300 transition-colors inline-block"
-                    >
-                      Sign In
-                    </Link>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="pt-4 border-t border-slate-800/80 space-y-2 text-xs text-slate-400">
-                <a
-                  href="mailto:support@parithyaga.lk"
-                  className="flex items-center gap-2 hover:text-teal-300 transition-colors"
-                >
-                  <Mail className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>support@parithyaga.lk</span>
-                </a>
-                <a
-                  href="tel:+94112345678"
-                  className="flex items-center gap-2 hover:text-teal-300 transition-colors"
-                >
-                  <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>+94 11 234 5678</span>
-                </a>
-                <div className="flex items-center gap-2 text-slate-500">
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>Colombo, Sri Lanka &middot; Mon&ndash;Fri</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Col 4: Newsletter */}
-            <div className="lg:col-span-3 space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-white">
-                Stay Updated
-              </h4>
-              <p className="text-sm leading-relaxed text-slate-400">
-                Subscribe to our newsletter for the latest updates on critical
-                needs and success stories.
-              </p>
-              {newsletterSubscribed ? (
-                <div className="p-3.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-semibold text-emerald-300">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Subscribed to NeedMap alerts</span>
-                  </div>
-                  <p className="text-[11px] text-emerald-200/80 leading-relaxed">
-                    Updates will be sent to{" "}
-                    <span className="font-semibold text-white">
-                      {newsletterEmail}
-                    </span>
-                    .
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewsletterSubscribed(false);
-                      setNewsletterEmail("");
-                    }}
-                    className="text-[11px] font-semibold text-teal-300 hover:text-white underline cursor-pointer"
-                  >
-                    Use a different email
-                  </button>
-                </div>
-              ) : (
-                <form
-                  className="space-y-2.5"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (newsletterEmail.trim()) {
-                      setNewsletterSubscribed(true);
-                    }
-                  }}
-                >
-                  <input
-                    id="newsletter-email"
-                    name="email"
-                    autoComplete="email"
-                    type="email"
-                    required
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    placeholder="Enter your email address"
-                    aria-label="Email address for newsletter"
-                    className="w-full h-10 bg-slate-900 border border-slate-700 rounded-lg px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-colors"
-                  />
-                  <button
-                    type="submit"
-                    className="w-full h-10 bg-primary hover:bg-teal-700 text-white px-5 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
-                  >
-                    Subscribe
-                  </button>
-                </form>
-              )}
-              <p className="text-xs text-slate-500 font-medium">
-                We respect your privacy. No spam.
-              </p>
-            </div>
-          </div>
-
-          {/* Bottom Legal & Operational Status Bar */}
-          <div className="py-6 border-t border-slate-800/80 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400 lg:pr-60 pb-20 sm:pb-6">
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
-              <p>
-                &copy; {new Date().getFullYear()} NeedMap Sri Lanka. All rights
-                reserved.
-              </p>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                System Operational
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-6 font-medium">
-              <Link
-                href="/privacy"
-                className="hover:text-teal-300 transition-colors"
-              >
-                Privacy Policy
-              </Link>
-              <Link
-                href="/terms"
-                className="hover:text-teal-300 transition-colors"
-              >
-                Terms of Service
-              </Link>
-              <Link
-                href="/contact"
-                className="hover:text-teal-300 transition-colors"
-              >
-                Contact Us
-              </Link>
-            </div>
-          </div>
-        </div>
-      </footer>
+      <HomeFooter provinces={provinces} totalOrgs={totalOrgs} />
     </div>
   );
 }

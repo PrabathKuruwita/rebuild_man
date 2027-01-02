@@ -15,6 +15,13 @@ import { Check, ChevronDown, Globe } from "lucide-react";
 import SearchBar from "@/components/SearchBar";
 import ModalCloseButton from "@/components/ModalCloseButton";
 import { getFieldAriaProps } from "@/components/FormPrimitives";
+import {
+  useLanguage,
+  useT,
+  type Language,
+  type Translate,
+} from "@/lib/i18n";
+import { attachPopup } from "@/lib/popup";
 
 export const DEFAULT_PHONE_COUNTRY: CountryCode = "LK";
 
@@ -37,6 +44,8 @@ type RawCountryMeta = [
   iddPrefix: string,
   nationalNumberPattern: string,
   possibleLengths: number[],
+  formats: unknown,
+  nationalPrefix: string | number | null | undefined,
   ...rest: unknown[],
 ];
 
@@ -64,14 +73,29 @@ function renderCountryFlag(code: CountryCode, className: string) {
   });
 }
 
-const REGION_NAMES =
-  typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
-    ? new Intl.DisplayNames(["en"], { type: "region" })
-    : null;
+const regionNames = new Map<Language, Intl.DisplayNames | null>();
 
-export function getCountryName(country: CountryCode): string {
+function getRegionNames(language: Language): Intl.DisplayNames | null {
+  let names = regionNames.get(language);
+  if (names === undefined) {
+    names =
+      typeof Intl !== "undefined" && typeof Intl.DisplayNames === "function"
+        ? // English is for browsers that do not know the language's names
+          new Intl.DisplayNames([language, "en"], { type: "region" })
+        : null;
+    regionNames.set(language, names);
+  }
+  return names;
+}
+
+export function getCountryName(
+  country: CountryCode,
+  language: Language = "en",
+): string {
+  // Chrome has no Sinhala country names and would show this one in English
+  if (language === "si" && country === "LK") return "ශ්‍රී ලංකාව";
   try {
-    return REGION_NAMES?.of(country) || country;
+    return getRegionNames(language)?.of(country) || country;
   } catch {
     return country;
   }
@@ -81,7 +105,8 @@ export interface CountryDigitInfo {
   min: number;
   max: number;
   allowed: number[];
-  label: string;
+  /** "9" or "7–9" */
+  digits: string;
   example: string;
 }
 
@@ -92,13 +117,14 @@ export function getCountryDigitInfo(country: CountryCode): CountryDigitInfo {
   if (entry) {
     // Index 11 holds [fixed_line, mobile] type tuples where index [1] is possibleLengths
     const types = Array.isArray(entry[11]) ? entry[11] : [];
-    const fixedLengths = Array.isArray(types[0]?.[1])
-      ? (types[0][1] as number[])
-      : [];
-    const mobileLengths = Array.isArray(types[1]?.[1])
-      ? (types[1][1] as number[])
-      : [];
-    const combined = Array.from(new Set([...fixedLengths, ...mobileLengths]))
+    // A type without its own lengths uses the country's general lengths (index 3)
+    const lengthsOf = (type: unknown): number[] => {
+      if (!Array.isArray(type)) return [];
+      return Array.isArray(type[1]) ? type[1] : entry[3];
+    };
+    const combined = Array.from(
+      new Set([...lengthsOf(types[0]), ...lengthsOf(types[1])]),
+    )
       .filter((n) => typeof n === "number" && n > 0)
       .sort((a, b) => a - b);
 
@@ -117,7 +143,7 @@ export function getCountryDigitInfo(country: CountryCode): CountryDigitInfo {
 
   const min = lengths[0];
   const max = lengths[lengths.length - 1];
-  const label = min === max ? `${min} digits` : `${min}–${max} digits`;
+  const digits = min === max ? `${min}` : `${min}–${max}`;
 
   const rawExample = (EXAMPLE_NUMBERS[country] || "").replace(/\D/g, "");
   const example =
@@ -125,7 +151,36 @@ export function getCountryDigitInfo(country: CountryCode): CountryDigitInfo {
       ? rawExample
       : "7".repeat(Math.min(max, Math.max(min, 9)));
 
-  return { min, max, allowed: lengths, label, example };
+  return { min, max, allowed: lengths, digits, example };
+}
+
+/**
+ * Turn what a person typed or pasted into the digits that follow the country code.
+ * "0771234567" becomes "771234567": in most countries the leading 0 is only used
+ * when dialling inside the country. Countries such as Italy keep it, so the
+ * country's own numbering rules decide.
+ */
+export function normalizeLocalDigits(country: CountryCode, raw: string): string {
+  const info = getCountryDigitInfo(country);
+  const trunkPrefix = METADATA_COUNTRIES[country]?.[5];
+  // Rwandan landlines really start with 0
+  const dropsLeadingZero = trunkPrefix === "0" && country !== "RW";
+  const dropZero = (value: string) =>
+    dropsLeadingZero ? value.replace(/^0+/, "") : value;
+
+  let digits = dropZero(raw.replace(/\D/g, ""));
+  if (digits.length > info.max) {
+    // Too long: see if it still has the country code or dialling prefix in front
+    for (const prefix of [getCountryCallingCode(country), trunkPrefix]) {
+      if (typeof prefix !== "string" || !digits.startsWith(prefix)) continue;
+      const rest = dropZero(digits.slice(prefix.length));
+      if (info.allowed.includes(rest.length)) {
+        digits = rest;
+        break;
+      }
+    }
+  }
+  return digits.slice(0, info.max);
 }
 
 export interface ParsedPhoneValue {
@@ -152,19 +207,27 @@ export function parsePhoneValue(
       if (parsed?.country === fallbackCountry) {
         return {
           country: fallbackCountry,
-          digits: String(parsed.nationalNumber || "").replace(/\D/g, ""),
+          digits: normalizeLocalDigits(
+            fallbackCountry,
+            String(parsed.nationalNumber || ""),
+          ),
         };
       }
       const local = allDigits.slice(fallbackDial.length);
-      const info = getCountryDigitInfo(fallbackCountry);
-      return { country: fallbackCountry, digits: local.slice(0, info.max) };
+      return {
+        country: fallbackCountry,
+        digits: normalizeLocalDigits(fallbackCountry, local),
+      };
     }
 
     const parsed = parsePhoneNumberFromString(trimmed);
     if (parsed?.country) {
       return {
         country: parsed.country,
-        digits: String(parsed.nationalNumber || "").replace(/\D/g, ""),
+        digits: normalizeLocalDigits(
+          parsed.country,
+          String(parsed.nationalNumber || ""),
+        ),
       };
     }
 
@@ -177,22 +240,16 @@ export function parsePhoneValue(
       const code = getCountryCallingCode(c);
       if (allDigits.startsWith(code)) {
         const local = allDigits.slice(code.length);
-        const info = getCountryDigitInfo(c);
-        return { country: c, digits: local.slice(0, info.max) };
+        return { country: c, digits: normalizeLocalDigits(c, local) };
       }
     }
     return { country: fallbackCountry, digits: allDigits.slice(0, 15) };
   }
 
   // Local number without leading +
-  let digits = trimmed.replace(/\D/g, "");
-  const info = getCountryDigitInfo(fallbackCountry);
-  if (digits.startsWith("0") && digits.length === info.max + 1) {
-    digits = digits.slice(1);
-  }
   return {
     country: fallbackCountry,
-    digits: digits.slice(0, info.max),
+    digits: normalizeLocalDigits(fallbackCountry, trimmed),
   };
 }
 
@@ -208,34 +265,46 @@ export function validatePhoneNumber(
     required?: boolean;
     fallbackCountry?: CountryCode;
     label?: string;
+    /** Shown instead of "{label} is required." */
+    requiredMessage?: string;
+    /** Without it the message is in English. */
+    translation?: { t: Translate; language: Language };
   } = {},
 ): string | undefined {
   const {
     required = true,
     fallbackCountry = DEFAULT_PHONE_COUNTRY,
     label = "Phone number",
+    requiredMessage = `${label} is required.`,
+    translation,
   } = options;
 
   const trimmed = (rawValue || "").trim();
   if (!trimmed) {
-    return required ? `${label} is required.` : undefined;
+    return required ? requiredMessage : undefined;
   }
 
   const { country, digits } = parsePhoneValue(trimmed, fallbackCountry);
   if (!digits) {
-    return required ? `${label} is required.` : undefined;
+    return required ? requiredMessage : undefined;
   }
 
   const info = getCountryDigitInfo(country);
   const dialCode = getCountryCallingCode(country);
-  const countryName = getCountryName(country);
+  const countryName = getCountryName(country, translation?.language);
 
   const isValidLength =
     info.allowed.includes(digits.length) ||
     (digits.length >= info.min && digits.length <= info.max);
 
   if (!isValidLength) {
-    return `Enter ${info.label} for ${countryName} (+${dialCode}).`;
+    return translation
+      ? translation.t("Enter {digits} digits for {country} (+{code}).", {
+          digits: info.digits,
+          country: countryName,
+          code: dialCode,
+        })
+      : `Enter ${info.digits} digits for ${countryName} (+${dialCode}).`;
   }
 
   return undefined;
@@ -244,21 +313,26 @@ export function validatePhoneNumber(
 interface CountryOption {
   code: CountryCode;
   name: string;
+  englishName: string;
   dialCode: string;
 }
 
-let cachedOptions: {
+interface CountryOptions {
   pinned: CountryOption[];
   rest: CountryOption[];
   allSorted: CountryOption[];
-} | null = null;
+}
 
-function getCountryOptions() {
-  if (cachedOptions) return cachedOptions;
+const cachedOptions = new Map<Language, CountryOptions>();
+
+function getCountryOptions(language: Language): CountryOptions {
+  const cached = cachedOptions.get(language);
+  if (cached) return cached;
   const pinnedSet = new Set(PINNED_COUNTRIES);
   const allCountries = getCountries().map((code) => ({
     code,
-    name: getCountryName(code),
+    name: getCountryName(code, language),
+    englishName: getCountryName(code),
     dialCode: getCountryCallingCode(code),
   }));
   const pinned = PINNED_COUNTRIES.map((code) =>
@@ -266,12 +340,13 @@ function getCountryOptions() {
   ).filter((c): c is CountryOption => Boolean(c));
   const rest = allCountries
     .filter((c) => !pinnedSet.has(c.code))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name, language));
   const allSorted = [...allCountries].sort((a, b) =>
-    a.name.localeCompare(b.name),
+    a.name.localeCompare(b.name, language),
   );
-  cachedOptions = { pinned, rest, allSorted };
-  return cachedOptions;
+  const options = { pinned, rest, allSorted };
+  cachedOptions.set(language, options);
+  return options;
 }
 
 interface PhoneNumberInputProps {
@@ -307,6 +382,8 @@ export default function PhoneNumberInput({
   rounded = "lg",
   className = "",
 }: PhoneNumberInputProps) {
+  const t = useT();
+  const language = useLanguage();
   const [preferredCountry, setPreferredCountry] = useState<CountryCode>(
     () => parsePhoneValue(value, defaultCountry).country,
   );
@@ -320,10 +397,16 @@ export default function PhoneNumberInput({
   const country = parsed.country;
   const localDigits = parsed.digits;
 
-  const { pinned, rest, allSorted } = useMemo(() => getCountryOptions(), []);
+  const { pinned, rest, allSorted } = useMemo(
+    () => getCountryOptions(language),
+    [language],
+  );
   const info = useMemo(() => getCountryDigitInfo(country), [country]);
   const dialCode = useMemo(() => getCountryCallingCode(country), [country]);
-  const countryName = useMemo(() => getCountryName(country), [country]);
+  const countryName = useMemo(
+    () => getCountryName(country, language),
+    [country, language],
+  );
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const numericQuery = trimmedQuery.replace(/^\+/, "");
@@ -332,6 +415,7 @@ export default function PhoneNumberInput({
     return allSorted.filter(
       (opt) =>
         opt.name.toLowerCase().includes(trimmedQuery) ||
+        opt.englishName.toLowerCase().includes(trimmedQuery) ||
         opt.code.toLowerCase().includes(trimmedQuery) ||
         opt.dialCode.includes(numericQuery) ||
         `+${opt.dialCode}`.includes(trimmedQuery),
@@ -360,8 +444,6 @@ export default function PhoneNumberInput({
     localDigits.length > 0 &&
     (info.allowed.includes(localDigits.length) ||
       (localDigits.length >= info.min && localDigits.length <= info.max));
-  const countTarget =
-    info.min === info.max ? `${info.max}` : `${info.min}–${info.max}`;
 
   const handleSelectCountry = (nextCountry: CountryCode) => {
     const nextInfo = getCountryDigitInfo(nextCountry);
@@ -373,7 +455,8 @@ export default function PhoneNumberInput({
   };
 
   const handleDigitsChange = (rawInput: string) => {
-    const trimmed = rawInput.trim();
+    // 0094... is another way to write +94...
+    const trimmed = rawInput.trim().replace(/^00(?=[1-9]\d{2})/, "+");
 
     // Support pasting a full international number starting with +
     if (trimmed.startsWith("+") && trimmed.length > 2) {
@@ -385,14 +468,8 @@ export default function PhoneNumberInput({
       return;
     }
 
-    let digits = trimmed.replace(/\D/g, "");
-    // Automatically strip leading trunk 0 when pasting a full local number (e.g., 0771234567 -> 771234567)
-    if (digits.startsWith("0") && digits.length === info.max + 1) {
-      digits = digits.slice(1);
-    }
-    const clamped = digits.slice(0, info.max);
     setPreferredCountry(country);
-    onChange(formatPhoneE164(country, clamped));
+    onChange(formatPhoneE164(country, normalizeLocalDigits(country, trimmed)));
   };
 
   const renderCountryRow = (opt: CountryOption, keyPrefix = "") => {
@@ -430,7 +507,7 @@ export default function PhoneNumberInput({
     pickerOpen && typeof document !== "undefined"
       ? createPortal(
           <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/45 backdrop-blur-[1px] p-4"
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 p-4"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) {
                 setPickerOpen(false);
@@ -438,19 +515,21 @@ export default function PhoneNumberInput({
             }}
           >
             <div
+              ref={attachPopup}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
-              aria-label="Select country code"
+              aria-label={t("Select country code")}
               className="w-full max-w-md max-h-[82dvh] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
             >
               {/* Modal Header */}
               <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 shrink-0">
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                  Select Country
+                  {t("Select Country")}
                 </h3>
                 <ModalCloseButton
                   onClick={() => setPickerOpen(false)}
-                  ariaLabel="Close country picker"
+                  ariaLabel={t("Close country picker")}
                 />
               </div>
 
@@ -460,14 +539,14 @@ export default function PhoneNumberInput({
                   id={`${id}-country-search`}
                   value={searchQuery}
                   onChange={setSearchQuery}
-                  placeholder="Search country or code..."
+                  placeholder={t("Search country or code...")}
                 />
               </div>
 
               {/* Country List */}
               <div
                 role="listbox"
-                aria-label="Countries"
+                aria-label={t("Countries")}
                 className="flex-1 overflow-y-auto divide-y divide-slate-100 overscroll-contain"
               >
                 {filteredCountries ? (
@@ -476,21 +555,21 @@ export default function PhoneNumberInput({
                   ) : (
                     <div className="py-10 px-4 text-center">
                       <p className="text-sm font-medium text-slate-700">
-                        No countries found
+                        {t("No countries found")}
                       </p>
                       <p className="text-xs text-slate-500 mt-1">
-                        Try searching by country name or dial code.
+                        {t("Try searching by country name or dial code.")}
                       </p>
                     </div>
                   )
                 ) : (
                   <>
-                    <div className="px-4 py-1.5 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sticky top-0 z-10">
-                      Common Countries
+                    <div className="px-4 py-1.5 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500 sticky top-0 z-10">
+                      {t("Common Countries")}
                     </div>
                     {pinned.map((opt) => renderCountryRow(opt, "pin-"))}
-                    <div className="px-4 py-1.5 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 sticky top-0 z-10">
-                      All Countries
+                    <div className="px-4 py-1.5 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500 sticky top-0 z-10">
+                      {t("All Countries")}
                     </div>
                     {rest.map((opt) => renderCountryRow(opt, "all-"))}
                   </>
@@ -522,7 +601,10 @@ export default function PhoneNumberInput({
           }}
           aria-haspopup="dialog"
           aria-expanded={pickerOpen}
-          aria-label={`Select country code (currently ${countryName} +${dialCode})`}
+          aria-label={t("Select country code (currently {country} +{code})", {
+            country: countryName,
+            code: dialCode,
+          })}
           title={`${countryName} (+${dialCode})`}
           className="inline-flex items-center gap-1.5 h-full pl-3 pr-2.5 shrink-0 border-r border-slate-200 hover:bg-slate-50 active:bg-slate-100 transition-colors cursor-pointer disabled:cursor-not-allowed focus:outline-none focus-visible:bg-slate-100"
         >
@@ -545,8 +627,9 @@ export default function PhoneNumberInput({
           inputMode="numeric"
           autoComplete="tel-national"
           disabled={disabled}
-          maxLength={info.max}
-          placeholder={placeholder || `e.g. ${info.example}`}
+          placeholder={
+            placeholder || t("e.g. {example}", { example: info.example })
+          }
           value={localDigits}
           onChange={(e) => handleDigitsChange(e.target.value)}
           {...getFieldAriaProps(error, resolvedErrorId, required)}
@@ -568,11 +651,11 @@ export default function PhoneNumberInput({
           ) : null}
         </div>
         <span
-          className={`text-[11px] tabular-nums shrink-0 font-medium leading-snug ${
+          className={`text-xs tabular-nums shrink-0 font-medium leading-snug ${
             isLengthValid ? "text-emerald-600" : "text-slate-400"
           }`}
         >
-          {localDigits.length}/{countTarget}
+          {localDigits.length}/{info.digits}
         </span>
       </div>
 

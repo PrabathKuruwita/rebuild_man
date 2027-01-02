@@ -1,4 +1,26 @@
 from rest_framework import permissions
+from rest_framework.exceptions import PermissionDenied
+
+
+def is_approved_admin(user) -> bool:
+    """True for a system ADMIN, or for an ORG_ADMIN whose registration was approved."""
+    if not user or not user.is_authenticated:
+        return False
+    role = getattr(user, 'role', None)
+    if role == 'ADMIN':
+        return True
+    return role == 'ORG_ADMIN' and user.approval_status == 'APPROVED'
+
+
+def ensure_can_manage_organization(user, organization) -> None:
+    """
+    Stop an ORG_ADMIN from creating or moving records in another organization.
+    Object permissions only cover existing objects, so creates and moves need this check.
+    """
+    if getattr(user, 'role', None) == 'ADMIN':
+        return
+    if user.organization_id is None or organization.pk != user.organization_id:
+        raise PermissionDenied('You can only manage your own organization.')
 
 
 class IsAdminOrReadOnly(permissions.BasePermission):
@@ -11,10 +33,8 @@ class IsAdminOrReadOnly(permissions.BasePermission):
         # Read permissions are allowed for any request
         if request.method in permissions.SAFE_METHODS:
             return True
-        # Write permissions for authenticated system admins and org admins
-        return (request.user and request.user.is_authenticated and 
-                hasattr(request.user, 'role') and
-                request.user.role in ['ADMIN', 'ORG_ADMIN'])
+        # Write permissions for system admins and approved org admins
+        return is_approved_admin(request.user)
 
     def has_object_permission(self, request, view, obj) -> bool:
         # Read permissions are allowed for any request
@@ -44,78 +64,28 @@ class IsAdminOrReadOnly(permissions.BasePermission):
         return False
 
 
-class IsOrgAdminOrReadOnly(permissions.BasePermission):
-    """
-    Organization admins can edit their own organization's data.
-    Read-only for others.
-    """
-    def has_permission(self, request, view) -> bool:
-        # Read permissions are allowed for any request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        
-        # Write permissions for authenticated users with admin roles
-        return request.user and request.user.is_authenticated and request.user.role in ['ADMIN', 'ORG_ADMIN']
-    
-    def has_object_permission(self, request, view, obj) -> bool:
-        # Read permissions are allowed for any request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        
-        # System admins can edit anything
-        if request.user.role == 'ADMIN':
-            return True
-        
-        # Org admins can only edit their own organization's data
-        if request.user.role == 'ORG_ADMIN':
-            # Check if the object belongs to the admin's organization
-            if hasattr(obj, 'organization'):
-                return obj.organization == request.user.organization
-            elif obj.__class__.__name__ == 'Organization':
-                return obj == request.user.organization
-        
-        return False
-
-
-class IsOwnerOrAdmin(permissions.BasePermission):
-    """
-    Object owner or admin can edit.
-    """
-    def has_object_permission(self, request, view, obj) -> bool:
-        # Read permissions are allowed for any request
-        if request.method in permissions.SAFE_METHODS:
-            return True
-        
-        # System admins can do anything
-        if request.user.role == 'ADMIN':
-            return True
-        
-        # Object owner can edit
-        if hasattr(obj, 'uploaded_by'):
-            return obj.uploaded_by == request.user
-        
-        return False
-
-
 class IsAdminUser(permissions.BasePermission):
-    """Full access for ADMIN / ORG_ADMIN only."""
+    """Full access for ADMIN / approved ORG_ADMIN only."""
     def has_permission(self, request, view):
-        return request.user and request.user.is_authenticated and request.user.role in ('ADMIN', 'ORG_ADMIN')
+        return is_approved_admin(request.user)
+
 
 class IsSystemAdminUser(permissions.BasePermission):
-    """Full access for SYSTEM ADMIN only (Not ORG_ADMIN)."""
+    """Full access for SYSTEM ADMIN only."""
     def has_permission(self, request, view):
         return request.user and request.user.is_authenticated and request.user.role == 'ADMIN'
 
 
-class IsDonorOrReadOnly(permissions.BasePermission):
-    """
-    Authenticated donors can create entries.
-    """
-    def has_permission(self, request, view) -> bool:
-        # Read permissions are allowed for any request
-        if request.method in permissions.SAFE_METHODS:
+class IsOrgAdminOfThisOrg(permissions.BasePermission):
+    """ORG_ADMIN can only manage their own organization. ADMIN can manage all."""
+    def has_permission(self, request, view):
+        return is_approved_admin(request.user)
+
+    def has_object_permission(self, request, view, obj):
+        # ADMIN can access everything
+        if request.user.role == 'ADMIN':
             return True
-        
-        # All authenticated users can POST
-        return request.user and request.user.is_authenticated
+        # ORG_ADMIN can only access their own organization
+        if request.user.role == 'ORG_ADMIN':
+            return obj == request.user.organization
+        return False

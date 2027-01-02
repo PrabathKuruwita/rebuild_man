@@ -9,6 +9,8 @@ import {
   getFieldBorderClass,
 } from "@/components/FormPrimitives";
 import ModalCloseButton from "@/components/ModalCloseButton";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 interface EditSectionModalProps {
   section: Section;
@@ -28,6 +30,10 @@ export default function EditSectionModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+
+  useEscapeKey(true, () => {
+    if (!submitting) onClose();
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -54,12 +60,12 @@ export default function EditSectionModal({
 
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md mx-4 p-6">
+      <div {...popupProps("Edit Section")} className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6">
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -104,7 +110,7 @@ export default function EditSectionModal({
                 setNameError(name.trim() ? null : "Section name is required.")
               }
               placeholder="e.g., OPD, Kitchen, Maternity Ward"
-              autoFocus
+              data-autofocus
               className={`w-full px-3 py-2.5 border rounded-lg text-sm focus:outline-none text-gray-900 placeholder:text-gray-400 ${getFieldBorderClass(
                 nameError,
                 "border-gray-200 focus:ring-2 focus:ring-blue-500"
@@ -136,7 +142,7 @@ export default function EditSectionModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+              className="btn btn-secondary btn-fit flex-1"
             >
               Cancel
             </button>

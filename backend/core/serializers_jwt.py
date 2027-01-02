@@ -1,8 +1,26 @@
 """
 Custom JWT serializers that include additional user information in tokens.
 """
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from django.contrib.auth import get_user_model
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.utils import get_md5_hash_password
+
+
+class SafeTokenRefreshSerializer(TokenRefreshSerializer):
+    """
+    Refuse refresh tokens from before the last password change, or of deleted users.
+    The library only makes this check on access tokens.
+    """
+
+    def validate(self, attrs):
+        token = self.token_class(attrs['refresh'])
+        user = get_user_model().objects.filter(pk=token.get(api_settings.USER_ID_CLAIM)).first()
+        if user is None or token.get(api_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(user.password):
+            raise AuthenticationFailed('Your session has ended. Please log in again.', code='session_ended')
+        return super().validate(attrs)
 
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):

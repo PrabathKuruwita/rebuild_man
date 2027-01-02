@@ -500,7 +500,7 @@ docker-compose up --build
 
 Then navigate to: **http://localhost:3000**
 
-**Login with:** admin / Admin@1234
+**Login with:** admin / <DEFAULT_ADMIN_PASSWORD>
 
 **Enjoy your system!** 🚀
 

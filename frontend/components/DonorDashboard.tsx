@@ -10,7 +10,6 @@ import {
   getDonations,
   getOrganizations,
   cancelDonation,
-  updateDonation,
   priorityColors,
   priorityLabels,
   unitLabels,
@@ -29,8 +28,6 @@ import {
   Gift,
   Pencil,
   Info,
-  ChevronUp,
-  ChevronDown,
   User as UserIcon,
   Building2,
   BarChart3,
@@ -56,18 +53,32 @@ import {
 } from "recharts";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import SearchBar from "@/components/SearchBar";
 import Pagination, { paginateItems } from "@/components/Pagination";
 import ModalCloseButton from "@/components/ModalCloseButton";
-import { getTodayLocalDateString } from "@/components/FormPrimitives";
-import PhoneNumberInput, {
-  validatePhoneNumber,
-} from "@/components/PhoneNumberInput";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import DonateModal from "@/components/DonateModal";
+import EditPledgeModal from "@/components/EditPledgeModal";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 import CommunityIssuesTable from "@/components/CommunityIssuesTable";
+import { msg, translateServerText, useT, type TextKey } from "@/lib/i18n";
+import { popupProps } from "@/lib/popup";
+
+const pledgeStatusLabels = {
+  PENDING: "Pending",
+  CONFIRMED: "Confirmed",
+  FULFILLED: "Delivered",
+  CANCELLED: "Cancelled",
+} as const satisfies Record<Donation["status"], TextKey>;
 
 export default function DonorDashboard() {
+  const t = useT();
+  const unitName = (unit: string | undefined) =>
+    t(unitLabels[unit as NeedItem["unit"]] ?? "Units");
+  // "ORG_ADMIN" -> " (ORG ADMIN)"
+  const roleSuffix = (role: string | undefined) =>
+    role ? ` (${translateServerText(t, role.replace("_", " "))})` : "";
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -81,10 +92,10 @@ export default function DonorDashboard() {
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setIsMounted(true), 0);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setIsMounted(true), 0);
+    return () => clearTimeout(timer);
   }, []);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<TextKey | "">("");
 
   // Search and Filter States
   const [searchQuery, setSearchQuery] = useState("");
@@ -126,23 +137,7 @@ export default function DonorDashboard() {
     localStorage.setItem("dismissed_pledges", JSON.stringify(updated));
   };
 
-  // Edit Pledge Modal States
   const [editingDonation, setEditingDonation] = useState<Donation | null>(null);
-  const [editQuantity, setEditQuantity] = useState<number | string>(1);
-  const [editDeliveryDate, setEditDeliveryDate] = useState("");
-  const [editMessage, setEditMessage] = useState("");
-  const [editDonorName, setEditDonorName] = useState("");
-  const [editDonorPhone, setEditDonorPhone] = useState("");
-  const [editDonorEmail, setEditDonorEmail] = useState("");
-  const [editDonorAddress, setEditDonorAddress] = useState("");
-  const [editOrgName, setEditOrgName] = useState("");
-  const [editOrgProgram, setEditOrgProgram] = useState("");
-  const [editOfficerName, setEditOfficerName] = useState("");
-  const [editOfficerDesignation, setEditOfficerDesignation] = useState("");
-  const [editOfficerPhone, setEditOfficerPhone] = useState("");
-  const [editOrgEmail, setEditOrgEmail] = useState("");
-  const [isSavingEdit, setIsSavingEdit] = useState(false);
-  const [editConfirmAction, setEditConfirmAction] = useState<"save" | "discard" | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -179,7 +174,7 @@ export default function DonorDashboard() {
       if (isNetworkApiError(err)) {
         setNetworkError(true);
       } else {
-        setError("Failed to load dashboard data. Please try again later.");
+        setError(msg("Failed to load dashboard data. Please try again later."));
       }
     } finally {
       setLoading(false);
@@ -207,35 +202,8 @@ export default function DonorDashboard() {
     return viewingDonation;
   })();
 
-  const isEditOrg = editingDonation ? (editingDonation.donor_type === "organization" || Boolean(editingDonation.organization_name)) : false;
-  const currentNeedItem = editingDonation ? (needsMap.get(editingDonation.need_item) || null) : null;
-  const currentUnit = currentNeedItem?.unit || editingDonation?.need_item_detail?.unit || "UNIT";
-  const realTimeRequired = currentNeedItem ? Math.max(
-    1,
-    (currentNeedItem.quantity_required - (currentNeedItem.quantity_confirmed || 0)) +
-      (editingDonation?.status === "CONFIRMED" ? editingDonation.quantity : 0)
-  ) : (editingDonation?.quantity || 1);
-
   const handleStartEdit = (donation: Donation) => {
     setEditingDonation(donation);
-    setEditConfirmAction(null);
-    setEditQuantity(donation.quantity);
-    setEditDeliveryDate(donation.estimated_delivery_date ? donation.estimated_delivery_date.split("T")[0] : "");
-    setEditMessage(donation.message || "");
-
-    // Private donor fields
-    setEditDonorName(donation.donor_name || "");
-    setEditDonorPhone(donation.donor_phone || donation.donor_contact || "");
-    setEditDonorEmail(donation.donor_email || "");
-    setEditDonorAddress(donation.donor_address || "");
-
-    // Organization donor fields
-    setEditOrgName(donation.organization_name || donation.donor_organization || "");
-    setEditOrgProgram(donation.organization_program || donation.government_program || "");
-    setEditOfficerName(donation.organization_officer_name || donation.government_officer_name || donation.donor_name || "");
-    setEditOfficerDesignation(donation.organization_officer_designation || donation.government_officer_designation || "");
-    setEditOfficerPhone(donation.organization_officer_contact || donation.government_officer_contact || donation.donor_phone || "");
-    setEditOrgEmail(donation.organization_email || donation.government_email || donation.donor_email || "");
 
     // Fetch real-time updated organizations and needs
     getOrganizations().then((orgsData) => {
@@ -258,158 +226,6 @@ export default function DonorDashboard() {
       });
       setNeedsMap(nMap);
     }).catch(console.error);
-  };
-
-  const initialEditValues = editingDonation ? {
-    quantity: editingDonation.quantity,
-    deliveryDate: editingDonation.estimated_delivery_date ? editingDonation.estimated_delivery_date.split("T")[0] : "",
-    message: editingDonation.message || "",
-    donorName: editingDonation.donor_name || "",
-    donorPhone: editingDonation.donor_phone || editingDonation.donor_contact || "",
-    donorEmail: editingDonation.donor_email || "",
-    donorAddress: editingDonation.donor_address || "",
-    orgName: editingDonation.organization_name || editingDonation.donor_organization || "",
-    orgProgram: editingDonation.organization_program || editingDonation.government_program || "",
-    officerName: editingDonation.organization_officer_name || editingDonation.government_officer_name || editingDonation.donor_name || "",
-    officerDesignation: editingDonation.organization_officer_designation || editingDonation.government_officer_designation || "",
-    officerPhone: editingDonation.organization_officer_contact || editingDonation.government_officer_contact || editingDonation.donor_phone || "",
-    orgEmail: editingDonation.organization_email || editingDonation.government_email || editingDonation.donor_email || "",
-  } : null;
-
-  const parsedEditQty = typeof editQuantity === "number" ? editQuantity : (parseInt(String(editQuantity), 10) || 0);
-  const hasEditChanges = Boolean(
-    initialEditValues && (
-      parsedEditQty !== initialEditValues.quantity ||
-      editDeliveryDate !== initialEditValues.deliveryDate ||
-      editMessage !== initialEditValues.message ||
-      (isEditOrg ? (
-        editOrgName !== initialEditValues.orgName ||
-        editOrgProgram !== initialEditValues.orgProgram ||
-        editOfficerName !== initialEditValues.officerName ||
-        editOfficerDesignation !== initialEditValues.officerDesignation ||
-        editOfficerPhone !== initialEditValues.officerPhone ||
-        editOrgEmail !== initialEditValues.orgEmail
-      ) : (
-        editDonorName !== initialEditValues.donorName ||
-        editDonorPhone !== initialEditValues.donorPhone ||
-        editDonorEmail !== initialEditValues.donorEmail ||
-        editDonorAddress !== initialEditValues.donorAddress
-      ))
-    )
-  );
-
-  const handlePromptDiscard = () => {
-    if (!hasEditChanges) return;
-    setEditConfirmAction("discard");
-  };
-
-  const handleConfirmDiscard = () => {
-    setEditingDonation(null);
-    setEditConfirmAction(null);
-  };
-
-  const handlePromptSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!hasEditChanges || isSavingEdit) return;
-    const numQty = typeof editQuantity === "number" ? editQuantity : parseInt(String(editQuantity), 10);
-    if (isNaN(numQty) || numQty < 1) {
-      setError("Please enter a valid quantity of 1 or more.");
-      return;
-    }
-    const validatedQty = realTimeRequired ? Math.min(realTimeRequired, numQty) : numQty;
-    setEditQuantity(validatedQty);
-    const todayDate = getTodayLocalDateString();
-    if (
-      editDeliveryDate &&
-      editDeliveryDate !== initialEditValues?.deliveryDate &&
-      editDeliveryDate < todayDate
-    ) {
-      setError("Estimated delivery date cannot be in the past.");
-      return;
-    }
-    if (isEditOrg) {
-      if (!editOrgName.trim() || !editOfficerName.trim() || !editOfficerDesignation.trim() || !editOfficerPhone.trim() || !editOrgEmail.trim()) {
-        setError("Please fill in all required organization contact fields.");
-        return;
-      }
-      const officerPhoneErr = validatePhoneNumber(editOfficerPhone, {
-        required: true,
-        label: "Officer contact number",
-      });
-      if (officerPhoneErr) {
-        setError(officerPhoneErr);
-        return;
-      }
-    } else {
-      if (!editDonorName.trim() || !editDonorPhone.trim() || !editDonorEmail.trim() || !editDonorAddress.trim()) {
-        setError("Please fill in all required donor contact fields.");
-        return;
-      }
-      const donorPhoneErr = validatePhoneNumber(editDonorPhone, {
-        required: true,
-        label: "Contact number",
-      });
-      if (donorPhoneErr) {
-        setError(donorPhoneErr);
-        return;
-      }
-    }
-    setEditConfirmAction("save");
-  };
-
-  const handleConfirmSave = async () => {
-    if (!editingDonation) return;
-    setIsSavingEdit(true);
-    setError("");
-
-    try {
-      const numQty = typeof editQuantity === "number" ? editQuantity : parseInt(String(editQuantity), 10) || 1;
-      const updateData: Partial<Donation> = {
-        quantity: numQty,
-        estimated_delivery_date: editDeliveryDate || null,
-        message: editMessage,
-      };
-
-      if (!isEditOrg) {
-        updateData.donor_name = editDonorName;
-        updateData.donor_phone = editDonorPhone;
-        updateData.donor_email = editDonorEmail;
-        updateData.donor_address = editDonorAddress;
-      } else {
-        updateData.organization_name = editOrgName;
-        updateData.organization_program = editOrgProgram;
-        updateData.organization_officer_name = editOfficerName;
-        updateData.organization_officer_designation = editOfficerDesignation;
-        updateData.organization_officer_contact = editOfficerPhone;
-        updateData.organization_email = editOrgEmail;
-        updateData.government_officer_name = editOfficerName;
-        updateData.government_officer_contact = editOfficerPhone;
-        updateData.government_email = editOrgEmail;
-      }
-
-      await updateDonation(editingDonation.id, updateData);
-      setMessage("Your pledge was updated successfully.");
-      setEditingDonation(null);
-      setEditConfirmAction(null);
-      await fetchData();
-      setTimeout(() => setMessage(""), 3500);
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Failed to update pledge.",
-      );
-      setEditConfirmAction(null);
-    } finally {
-      setIsSavingEdit(false);
-    }
-  };
-
-  const handleCloseEditModal = () => {
-    if (hasEditChanges) {
-      setEditConfirmAction("discard");
-    } else {
-      setEditingDonation(null);
-      setEditConfirmAction(null);
-    }
   };
 
   // Compute Metrics
@@ -538,10 +354,10 @@ export default function DonorDashboard() {
   );
 
   const pieChartData = [
-    { name: "Pending Verification", value: statusCounts.PENDING, color: "#F59E0B" },
-    { name: "Confirmed", value: statusCounts.CONFIRMED, color: "#10B981" },
-    { name: "Delivered", value: statusCounts.FULFILLED, color: "#8B5CF6" },
-    { name: "Cancelled", value: statusCounts.CANCELLED, color: "#EF4444" },
+    { name: t("Pending Verification"), value: statusCounts.PENDING, color: "#F59E0B" },
+    { name: t("Confirmed"), value: statusCounts.CONFIRMED, color: "#10B981" },
+    { name: t("Delivered"), value: statusCounts.FULFILLED, color: "#8B5CF6" },
+    { name: t("Cancelled"), value: statusCounts.CANCELLED, color: "#EF4444" },
   ].filter((d) => d.value > 0);
 
   // Bar Chart Data: Contributions per Organization
@@ -549,7 +365,7 @@ export default function DonorDashboard() {
     (acc, d) => {
       const orgName =
         needsMap.get(d.need_item)?.section_detail?.organization_name ||
-        "Unknown Organization";
+        t("Unknown Organization");
       acc[orgName] = (acc[orgName] || 0) + d.quantity;
       return acc;
     },
@@ -615,6 +431,13 @@ export default function DonorDashboard() {
   const { pageItems: paginatedHistory, safePage: safeHistoryPage } =
     paginateItems(filteredHistory, historyPage, historyPageSize);
 
+  const handlePledgeSaved = async () => {
+    setMessage("Your pledge was updated successfully.");
+    setEditingDonation(null);
+    await fetchData();
+    setTimeout(() => setMessage(""), 3500);
+  };
+
   // Handle Cancel Pledge Submit
   const handleCancelSubmit = async () => {
     if (cancelTargetId === null) return;
@@ -629,7 +452,7 @@ export default function DonorDashboard() {
       setTimeout(() => setMessage(""), 3500);
     } catch (err: unknown) {
       setError(
-        err instanceof Error ? err.message : "Failed to cancel pledge.",
+        err instanceof Error ? err.message : msg("Failed to cancel pledge."),
       );
     } finally {
       setIsCancelling(false);
@@ -640,11 +463,36 @@ export default function DonorDashboard() {
     void fetchData();
   });
 
+  const handleCloseCancel = () => {
+    if (isCancelling) return;
+    setCancelTargetId(null);
+    setCancelReason("");
+    setCancelReasonOption("");
+  };
+
+  const handleCloseViewing = () => {
+    setViewingDonation(null);
+    router.replace("/");
+  };
+
+  useEscapeKey(quickViewNeed !== null, () => setQuickViewNeed(null));
+  useEscapeKey(cancelTargetId !== null, handleCloseCancel);
+  useEscapeKey(selectedViewingDonation !== null, handleCloseViewing);
+
   if (loading) return <StandardLoader />;
 
   if (networkError && donations.length === 0 && organizationsList.length === 0) {
     return (
       <LostConnectionState variant="page" onRetry={() => void fetchData()} />
+    );
+  }
+
+  if (error && donations.length === 0 && organizationsList.length === 0) {
+    return (
+      <LoadErrorState
+        message={translateServerText(t, error)}
+        onRetry={() => void fetchData()}
+      />
     );
   }
 
@@ -682,16 +530,19 @@ export default function DonorDashboard() {
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-xs font-semibold text-emerald-200">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                <span>Verified Donor Portal</span>
+                <span>{t("Verified Donor Portal")}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white font-heading">
-                Welcome back, {user?.username}
+                {t("Welcome back, {name}", { name: user?.username ?? "" })}
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 font-medium">
-                Supporting {totalOrgsSupported}{" "}
-                {totalOrgsSupported === 1 ? "organization" : "organizations"} ·{" "}
-                {totalPledges}{" "}
-                {totalPledges === 1 ? "contribution" : "contributions"} logged
+                {totalOrgsSupported === 1
+                  ? t("Supporting 1 organization")
+                  : t("Supporting {n} organizations", { n: totalOrgsSupported })}{" "}
+                ·{" "}
+                {totalPledges === 1
+                  ? t("1 contribution logged")
+                  : t("{n} contributions logged", { n: totalPledges })}
               </p>
             </div>
 
@@ -702,9 +553,9 @@ export default function DonorDashboard() {
                 className="inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap backdrop-blur-sm transition-colors cursor-pointer"
               >
                 <Clock className="w-4 h-4 text-emerald-300" />
-                <span>My Pledges</span>
+                <span>{t("My Pledges")}</span>
                 {inFlightPledgesCount > 0 && (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-400/25 text-emerald-100 tabular-nums">
+                  <span className="px-1.5 py-0.5 text-xs font-bold rounded-full bg-emerald-400/25 text-emerald-100 tabular-nums">
                     {inFlightPledgesCount}
                   </span>
                 )}
@@ -714,7 +565,7 @@ export default function DonorDashboard() {
                 className="bg-white text-teal-700 hover:bg-teal-50 transition px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold shadow-md inline-flex items-center gap-2"
               >
                 <HeartHandshake className="w-4 h-4" />
-                <span>Explore All Needs</span>
+                <span>{t("Explore All Needs")}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -728,13 +579,13 @@ export default function DonorDashboard() {
         {message && (
           <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center gap-2.5 animate-fade-in shadow-sm">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span className="text-xs sm:text-sm font-semibold">{message}</span>
+            <span className="text-xs sm:text-sm font-semibold">{t(message)}</span>
           </div>
         )}
         {error && (
           <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2.5 animate-fade-in shadow-sm">
             <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-            <span className="text-xs sm:text-sm font-semibold">{error}</span>
+            <span className="text-xs sm:text-sm font-semibold">{translateServerText(t, error)}</span>
           </div>
         )}
 
@@ -743,15 +594,16 @@ export default function DonorDashboard() {
           {/* Card 1: My Total Donations */}
           <div className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-slate-300/90 transition-all">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                My Total Donations
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+                {t("My Total Donations")}
               </p>
               <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
                 {totalPledges}
               </p>
               <p className="text-xs text-slate-500 font-medium truncate">
-                {totalOrgsSupported}{" "}
-                {totalOrgsSupported === 1 ? "organization" : "organizations"} supported
+                {totalOrgsSupported === 1
+                  ? t("1 organization supported")
+                  : t("{n} organizations supported", { n: totalOrgsSupported })}
               </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/70 flex items-center justify-center shrink-0">
@@ -766,15 +618,16 @@ export default function DonorDashboard() {
             className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-amber-300/80 transition-all text-left cursor-pointer group"
           >
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                Active Pledges
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+                {t("Active Pledges")}
               </p>
               <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 my-1 tracking-tight tabular-nums">
                 {inFlightPledgesCount}
               </p>
               <p className="text-xs text-slate-500 font-medium truncate group-hover:text-amber-700 transition-colors">
-                {successfulDeliveries} fulfilled{" "}
-                {successfulDeliveries === 1 ? "delivery" : "deliveries"}
+                {successfulDeliveries === 1
+                  ? t("1 fulfilled delivery")
+                  : t("{n} fulfilled deliveries", { n: successfulDeliveries })}
               </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -793,8 +646,8 @@ export default function DonorDashboard() {
           >
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                  Urgent Organization Needs
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+                  {t("Urgent Organization Needs")}
                 </p>
                 {urgentHospitalNeedsCount > 0 && (
                   <span className="relative flex h-2 w-2 shrink-0">
@@ -808,8 +661,8 @@ export default function DonorDashboard() {
               </p>
               <p className="text-xs text-rose-600 font-semibold truncate">
                 {urgentHospitalNeedsCount > 0
-                  ? "Click to view critical items"
-                  : "All critical needs covered"}
+                  ? t("Click to view critical items")
+                  : t("All critical needs covered")}
               </p>
             </div>
             <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 border border-rose-200/70 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -821,13 +674,13 @@ export default function DonorDashboard() {
           <div className="h-full p-5 rounded-xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-between gap-3 hover:shadow-md hover:border-slate-300/90 transition-all">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                  Fulfilled Impact
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">
+                  {t("Fulfilled Impact")}
                 </p>
                 <div className="relative cursor-help text-slate-400 hover:text-slate-600 group/info flex items-center">
                   <Info className="w-3.5 h-3.5" />
                   <div className="absolute bottom-full right-0 mb-2 w-60 bg-slate-900 text-white text-xs font-medium leading-relaxed p-2.5 rounded-lg shadow-xl opacity-0 group-hover/info:opacity-100 pointer-events-none transition-opacity z-30">
-                    Calculated as Delivered / Relevant Completed Pledges. Auto-cancellations due to surplus are excluded.
+                    {t("Calculated as Delivered / Relevant Completed Pledges. Auto-cancellations due to surplus are excluded.")}
                   </div>
                 </div>
               </div>
@@ -862,9 +715,9 @@ export default function DonorDashboard() {
                 }`}
               >
                 <HeartHandshake className="w-4 h-4 shrink-0" />
-                <span>Organization Needs</span>
+                <span>{t("Organization Needs")}</span>
                 <span
-                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                  className={`px-1.5 py-0.5 text-xs font-bold rounded-full tabular-nums ${
                     activeTab === "discover"
                       ? "bg-white text-teal-700"
                       : "bg-slate-100 text-slate-600"
@@ -883,9 +736,9 @@ export default function DonorDashboard() {
                 }`}
               >
                 <Clock className="w-4 h-4 shrink-0" />
-                <span>My Pledges</span>
+                <span>{t("My Pledges")}</span>
                 <span
-                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                  className={`px-1.5 py-0.5 text-xs font-bold rounded-full tabular-nums ${
                     activeTab === "pledges"
                       ? "bg-white text-teal-700"
                       : "bg-slate-100 text-slate-600"
@@ -904,9 +757,9 @@ export default function DonorDashboard() {
                 }`}
               >
                 <BarChart3 className="w-4 h-4 shrink-0" />
-                <span>Analytics</span>
+                <span>{t("Analytics")}</span>
                 <span
-                  className={`px-1.5 py-0.5 text-[11px] font-bold rounded-full tabular-nums ${
+                  className={`px-1.5 py-0.5 text-xs font-bold rounded-full tabular-nums ${
                     activeTab === "analytics"
                       ? "bg-white text-teal-700"
                       : "bg-slate-100 text-slate-600"
@@ -925,7 +778,7 @@ export default function DonorDashboard() {
                 }`}
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>Community Issues</span>
+                <span>{t("Community Issues")}</span>
               </button>
             </div>
 
@@ -941,8 +794,8 @@ export default function DonorDashboard() {
               }}
               placeholder={
                 activeTab === "discover"
-                  ? "Search needs, organizations, districts..."
-                  : "Search pledge, need, date..."
+                  ? t("Search needs, organizations, districts...")
+                  : t("Search pledge, need, date...")
               }
               containerClassName="w-full lg:w-80 xl:w-[360px] shrink-0"
             />
@@ -970,7 +823,7 @@ export default function DonorDashboard() {
                           : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
                       }`}
                     >
-                      All Needs
+                      {t("All Needs")}
                     </button>
                     <button
                       type="button"
@@ -991,13 +844,13 @@ export default function DonorDashboard() {
                           needFilterPill === "CRITICAL" ? "bg-white" : "bg-rose-500"
                         }`}
                       />
-                      Critical Only
+                      {t("Critical Only")}
                     </button>
 
                     <div className="h-4 w-px bg-slate-200 hidden sm:block mx-0.5" />
 
                     <select
-                      aria-label="Filter by Organization"
+                      aria-label={t("Filter by Organization")}
                       value={hospitalFilter}
                       onChange={(e) => {
                         setHospitalFilter(e.target.value);
@@ -1005,7 +858,7 @@ export default function DonorDashboard() {
                       }}
                       className="form-select w-auto min-w-[180px] max-w-full flex-1 sm:flex-initial"
                     >
-                      <option value="ALL">All Organizations</option>
+                      <option value="ALL">{t("All Organizations")}</option>
                       {hospitalOptions.map((h) => (
                         <option key={h} value={h}>
                           {h}
@@ -1013,7 +866,7 @@ export default function DonorDashboard() {
                       ))}
                     </select>
                     <select
-                      aria-label="Filter by District"
+                      aria-label={t("Filter by District")}
                       value={districtFilter}
                       onChange={(e) => {
                         setDistrictFilter(e.target.value);
@@ -1021,7 +874,7 @@ export default function DonorDashboard() {
                       }}
                       className="form-select w-auto min-w-[140px] max-w-full flex-1 sm:flex-initial"
                     >
-                      <option value="ALL">All Districts</option>
+                      <option value="ALL">{t("All Districts")}</option>
                       {districtOptions.map((d) => (
                         <option key={d} value={d}>
                           {d}
@@ -1041,7 +894,7 @@ export default function DonorDashboard() {
                         }}
                         className="text-xs font-semibold text-teal-700 hover:text-teal-800 px-2 py-1 cursor-pointer"
                       >
-                        Reset filters
+                        {t("Reset filters")}
                       </button>
                     )}
                   </div>
@@ -1055,11 +908,11 @@ export default function DonorDashboard() {
                           ? "bg-teal-50 text-teal-700"
                           : "text-slate-500 hover:text-slate-800"
                       }`}
-                      title="Grid View"
-                      aria-label="Grid View"
+                      title={t("Grid View")}
+                      aria-label={t("Grid View")}
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Grid</span>
+                      <span className="hidden sm:inline">{t("Grid")}</span>
                     </button>
                     <button
                       type="button"
@@ -1069,11 +922,11 @@ export default function DonorDashboard() {
                           ? "bg-teal-50 text-teal-700"
                           : "text-slate-500 hover:text-slate-800"
                       }`}
-                      title="Dense Table View"
-                      aria-label="Dense Table View"
+                      title={t("Dense Table View")}
+                      aria-label={t("Dense Table View")}
                     >
                       <ListIcon className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Table</span>
+                      <span className="hidden sm:inline">{t("Table")}</span>
                     </button>
                   </div>
                 </>
@@ -1092,9 +945,9 @@ export default function DonorDashboard() {
                     }}
                     className="form-select w-auto min-w-[130px]"
                   >
-                    <option value="ALL">All Types</option>
-                    <option value="private">Private</option>
-                    <option value="organization">Organization</option>
+                    <option value="ALL">{t("All Types")}</option>
+                    <option value="private">{t("Private")}</option>
+                    <option value="organization">{t("Organization")}</option>
                   </select>
                   <select
                     id="status-filter"
@@ -1107,11 +960,11 @@ export default function DonorDashboard() {
                     }}
                     className="form-select w-auto min-w-[145px]"
                   >
-                    <option value="ALL">All Statuses</option>
-                    <option value="PENDING">Pending</option>
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="FULFILLED">Delivered</option>
-                    <option value="CANCELLED">Cancelled</option>
+                    <option value="ALL">{t("All Statuses")}</option>
+                    <option value="PENDING">{t("Pending")}</option>
+                    <option value="CONFIRMED">{t("Confirmed")}</option>
+                    <option value="FULFILLED">{t("Delivered")}</option>
+                    <option value="CANCELLED">{t("Cancelled")}</option>
                   </select>
                 </div>
               )}
@@ -1136,11 +989,11 @@ export default function DonorDashboard() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700">
-                        Priority Spotlight
+                      <span className="text-xs font-bold uppercase tracking-wider text-rose-700">
+                        {t("Priority Spotlight")}
                       </span>
                       {topCriticalOrg?.district && (
-                        <span className="text-[11px] font-medium text-slate-500">
+                        <span className="text-xs font-medium text-slate-500">
                           · {topCriticalOrg.district}
                         </span>
                       )}
@@ -1149,12 +1002,15 @@ export default function DonorDashboard() {
                       {topCriticalNeed.name}{" "}
                       <span className="font-medium text-slate-500 text-xs sm:text-sm">
                         — {topCriticalNeed.section_detail?.organization_name} (
-                        {Math.max(
-                          0,
-                          topCriticalNeed.quantity_required -
-                            topCriticalNeed.quantity_confirmed
-                        )}{" "}
-                        {unitLabels[topCriticalNeed.unit]} still needed)
+                        {t("{quantity} {unit} still needed", {
+                          quantity: Math.max(
+                            0,
+                            topCriticalNeed.quantity_required -
+                              topCriticalNeed.quantity_confirmed
+                          ),
+                          unit: t(unitLabels[topCriticalNeed.unit]),
+                        })}
+                        )
                       </span>
                     </p>
                   </div>
@@ -1164,7 +1020,7 @@ export default function DonorDashboard() {
                   onClick={() => setDonateModalNeed(topCriticalNeed)}
                   className="inline-flex items-center justify-center gap-1.5 h-9 px-4 w-full sm:w-auto bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs transition-colors cursor-pointer shrink-0"
                 >
-                  <span>Fulfill Urgent Need</span>
+                  <span>{t("Fulfill Urgent Need")}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
@@ -1174,10 +1030,10 @@ export default function DonorDashboard() {
               <div className="bg-white rounded-xl border border-dashed border-slate-200 p-10 text-center">
                 <Gift className="w-9 h-9 text-slate-300 mx-auto mb-2.5" />
                 <p className="text-sm sm:text-base font-semibold text-slate-800">
-                  No matching organization needs
+                  {t("No matching organization needs")}
                 </p>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                  Try clearing your filters or searching for another item or organization.
+                  {t("Try clearing your filters or searching for another item or organization.")}
                 </p>
               </div>
             ) : viewMode === "grid" ? (
@@ -1228,12 +1084,12 @@ export default function DonorDashboard() {
                         <div className="space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider rounded-full border shrink-0 ${priorityColors[need.priority]}`}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider rounded-full border shrink-0 ${priorityColors[need.priority]}`}
                             >
-                              {priorityLabels[need.priority]}
+                              {t(priorityLabels[need.priority])}
                             </span>
                             {orgObj?.district && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70 truncate max-w-[140px]">
+                              <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70 truncate max-w-[140px]">
                                 <MapPin className="w-3 h-3 text-teal-600 shrink-0" />
                                 <span className="truncate">{orgObj.district}</span>
                               </span>
@@ -1259,8 +1115,8 @@ export default function DonorDashboard() {
                         {/* Telemetry Progress Box */}
                         <div className="rounded-lg bg-slate-50/90 border border-slate-100 p-3.5 space-y-2">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                              Fulfillment Progress
+                            <span className="text-slate-500 font-semibold uppercase tracking-wider text-xs">
+                              {t("Fulfillment Progress")}
                             </span>
                             <span className="font-bold text-slate-900 tabular-nums">
                               {pct}%
@@ -1280,14 +1136,14 @@ export default function DonorDashboard() {
                           </div>
                           <div className="flex items-center justify-between text-xs pt-0.5">
                             <span className="text-slate-600">
-                              Confirmed:{" "}
+                              {t("Confirmed:")}{" "}
                               <strong className="text-emerald-700 tabular-nums">
                                 {need.quantity_confirmed}
                               </strong>{" "}
-                              {unitLabels[need.unit]}
+                              {t(unitLabels[need.unit])}
                             </span>
                             <span className="text-slate-600">
-                              Needed:{" "}
+                              {t("Needed:")}{" "}
                               <strong
                                 className={`tabular-nums ${
                                   rem > 0 ? "text-rose-600" : "text-emerald-600"
@@ -1295,7 +1151,7 @@ export default function DonorDashboard() {
                               >
                                 {rem}
                               </strong>{" "}
-                              {unitLabels[need.unit]}
+                              {t(unitLabels[need.unit])}
                             </span>
                           </div>
                         </div>
@@ -1311,7 +1167,7 @@ export default function DonorDashboard() {
                             className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-teal-700 hover:bg-teal-50 border border-slate-200 hover:border-teal-200 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            Quick View
+                            {t("Quick View")}
                           </button>
                           {rem > 0 ? (
                             <button
@@ -1320,11 +1176,11 @@ export default function DonorDashboard() {
                               className="h-9 px-4 bg-primary hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold leading-none whitespace-nowrap rounded-lg shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Heart className="w-3.5 h-3.5" />
-                              Donate Now
+                              {t("Donate Now")}
                             </button>
                           ) : (
                             <span className="px-3 py-1.5 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">
-                              Fulfilled
+                              {t("Fulfilled")}
                             </span>
                           )}
                         </div>
@@ -1339,12 +1195,12 @@ export default function DonorDashboard() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-100 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        <th className="py-3 px-4">Item</th>
-                        <th className="py-3 px-4">Organization &amp; Section</th>
-                        <th className="py-3 px-4">Urgency</th>
-                        <th className="py-3 px-4">Progress</th>
-                        <th className="py-3 px-4">Confirmed / Needed</th>
-                        <th className="py-3 px-4 text-right">Action</th>
+                        <th className="py-3 px-4">{t("Item")}</th>
+                        <th className="py-3 px-4">{t("Organization & Section")}</th>
+                        <th className="py-3 px-4">{t("Urgency")}</th>
+                        <th className="py-3 px-4">{t("Progress")}</th>
+                        <th className="py-3 px-4">{t("Confirmed / Needed")}</th>
+                        <th className="py-3 px-4 text-right">{t("Action")}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
@@ -1381,7 +1237,7 @@ export default function DonorDashboard() {
                               <span
                                 className={`px-2.5 py-0.5 text-xs font-bold uppercase rounded-md border ${priorityColors[need.priority]}`}
                               >
-                                {priorityLabels[need.priority]}
+                                {t(priorityLabels[need.priority])}
                               </span>
                             </td>
                             <td className="py-3 px-4">
@@ -1403,7 +1259,7 @@ export default function DonorDashboard() {
                               </span>{" "}
                               /{" "}
                               <span className="text-rose-600 font-semibold">
-                                {rem} left
+                                {t("{n} left", { n: rem })}
                               </span>
                             </td>
                             <td
@@ -1416,11 +1272,11 @@ export default function DonorDashboard() {
                                   onClick={() => setDonateModalNeed(need)}
                                   className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-md cursor-pointer"
                                 >
-                                  Donate
+                                  {t("Donate")}
                                 </button>
                               ) : (
                                 <span className="text-xs font-semibold text-emerald-600">
-                                  Fulfilled
+                                  {t("Fulfilled")}
                                 </span>
                               )}
                             </td>
@@ -1464,7 +1320,7 @@ export default function DonorDashboard() {
               <div className="flex items-center justify-between mb-3.5">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
                   <Clock className="w-4 h-4 text-teal-600" />
-                  Active Delivery Stepper ({activePledges.length})
+                  {t("Active Delivery Stepper")} ({activePledges.length})
                 </h2>
               </div>
               {activePledges.length > 0 ? (
@@ -1520,8 +1376,8 @@ export default function DonorDashboard() {
                                   handleStartEdit(pledge);
                                 }}
                                 className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-md cursor-pointer"
-                                title="Edit Pledge"
-                                aria-label="Edit Pledge"
+                                title={t("Edit Pledge")}
+                                aria-label={t("Edit Pledge")}
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
@@ -1535,8 +1391,8 @@ export default function DonorDashboard() {
                                   dismissPledge(pledge.id);
                                 }}
                                 className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-md cursor-pointer"
-                                title="Remove Card"
-                                aria-label="Remove Card"
+                                title={t("Remove Card")}
+                                aria-label={t("Remove Card")}
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                               </button>
@@ -1548,8 +1404,8 @@ export default function DonorDashboard() {
                                   setCancelTargetId(pledge.id);
                                 }}
                                 className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-md cursor-pointer"
-                                title="Cancel Pledge"
-                                aria-label="Cancel Pledge"
+                                title={t("Cancel Pledge")}
+                                aria-label={t("Cancel Pledge")}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1559,8 +1415,10 @@ export default function DonorDashboard() {
 
                         <div className="flex items-center justify-between text-xs text-slate-600 font-medium">
                           <span>
-                            Qty: {pledge.quantity}{" "}
-                            {pledge.need_item_detail?.unit || "units"}
+                            {t("Qty: {quantity} {unit}", {
+                              quantity: pledge.quantity,
+                              unit: unitName(pledge.need_item_detail?.unit),
+                            })}
                           </span>
                           {pledge.estimated_delivery_date && (
                             <span className="flex items-center gap-1">
@@ -1609,7 +1467,7 @@ export default function DonorDashboard() {
                               {isCancelled && cancelledAtStep === 1 ? "✕" : "1"}
                             </div>
                             <span className="text-xs font-semibold mt-1 text-slate-600">
-                              Pledged
+                              {t("Pledged")}
                             </span>
                           </div>
                           <div className="flex flex-col items-center relative z-10">
@@ -1627,7 +1485,7 @@ export default function DonorDashboard() {
                               {isCancelled && cancelledAtStep === 2 ? "✕" : "2"}
                             </div>
                             <span className="text-xs font-semibold mt-1 text-slate-600">
-                              Confirmed
+                              {t("Confirmed")}
                             </span>
                           </div>
                           <div className="flex flex-col items-center relative z-10">
@@ -1641,14 +1499,14 @@ export default function DonorDashboard() {
                               3
                             </div>
                             <span className="text-xs font-semibold mt-1 text-slate-600">
-                              Delivered
+                              {t("Delivered")}
                             </span>
                           </div>
                         </div>
 
                         <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-xs text-teal-700 font-semibold">
-                          <span>Receipt details</span>
-                          <span>View →</span>
+                          <span>{t("Receipt details")}</span>
+                          <span>{t("View")} →</span>
                         </div>
                       </div>
                     );
@@ -1657,7 +1515,7 @@ export default function DonorDashboard() {
               ) : (
                 <div className="py-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
                   <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                    No active delivery trackers right now
+                    {t("No active delivery trackers right now")}
                   </p>
                 </div>
               )}
@@ -1668,10 +1526,10 @@ export default function DonorDashboard() {
               <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-slate-100">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                    Pledges & Donation History
+                    {t("Pledges & Donation History")}
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500">
-                    Click any row or action button to inspect, edit, or cancel
+                    {t("Click any row or action button to inspect, edit, or cancel")}
                   </p>
                 </div>
               </div>
@@ -1683,28 +1541,28 @@ export default function DonorDashboard() {
                     <thead>
                       <tr>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Status
+                          {t("Status")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Donor Type
+                          {t("Donor Type")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Need Item
+                          {t("Need Item")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Organization
+                          {t("Organization")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Section
+                          {t("Section")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Qty
+                          {t("Qty")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Date
+                          {t("Date")}
                         </th>
                         <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-                          Actions
+                          {t("Actions")}
                         </th>
                       </tr>
                     </thead>
@@ -1734,21 +1592,19 @@ export default function DonorDashboard() {
                                         : "bg-amber-100 text-amber-800"
                                 }`}
                               >
-                                {donation.status === "FULFILLED"
-                                  ? "Delivered"
-                                  : donation.status}
+                                {t(pledgeStatusLabels[donation.status])}
                               </span>
                             </td>
                             <td className="px-4 py-3 whitespace-nowrap">
                               {isOrg ? (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                                   <Building2 className="w-3.5 h-3.5" />
-                                  Org
+                                  {t("Org")}
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200/70">
                                   <UserIcon className="w-3.5 h-3.5" />
-                                  Private
+                                  {t("Private")}
                                 </span>
                               )}
                             </td>
@@ -1757,14 +1613,14 @@ export default function DonorDashboard() {
                             </td>
                             <td className="px-4 py-3 text-slate-700">
                               {need?.section_detail?.organization_name ||
-                                "Verified Organization"}
+                                t("Verified Organization")}
                             </td>
                             <td className="px-4 py-3 text-slate-500">
                               {need?.section_detail?.name || "-"}
                             </td>
                             <td className="px-4 py-3 font-bold text-slate-900">
                               {donation.quantity}{" "}
-                              {donation.need_item_detail?.unit || "units"}
+                              {unitName(donation.need_item_detail?.unit)}
                             </td>
                             <td className="px-4 py-3 text-slate-500">
                               {new Date(
@@ -1776,8 +1632,8 @@ export default function DonorDashboard() {
                                 <button
                                   onClick={() => setViewingDonation(donation)}
                                   className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 rounded-md cursor-pointer"
-                                  title="View Details"
-                                  aria-label="View Details"
+                                  title={t("View Details")}
+                                  aria-label={t("View Details")}
                                 >
                                   <Eye className="w-4 h-4" />
                                 </button>
@@ -1785,8 +1641,8 @@ export default function DonorDashboard() {
                                   <button
                                     onClick={() => handleStartEdit(donation)}
                                     className="p-1.5 text-amber-600 bg-amber-50 hover:bg-amber-100 border border-amber-200/70 rounded-md cursor-pointer"
-                                    title="Edit Pledge"
-                                    aria-label="Edit Pledge"
+                                    title={t("Edit Pledge")}
+                                    aria-label={t("Edit Pledge")}
                                   >
                                     <Pencil className="w-4 h-4" />
                                   </button>
@@ -1796,8 +1652,8 @@ export default function DonorDashboard() {
                                   <button
                                     onClick={() => setCancelTargetId(donation.id)}
                                     className="p-1.5 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 rounded-md cursor-pointer"
-                                    title="Cancel Pledge"
-                                    aria-label="Cancel Pledge"
+                                    title={t("Cancel Pledge")}
+                                    aria-label={t("Cancel Pledge")}
                                   >
                                     <Trash2 className="w-4 h-4" />
                                   </button>
@@ -1827,7 +1683,7 @@ export default function DonorDashboard() {
                 <div className="text-center py-8 bg-slate-50 rounded-xl">
                   <Gift className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                    No contributions found
+                    {t("No contributions found")}
                   </p>
                 </div>
               )}
@@ -1844,10 +1700,10 @@ export default function DonorDashboard() {
                 <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm flex flex-col justify-between min-h-[280px]">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                      Donation Status Breakdown
+                      {t("Donation Status Breakdown")}
                     </h3>
                     <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold uppercase rounded border border-indigo-200/60 whitespace-nowrap shrink-0">
-                      All Time Requests
+                      {t("All Time Requests")}
                     </span>
                   </div>
 
@@ -1900,8 +1756,9 @@ export default function DonorDashboard() {
                               </span>
                             </div>
                             <span className="text-xs sm:text-sm font-bold text-slate-900">
-                              {entry.value}{" "}
-                              {entry.value === 1 ? "pledge" : "pledges"}
+                              {entry.value === 1
+                                ? t("1 pledge")
+                                : t("{n} pledges", { n: entry.value })}
                             </span>
                           </div>
                         ))}
@@ -1910,7 +1767,7 @@ export default function DonorDashboard() {
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
                       <p className="text-xs sm:text-sm font-semibold text-slate-700">
-                        No Chart Data Available
+                        {t("No Chart Data Available")}
                       </p>
                     </div>
                   )}
@@ -1920,10 +1777,10 @@ export default function DonorDashboard() {
                 <div className="bg-white rounded-xl border border-slate-100 p-5 shadow-sm flex flex-col justify-between min-h-[280px]">
                   <div className="flex items-center justify-between mb-3">
                     <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                      Support by Organization
+                      {t("Support by Organization")}
                     </h3>
                     <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 text-xs font-bold uppercase rounded border border-indigo-200/60">
-                      Units by Recipient
+                      {t("Units by Recipient")}
                     </span>
                   </div>
 
@@ -1982,8 +1839,8 @@ export default function DonorDashboard() {
                               />
                               <Tooltip
                                 formatter={(value) => [
-                                  `${value} units`,
-                                  "Total Contributed",
+                                  t("{n} units", { n: String(value) }),
+                                  t("Total Contributed"),
                                 ]}
                               />
                               <Bar
@@ -2000,7 +1857,7 @@ export default function DonorDashboard() {
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-center p-4 bg-slate-50/70 rounded-xl border border-dashed border-slate-200">
                       <p className="text-xs font-semibold text-slate-700">
-                        No Recipient Data Available
+                        {t("No Recipient Data Available")}
                       </p>
                     </div>
                   )}
@@ -2010,10 +1867,10 @@ export default function DonorDashboard() {
               <div className="bg-white rounded-xl border border-dashed border-slate-200 p-8 text-center flex flex-col items-center justify-center">
                 <BarChart3 className="w-8 h-8 text-slate-300 mb-2" />
                 <h3 className="text-sm font-semibold text-slate-800">
-                  No Donation Analytics Yet
+                  {t("No Donation Analytics Yet")}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1 max-w-md">
-                  Analytics populate automatically after you make your first contribution.
+                  {t("Analytics populate automatically after you make your first contribution.")}
                 </p>
               </div>
             )}
@@ -2030,14 +1887,15 @@ export default function DonorDashboard() {
           qvRequired > 0
             ? Math.min(100, Math.round((qvConfirmed / qvRequired) * 100))
             : 0;
-        const qvUnit = unitLabels[quickViewNeed.unit];
+        const qvUnit = t(unitLabels[quickViewNeed.unit]);
 
         return (
           <div
-            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs z-[1100] flex justify-end animate-fade-in"
+            className="fixed inset-0 bg-slate-900/50 z-[1100] flex justify-end animate-fade-in"
             onClick={() => setQuickViewNeed(null)}
           >
             <div
+              {...popupProps(quickViewNeed.name)}
               className="w-full max-w-md bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col animate-slide-in-right"
               onClick={(e) => e.stopPropagation()}
             >
@@ -2046,12 +1904,12 @@ export default function DonorDashboard() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span
-                      className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full border ${priorityColors[quickViewNeed.priority]}`}
+                      className={`inline-flex items-center px-2 py-0.5 text-xs font-bold uppercase tracking-wider rounded-full border ${priorityColors[quickViewNeed.priority]}`}
                     >
-                      {priorityLabels[quickViewNeed.priority]}
+                      {t(priorityLabels[quickViewNeed.priority])}
                     </span>
                     {quickViewOrg?.district && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-full">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-full">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>{quickViewOrg.district}</span>
                       </span>
@@ -2072,7 +1930,7 @@ export default function DonorDashboard() {
                 </div>
                 <ModalCloseButton
                   onClick={() => setQuickViewNeed(null)}
-                  ariaLabel="Close quick view"
+                  ariaLabel={t("Close quick view")}
                 />
               </div>
 
@@ -2083,7 +1941,7 @@ export default function DonorDashboard() {
                   <div className="p-4 space-y-2.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-slate-600">
-                        Requirement Coverage
+                        {t("Requirement Coverage")}
                       </span>
                       <span className="text-sm font-bold text-slate-900 tabular-nums">
                         {qvPercent}%
@@ -2104,35 +1962,35 @@ export default function DonorDashboard() {
                   </div>
                   <div className="grid grid-cols-3 divide-x divide-slate-200 border-t border-slate-200 bg-white text-center">
                     <div className="px-2 py-3">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">
-                        Required
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 block">
+                        {t("Required")}
                       </span>
                       <span className="mt-1 text-sm font-bold text-slate-900 tabular-nums block">
                         {qvRequired.toLocaleString()}
                       </span>
-                      <span className="text-[10px] text-slate-400 block">
+                      <span className="text-xs text-slate-400 block">
                         {qvUnit}
                       </span>
                     </div>
                     <div className="px-2 py-3">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 block">
-                        Confirmed
+                      <span className="text-xs font-semibold uppercase tracking-wider text-emerald-600 block">
+                        {t("Confirmed")}
                       </span>
                       <span className="mt-1 text-sm font-bold text-emerald-700 tabular-nums block">
                         {qvConfirmed.toLocaleString()}
                       </span>
-                      <span className="text-[10px] text-slate-400 block">
+                      <span className="text-xs text-slate-400 block">
                         {qvUnit}
                       </span>
                     </div>
                     <div className="px-2 py-3">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-600 block">
-                        Remaining
+                      <span className="text-xs font-semibold uppercase tracking-wider text-rose-600 block">
+                        {t("Remaining")}
                       </span>
                       <span className="mt-1 text-sm font-bold text-rose-700 tabular-nums block">
                         {qvRemaining.toLocaleString()}
                       </span>
-                      <span className="text-[10px] text-slate-400 block">
+                      <span className="text-xs text-slate-400 block">
                         {qvUnit}
                       </span>
                     </div>
@@ -2141,24 +1999,24 @@ export default function DonorDashboard() {
 
                 {/* Item Description */}
                 <section>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                    Item Description
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    {t("Item Description")}
                   </h4>
                   <p className="text-sm text-slate-700 leading-relaxed">
                     {quickViewNeed.description ||
-                      "Verified item requirement listed by the organization."}
+                      t("Verified item requirement listed by the organization.")}
                   </p>
                 </section>
 
                 {/* Delivery & Handoff Details */}
                 <section>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                    Delivery &amp; Handoff Details
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    {t("Delivery & Handoff Details")}
                   </h4>
                   <dl className="rounded-xl border border-slate-200 bg-white divide-y divide-slate-100 text-xs">
                     <div className="px-4 py-2.5 flex items-start justify-between gap-4">
                       <dt className="text-slate-500 font-medium shrink-0">
-                        Organization
+                        {t("Organization")}
                       </dt>
                       <dd className="text-slate-900 font-semibold text-right break-words">
                         {quickViewNeed.section_detail?.organization_name}
@@ -2166,7 +2024,7 @@ export default function DonorDashboard() {
                     </div>
                     <div className="px-4 py-2.5 flex items-start justify-between gap-4">
                       <dt className="text-slate-500 font-medium shrink-0">
-                        Section
+                        {t("Section")}
                       </dt>
                       <dd className="text-slate-900 font-medium text-right break-words">
                         {quickViewNeed.section_detail?.name}
@@ -2175,7 +2033,7 @@ export default function DonorDashboard() {
                     {quickViewOrg?.address && (
                       <div className="px-4 py-2.5 flex items-start justify-between gap-4">
                         <dt className="text-slate-500 font-medium shrink-0">
-                          Address
+                          {t("Address")}
                         </dt>
                         <dd className="text-slate-700 text-right break-words">
                           {quickViewOrg.address}
@@ -2185,7 +2043,7 @@ export default function DonorDashboard() {
                     {quickViewOrg?.phone && (
                       <div className="px-4 py-2.5 flex items-start justify-between gap-4">
                         <dt className="text-slate-500 font-medium shrink-0">
-                          Contact Phone
+                          {t("Contact Phone")}
                         </dt>
                         <dd className="text-right">
                           <a
@@ -2203,10 +2061,10 @@ export default function DonorDashboard() {
                 {/* Your Pledge History */}
                 <section>
                   <div className="flex items-center justify-between mb-2">
-                    <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Your Pledge History
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                      {t("Your Pledge History")}
                     </h4>
-                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                    <span className="text-xs font-semibold text-slate-500 tabular-nums">
                       {quickViewPastPledges.length}
                     </span>
                   </div>
@@ -2214,7 +2072,7 @@ export default function DonorDashboard() {
                     <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center">
                       <Gift className="w-5 h-5 text-slate-300 mx-auto mb-1.5" />
                       <p className="text-xs text-slate-500">
-                        You have not pledged to this item yet.
+                        {t("You have not pledged to this item yet.")}
                       </p>
                     </div>
                   ) : (
@@ -2230,12 +2088,12 @@ export default function DonorDashboard() {
                             <span className="text-xs font-semibold text-slate-900 tabular-nums">
                               {d.quantity.toLocaleString()} {qvUnit}
                             </span>
-                            <p className="text-[11px] text-slate-400 tabular-nums">
+                            <p className="text-xs text-slate-400 tabular-nums">
                               {new Date(d.created_at).toLocaleDateString()}
                             </p>
                           </div>
-                          <span className="inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                            {d.status === "FULFILLED" ? "Delivered" : d.status}
+                          <span className="inline-flex items-center text-xs font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                            {t(pledgeStatusLabels[d.status])}
                           </span>
                         </button>
                       ))}
@@ -2257,7 +2115,7 @@ export default function DonorDashboard() {
                     className="btn btn-primary w-full"
                   >
                     <Heart className="w-4 h-4 shrink-0" />
-                    <span>Make Pledge</span>
+                    <span>{t("Make Pledge")}</span>
                   </button>
                 ) : (
                   <button
@@ -2265,7 +2123,7 @@ export default function DonorDashboard() {
                     onClick={() => setQuickViewNeed(null)}
                     className="btn btn-secondary w-full"
                   >
-                    Close
+                    {t("Close")}
                   </button>
                 )}
               </div>
@@ -2278,551 +2136,31 @@ export default function DonorDashboard() {
       {donateModalNeed && (
         <DonateModal
           needItem={donateModalNeed}
-          isOpen={true}
           onClose={() => setDonateModalNeed(null)}
-          onSuccess={() => {
-            setDonateModalNeed(null);
-            fetchData();
-          }}
+          onSuccess={fetchData}
         />
       )}
 
       {/* Edit Donation Modal */}
       {editingDonation !== null && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-[1100] animate-fade-in">
-          <div className="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full shadow-2xl animate-scale-up max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden">
-            {editConfirmAction === null ? (
-              <>
-                <div className="flex justify-between items-center px-5 sm:px-8 py-4 sm:py-5 border-b border-slate-100 shrink-0 bg-white z-10">
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    Edit Donation Pledge
-                  </h3>
-                  <ModalCloseButton onClick={handleCloseEditModal} />
-                </div>
-
-                <form
-                  onSubmit={handlePromptSave}
-                  className="flex flex-col flex-1 overflow-hidden min-h-0"
-                >
-                  <div className="overflow-y-auto px-5 sm:px-8 py-4 sm:py-5 space-y-4 flex-1 overscroll-contain">
-                    <div className="bg-slate-50 p-4 rounded-2xl space-y-2 border border-slate-100">
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                            Item Details
-                          </p>
-                          <p className="font-bold text-slate-800 text-sm mt-0.5">
-                            {editingDonation.need_item_detail?.name}
-                          </p>
-                        </div>
-                        <span className="text-[11px] font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 shrink-0">
-                          {realTimeRequired} {currentUnit} needed
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 font-medium">
-                        Recipient:{" "}
-                        {needsMap.get(editingDonation.need_item)?.section_detail
-                          ?.organization_name || "Organization"}{" "}
-                        •{" "}
-                        {needsMap.get(editingDonation.need_item)?.section_detail
-                          ?.name || "OPD"}
-                      </p>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="edit-pledge-quantity"
-                        className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-                      >
-                        Quantity ({currentUnit}){" "}
-                        <span className="text-red-500">*</span>
-                      </label>
-                      <div className="flex items-center gap-3 sm:gap-4">
-                        <div className="relative flex-1">
-                          <input
-                            id="edit-pledge-quantity"
-                            name="quantity"
-                            autoComplete="off"
-                            type="number"
-                            min="1"
-                            max={realTimeRequired}
-                            value={editQuantity}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              if (val === "") {
-                                setEditQuantity("");
-                                return;
-                              }
-                              const parsed = parseInt(val, 10);
-                              if (!isNaN(parsed)) {
-                                if (realTimeRequired && parsed > realTimeRequired) {
-                                  setEditQuantity(realTimeRequired);
-                                } else {
-                                  setEditQuantity(parsed);
-                                }
-                              }
-                            }}
-                            onBlur={() => {
-                              const num =
-                                typeof editQuantity === "number"
-                                  ? editQuantity
-                                  : parseInt(String(editQuantity), 10);
-                              if (isNaN(num) || num < 1) {
-                                setEditQuantity(1);
-                              } else if (realTimeRequired && num > realTimeRequired) {
-                                setEditQuantity(realTimeRequired);
-                              } else {
-                                setEditQuantity(num);
-                              }
-                            }}
-                            onFocus={(e) => e.target.select()}
-                            className="w-full pl-4 pr-8 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white text-gray-900 font-medium [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            required
-                          />
-                          <div className="absolute right-1.5 top-1 bottom-1 flex flex-col justify-center select-none pointer-events-auto">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const curr =
-                                  typeof editQuantity === "number"
-                                    ? editQuantity
-                                    : parseInt(String(editQuantity), 10) || 0;
-                                setEditQuantity(
-                                  realTimeRequired
-                                    ? Math.min(realTimeRequired, curr + 1)
-                                    : curr + 1
-                                );
-                              }}
-                              className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 cursor-pointer"
-                              aria-label="Increase quantity"
-                            >
-                              <ChevronUp size={13} strokeWidth={2.8} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const curr =
-                                  typeof editQuantity === "number"
-                                    ? editQuantity
-                                    : parseInt(String(editQuantity), 10) || 1;
-                                setEditQuantity(Math.max(1, curr - 1));
-                              }}
-                              className="h-4 w-5 flex items-center justify-center text-gray-400 hover:text-blue-600 cursor-pointer"
-                              aria-label="Decrease quantity"
-                            >
-                              <ChevronDown size={13} strokeWidth={2.8} />
-                            </button>
-                          </div>
-                        </div>
-                        <span className="text-xs sm:text-sm text-gray-500 font-medium bg-gray-50 px-3 py-2.5 rounded-xl border border-gray-200 shrink-0">
-                          Required: {realTimeRequired} {currentUnit}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="edit-pledge-delivery-date"
-                        className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-                      >
-                        Estimated Delivery Date
-                      </label>
-                      <input
-                        id="edit-pledge-delivery-date"
-                        name="delivery_date"
-                        autoComplete="off"
-                        type="date"
-                        min={getTodayLocalDateString()}
-                        value={editDeliveryDate}
-                        onChange={(e) => setEditDeliveryDate(e.target.value)}
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white text-gray-900 font-medium"
-                      />
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="edit-pledge-message"
-                        className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
-                      >
-                        Message / Notes
-                      </label>
-                      <textarea
-                        id="edit-pledge-message"
-                        name="message"
-                        autoComplete="off"
-                        placeholder="Any additional messages or details..."
-                        value={editMessage}
-                        onChange={(e) => setEditMessage(e.target.value)}
-                        className="w-full px-4 py-2.5 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white text-gray-900 min-h-[85px] font-medium resize-y"
-                      />
-                    </div>
-
-                    {/* Donor Information */}
-                    <div className="border-t border-slate-100 pt-4">
-                      {isEditOrg ? (
-                        <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-100/80 space-y-3">
-                          <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                            <h4 className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
-                              Organization Information
-                            </h4>
-                            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                              Organization
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label
-                                htmlFor="edit-org-name"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Organization Name <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-org-name"
-                                name="organization_name"
-                                autoComplete="organization"
-                                type="text"
-                                value={editOrgName}
-                                onChange={(e) => setEditOrgName(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="edit-org-program"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Program Name
-                              </label>
-                              <input
-                                id="edit-org-program"
-                                name="organization_program"
-                                autoComplete="off"
-                                type="text"
-                                value={editOrgProgram}
-                                onChange={(e) => setEditOrgProgram(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="edit-officer-name"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Officer Name <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-officer-name"
-                                name="officer_name"
-                                autoComplete="name"
-                                type="text"
-                                value={editOfficerName}
-                                onChange={(e) => setEditOfficerName(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="edit-officer-designation"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Officer Designation <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-officer-designation"
-                                name="officer_designation"
-                                autoComplete="organization-title"
-                                type="text"
-                                value={editOfficerDesignation}
-                                onChange={(e) =>
-                                  setEditOfficerDesignation(e.target.value)
-                                }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label
-                                htmlFor="edit-officer-phone"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Officer Contact Number{" "}
-                                <span className="text-red-500">*</span>
-                              </label>
-                              <PhoneNumberInput
-                                id="edit-officer-phone"
-                                name="officer_phone"
-                                size="sm"
-                                rounded="xl"
-                                required
-                                value={editOfficerPhone}
-                                onChange={(val) => setEditOfficerPhone(val)}
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="edit-org-email"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Email Address <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-org-email"
-                                name="organization_email"
-                                autoComplete="email"
-                                type="email"
-                                value={editOrgEmail}
-                                onChange={(e) => setEditOrgEmail(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="bg-blue-50/70 p-4 rounded-2xl border border-blue-100/80 space-y-3">
-                          <div className="flex items-center justify-between border-b border-blue-100 pb-2">
-                            <h4 className="text-xs font-bold text-blue-900 uppercase tracking-wider">
-                              Donor Information
-                            </h4>
-                            <span className="text-[10px] font-bold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full">
-                              Private Donor
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label
-                                htmlFor="edit-donor-name"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Full Name <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-donor-name"
-                                name="donor_name"
-                                autoComplete="name"
-                                type="text"
-                                value={editDonorName}
-                                onChange={(e) => setEditDonorName(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label
-                                htmlFor="edit-donor-phone"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Contact Number <span className="text-red-500">*</span>
-                              </label>
-                              <PhoneNumberInput
-                                id="edit-donor-phone"
-                                name="donor_phone"
-                                size="sm"
-                                rounded="xl"
-                                required
-                                value={editDonorPhone}
-                                onChange={(val) => setEditDonorPhone(val)}
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label
-                                htmlFor="edit-donor-email"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Email Address <span className="text-red-500">*</span>
-                              </label>
-                              <input
-                                id="edit-donor-email"
-                                name="donor_email"
-                                autoComplete="email"
-                                type="email"
-                                value={editDonorEmail}
-                                onChange={(e) => setEditDonorEmail(e.target.value)}
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium"
-                                required
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label
-                                htmlFor="edit-donor-address"
-                                className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"
-                              >
-                                Address <span className="text-red-500">*</span>
-                              </label>
-                              <textarea
-                                id="edit-donor-address"
-                                name="donor_address"
-                                autoComplete="street-address"
-                                rows={2}
-                                value={editDonorAddress}
-                                onChange={(e) =>
-                                  setEditDonorAddress(e.target.value)
-                                }
-                                className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-gray-900 font-medium resize-y"
-                                required
-                              />
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="px-5 sm:px-8 py-3.5 sm:py-4 border-t border-slate-100 shrink-0 bg-slate-50/80 sm:bg-white flex gap-3 z-10">
-                    <button
-                      type="button"
-                      onClick={handlePromptDiscard}
-                      disabled={!hasEditChanges || isSavingEdit}
-                      className={`flex-1 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
-                        hasEditChanges && !isSavingEdit
-                          ? "bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-700 border border-slate-200 cursor-pointer shadow-xs"
-                          : "bg-slate-100/60 text-slate-400 border border-transparent cursor-not-allowed opacity-50"
-                      }`}
-                    >
-                      Discard Changes
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={!hasEditChanges || isSavingEdit}
-                      className={`flex-1 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 ${
-                        hasEditChanges && !isSavingEdit
-                          ? "bg-primary hover:bg-teal-700 text-white shadow-sm cursor-pointer"
-                          : "bg-slate-200 text-slate-400 cursor-not-allowed opacity-50 shadow-none"
-                      }`}
-                    >
-                      Save Changes
-                    </button>
-                  </div>
-                </form>
-              </>
-            ) : editConfirmAction === "discard" ? (
-              <div className="flex flex-col flex-1 overflow-hidden animate-fade-in">
-                <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-slate-100 shrink-0 bg-white">
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    Discard Changes?
-                  </h3>
-                </div>
-                <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-8 flex flex-col items-center justify-center text-center">
-                  <div className="w-14 h-14 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mb-4 shadow-xs">
-                    <AlertCircle size={30} />
-                  </div>
-                  <h4 className="text-lg font-bold text-slate-900 mb-2">
-                    Are you sure?
-                  </h4>
-                  <p className="text-sm text-slate-500 max-w-sm leading-relaxed mb-4">
-                    All unsaved edits made to this pledge will be discarded.
-                  </p>
-                </div>
-                <div className="px-5 sm:px-8 py-4 border-t border-slate-100 shrink-0 bg-slate-50/80 sm:bg-white flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditConfirmAction(null)}
-                    className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer"
-                  >
-                    Keep Editing
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmDiscard}
-                    className="flex-1 px-4 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs sm:text-sm cursor-pointer"
-                  >
-                    Yes, Discard
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col flex-1 overflow-hidden animate-fade-in">
-                <div className="px-5 sm:px-8 py-4 sm:py-5 border-b border-slate-100 shrink-0 bg-white">
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    Confirm Changes
-                  </h3>
-                </div>
-                <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6 flex flex-col items-center justify-center text-center">
-                  <div className="w-14 h-14 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4 shadow-xs">
-                    <CheckCircle2 size={30} />
-                  </div>
-                  <h4 className="text-lg font-bold text-slate-900 mb-2">
-                    Save Changes?
-                  </h4>
-                  <p className="text-sm text-slate-500 max-w-sm leading-relaxed mb-5">
-                    Are you sure you want to update this donation pledge with the new details?
-                  </p>
-
-                  <div className="bg-slate-50 rounded-2xl p-4 text-left w-full max-w-sm space-y-2.5 border border-slate-100 text-xs shadow-xs">
-                    {initialEditValues &&
-                      parsedEditQty !== initialEditValues.quantity && (
-                        <div className="flex justify-between items-start gap-2">
-                          <span className="text-slate-500 shrink-0">
-                            Updated Quantity:
-                          </span>
-                          <span className="font-bold text-slate-800 text-right">
-                            {editQuantity}{" "}
-                            {editingDonation.need_item_detail?.unit || "units"}
-                          </span>
-                        </div>
-                      )}
-                    {initialEditValues &&
-                      editDeliveryDate !== initialEditValues.deliveryDate && (
-                        <div className="flex justify-between items-start gap-2">
-                          <span className="text-slate-500 shrink-0">
-                            Updated Est. Delivery:
-                          </span>
-                          <span className="font-bold text-slate-800 text-right">
-                            {editDeliveryDate
-                              ? new Date(editDeliveryDate).toLocaleDateString()
-                              : "Not specified"}
-                          </span>
-                        </div>
-                      )}
-                    {initialEditValues &&
-                      editMessage !== initialEditValues.message && (
-                        <div className="flex justify-between items-start gap-2">
-                          <span className="text-slate-500 shrink-0">
-                            Updated Notes:
-                          </span>
-                          <span className="font-bold text-slate-800 text-right break-words">
-                            {editMessage || "None"}
-                          </span>
-                        </div>
-                      )}
-                  </div>
-                </div>
-                <div className="px-5 sm:px-8 py-4 border-t border-slate-100 shrink-0 bg-slate-50/80 sm:bg-white flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setEditConfirmAction(null)}
-                    className="flex-1 px-4 py-3 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 cursor-pointer"
-                    disabled={isSavingEdit}
-                  >
-                    Review & Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmSave}
-                    disabled={isSavingEdit}
-                    className="flex-1 px-4 py-3 rounded-xl bg-primary hover:bg-teal-700 text-white font-bold text-xs sm:text-sm disabled:opacity-50 cursor-pointer"
-                  >
-                    {isSavingEdit ? "Saving..." : "Yes, Save"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <EditPledgeModal
+          key={editingDonation.id}
+          donation={editingDonation}
+          need={needsMap.get(editingDonation.need_item) ?? null}
+          onClose={() => setEditingDonation(null)}
+          onSaved={handlePledgeSaved}
+        />
       )}
 
       {/* Cancellation Reason Modal */}
       {cancelTargetId !== null && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-[1100] animate-fade-in">
-          <div className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl animate-scale-up">
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-[1100] animate-fade-in">
+          <div {...popupProps(t("Cancel Donation Pledge?"))} className="bg-white rounded-2xl p-6 sm:p-8 max-w-md w-full shadow-2xl animate-scale-up">
             <h3 className="text-xl font-bold text-slate-900 text-center mb-2">
-              Cancel Donation Pledge?
+              {t("Cancel Donation Pledge?")}
             </h3>
             <p className="text-xs text-slate-500 text-center mb-6 leading-relaxed">
-              Are you sure you want to cancel this pledge? Please select a reason below to inform the organization.
+              {t("Are you sure you want to cancel this pledge? Please select a reason below to inform the organization.")}
             </p>
 
             <div className="mb-4">
@@ -2830,7 +2168,7 @@ export default function DonorDashboard() {
                 htmlFor="donor-cancel-reason"
                 className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
               >
-                Cancellation Reason
+                {t("Cancellation Reason")}
               </label>
               <select
                 id="donor-cancel-reason"
@@ -2850,21 +2188,21 @@ export default function DonorDashboard() {
                 required
               >
                 <option value="" disabled>
-                  Select a reason...
+                  {t("Select a reason...")}
                 </option>
                 <option value="No longer have supply of this item / Out of stock">
-                  No longer have supply / Out of stock
+                  {t("No longer have supply / Out of stock")}
                 </option>
                 <option value="Unable to transport or deliver the items to the hospital">
-                  Unable to transport or deliver the items
+                  {t("Unable to transport or deliver the items")}
                 </option>
                 <option value="Made a mistake in the pledge details (quantity, item, etc.)">
-                  Made a mistake in the pledge details
+                  {t("Made a mistake in the pledge details")}
                 </option>
                 <option value="Accidental submission of the pledge">
-                  Accidental submission of the pledge
+                  {t("Accidental submission of the pledge")}
                 </option>
-                <option value="Other">Other</option>
+                <option value="Other">{t("Other")}</option>
               </select>
             </div>
 
@@ -2874,13 +2212,13 @@ export default function DonorDashboard() {
                   htmlFor="donor-cancel-other"
                   className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2"
                 >
-                  Please specify
+                  {t("Please specify")}
                 </label>
                 <textarea
                   id="donor-cancel-other"
                   name="cancel_other_reason"
                   autoComplete="off"
-                  placeholder="Please specify your cancellation reason..."
+                  placeholder={t("Please specify your cancellation reason...")}
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   className="w-full px-4 py-3 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-red-500 text-sm min-h-[100px] text-slate-800 bg-white"
@@ -2891,26 +2229,22 @@ export default function DonorDashboard() {
 
             <div className="flex gap-4 mt-6">
               <button
-                onClick={() => {
-                  setCancelTargetId(null);
-                  setCancelReason("");
-                  setCancelReasonOption("");
-                }}
-                className="flex-1 px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold transition cursor-pointer"
+                onClick={handleCloseCancel}
+                className="btn btn-secondary btn-fit flex-1"
                 disabled={isCancelling}
               >
-                Back
+                {t("Back")}
               </button>
               <button
                 onClick={handleCancelSubmit}
-                className="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-xl text-sm font-bold transition cursor-pointer"
+                className="btn btn-delete btn-fit flex-1"
                 disabled={
                   isCancelling ||
                   !cancelReasonOption ||
                   (cancelReasonOption === "Other" && !cancelReason.trim())
                 }
               >
-                {isCancelling ? "Cancelling..." : "Cancel Pledge"}
+                {isCancelling ? t("Cancelling...") : t("Cancel Pledge")}
               </button>
             </div>
           </div>
@@ -2919,55 +2253,52 @@ export default function DonorDashboard() {
 
       {/* View Donation Details Modal */}
       {selectedViewingDonation !== null && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-10 z-[1100] animate-fade-in w-screen h-screen">
-          <div className="bg-white rounded-xl max-w-lg w-full shadow-2xl animate-scale-up my-auto shrink-0 flex flex-col overflow-hidden max-h-[85vh]">
+        <div className="fixed inset-0 bg-slate-900/50 flex flex-col items-center justify-start overflow-y-auto p-4 sm:p-10 z-[1100] animate-fade-in w-screen h-screen">
+          <div {...popupProps(t("Pledge Receipt Details"))} className="bg-white rounded-2xl max-w-lg w-full shadow-2xl animate-scale-up my-auto shrink-0 flex flex-col overflow-hidden max-h-[85vh]">
             <div className="flex justify-between items-center border-b border-slate-100 p-4 sm:p-6 shrink-0 bg-white">
               <h3 className="text-lg font-bold text-slate-900">
-                Pledge Receipt Details
+                {t("Pledge Receipt Details")}
               </h3>
               <ModalCloseButton
-                onClick={() => {
-                  setViewingDonation(null);
-                  router.replace("/");
-                }}
+                onClick={handleCloseViewing}
               />
             </div>
 
             <div className="p-4 sm:p-6 space-y-4 text-sm overflow-y-auto flex-1">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl">
                 <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                    Item Pledged
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                    {t("Item Pledged")}
                   </p>
                   <p className="font-bold text-slate-800 text-base mt-1 break-words">
                     {selectedViewingDonation.need_item_detail?.name}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                    Quantity
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                    {t("Quantity")}
                   </p>
                   <p className="font-bold text-slate-800 text-base mt-1 break-words">
                     {selectedViewingDonation.quantity}{" "}
-                    {selectedViewingDonation.need_item_detail?.unit || "units"}
+                    {unitName(selectedViewingDonation.need_item_detail?.unit)}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-3">
                 <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                    Recipient Organization
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                    {t("Recipient Organization")}
                   </p>
                   <p className="font-semibold text-slate-800 mt-0.5 break-words">
                     {needsMap.get(selectedViewingDonation.need_item)?.section_detail
-                      ?.organization_name || "Healthcare Facility"}
+                      ?.organization_name || t("Healthcare Facility")}
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                    Section
+                  <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                    {t("Section")}
                   </p>
                   <p className="font-semibold text-slate-800 mt-0.5 break-words">
                     {needsMap.get(selectedViewingDonation.need_item)?.section_detail
@@ -2977,11 +2308,11 @@ export default function DonorDashboard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Pledge Status
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Pledge Status")}
                     </p>
                     <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider mt-1 ${
+                      className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider mt-1 ${
                         selectedViewingDonation.status === "FULFILLED"
                           ? "bg-purple-100 text-purple-800"
                           : selectedViewingDonation.status === "CONFIRMED"
@@ -2991,14 +2322,12 @@ export default function DonorDashboard() {
                               : "bg-amber-100 text-amber-800"
                       }`}
                     >
-                      {selectedViewingDonation.status === "FULFILLED"
-                        ? "Delivered"
-                        : selectedViewingDonation.status}
+                      {t(pledgeStatusLabels[selectedViewingDonation.status])}
                     </span>
                   </div>
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Pledged On
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Pledged On")}
                     </p>
                     <p className="font-medium text-slate-800 mt-1">
                       {new Date(
@@ -3010,8 +2339,8 @@ export default function DonorDashboard() {
 
                 {selectedViewingDonation.estimated_delivery_date && (
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Estimated Delivery Date
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Estimated Delivery Date")}
                     </p>
                     <p className="font-semibold text-slate-800 mt-0.5">
                       {new Date(
@@ -3025,17 +2354,17 @@ export default function DonorDashboard() {
                 Boolean(selectedViewingDonation.organization_name) ? (
                   <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-100/80 space-y-2.5">
                     <div className="flex items-center justify-between border-b border-emerald-100 pb-2">
-                      <p className="text-[10px] font-bold text-emerald-900 uppercase tracking-wider">
-                        Organization Information
+                      <p className="text-xs font-bold text-emerald-900 uppercase tracking-wider">
+                        {t("Organization Information")}
                       </p>
-                      <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                        Organization
+                      <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                        {t("Organization")}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Organization Name
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Organization Name")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.organization_name ||
@@ -3044,18 +2373,18 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Program Name
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Program Name")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.organization_program ||
                             selectedViewingDonation.government_program ||
-                            "Not specified"}
+                            t("Not specified")}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Officer Name
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Officer Name")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.organization_officer_name ||
@@ -3065,8 +2394,8 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Officer Designation
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Officer Designation")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.organization_officer_designation ||
@@ -3075,8 +2404,8 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Officer Contact Number
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Officer Contact Number")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.organization_officer_contact ||
@@ -3086,8 +2415,8 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Email Address
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Email Address")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-all">
                           {selectedViewingDonation.organization_email ||
@@ -3101,17 +2430,17 @@ export default function DonorDashboard() {
                 ) : (
                   <div className="bg-blue-50/70 p-4 rounded-2xl border border-blue-100/80 space-y-2.5">
                     <div className="flex items-center justify-between border-b border-blue-100 pb-2">
-                      <p className="text-[10px] font-bold text-blue-900 uppercase tracking-wider">
-                        Donor Information
+                      <p className="text-xs font-bold text-blue-900 uppercase tracking-wider">
+                        {t("Donor Information")}
                       </p>
-                      <span className="text-[10px] font-bold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full">
-                        Private Donor
+                      <span className="text-xs font-bold bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full">
+                        {t("Private Donor")}
                       </span>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Full Name
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Full Name")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.donor_name ||
@@ -3120,8 +2449,8 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Contact Number
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Contact Number")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.donor_phone ||
@@ -3130,16 +2459,16 @@ export default function DonorDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Email Address
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Email Address")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-all">
                           {selectedViewingDonation.donor_email || "-"}
                         </p>
                       </div>
                       <div>
-                        <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                          Address
+                        <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                          {t("Address")}
                         </p>
                         <p className="font-semibold text-slate-800 mt-0.5 break-words">
                           {selectedViewingDonation.donor_address || "-"}
@@ -3151,8 +2480,8 @@ export default function DonorDashboard() {
 
                 {selectedViewingDonation.message && (
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Your Message
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Your Message")}
                     </p>
                     <p className="text-slate-600 italic bg-slate-50 p-3 rounded-xl mt-1 border border-slate-100 break-words">
                       &quot;{selectedViewingDonation.message}&quot;
@@ -3162,26 +2491,24 @@ export default function DonorDashboard() {
 
                 {selectedViewingDonation.confirmed_by_name && (
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Confirmed By
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Confirmed By")}
                     </p>
                     <p className="font-semibold text-green-700 mt-0.5 break-words">
                       {selectedViewingDonation.confirmed_by_name}
-                      {selectedViewingDonation.confirmed_by_role &&
-                        ` (${selectedViewingDonation.confirmed_by_role.replace("_", " ")})`}
+                      {roleSuffix(selectedViewingDonation.confirmed_by_role)}
                     </p>
                   </div>
                 )}
 
                 {selectedViewingDonation.received_by_name && (
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Received By
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Received By")}
                     </p>
                     <p className="font-semibold text-purple-700 mt-0.5 break-words">
                       {selectedViewingDonation.received_by_name}
-                      {selectedViewingDonation.received_by_role &&
-                        ` (${selectedViewingDonation.received_by_role.replace("_", " ")})`}
+                      {roleSuffix(selectedViewingDonation.received_by_role)}
                     </p>
                   </div>
                 )}
@@ -3189,39 +2516,41 @@ export default function DonorDashboard() {
                 {(selectedViewingDonation.status === "FULFILLED" ||
                   selectedViewingDonation.received_at) && (
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Received Date
+                    <p className="text-xs text-slate-400 font-bold uppercase tracking-wider">
+                      {t("Received Date")}
                     </p>
                     <p className="font-semibold text-purple-700 mt-0.5 break-words">
                       {selectedViewingDonation.received_at
                         ? new Date(
                             selectedViewingDonation.received_at,
                           ).toLocaleDateString()
-                        : "N/A"}
+                        : t("N/A")}
                     </p>
                   </div>
                 )}
 
                 {selectedViewingDonation.status === "CANCELLED" && (
                   <div className="bg-rose-50 border border-rose-100 p-4 rounded-2xl">
-                    <p className="text-[10px] text-rose-500 font-bold uppercase tracking-wider">
-                      Cancellation Details
+                    <p className="text-xs text-rose-500 font-bold uppercase tracking-wider">
+                      {t("Cancellation Details")}
                     </p>
                     <p className="text-slate-700 text-xs mt-1 leading-relaxed break-words">
-                      <strong>Cancelled By:</strong>{" "}
-                      {selectedViewingDonation.cancelled_by_name || "System/Admin"}
-                      {selectedViewingDonation.cancelled_by_role &&
-                        ` (${selectedViewingDonation.cancelled_by_role.replace("_", " ")})`}
+                      <strong>{t("Cancelled By:")}</strong>{" "}
+                      {selectedViewingDonation.cancelled_by_name || t("System/Admin")}
+                      {roleSuffix(selectedViewingDonation.cancelled_by_role)}
                     </p>
                     {selectedViewingDonation.cancellation_reason && (
                       <p className="text-slate-700 text-xs mt-1 leading-relaxed break-words">
-                        <strong>Reason:</strong>{" "}
-                        {selectedViewingDonation.cancellation_reason}
+                        <strong>{t("Reason:")}</strong>{" "}
+                        {translateServerText(
+                          t,
+                          selectedViewingDonation.cancellation_reason,
+                        )}
                       </p>
                     )}
                     {selectedViewingDonation.cancelled_at && (
-                      <p className="text-[10px] text-slate-400 mt-1.5 font-semibold">
-                        Cancelled on:{" "}
+                      <p className="text-xs text-slate-400 mt-1.5 font-semibold">
+                        {t("Cancelled on:")}{" "}
                         {new Date(
                           selectedViewingDonation.cancelled_at
                         ).toLocaleString()}

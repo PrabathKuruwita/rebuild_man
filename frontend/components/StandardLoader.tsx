@@ -3,10 +3,11 @@
 import React from "react";
 import LostConnectionPlaceholder from "@/components/LostConnectionPlaceholder";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
+import { msg, useT } from "@/lib/i18n";
 
 export type StandardLoaderVariant = "page" | "section";
 
-export const STANDARD_LOADER_LABEL = "Loading data...";
+export const STANDARD_LOADER_LABEL = msg("Loading data...");
 
 export interface StandardLoaderProps {
   /**
@@ -28,6 +29,7 @@ export interface StandardLoaderProps {
 export default function StandardLoader({
   variant = "page",
 }: StandardLoaderProps) {
+  const t = useT();
   const { isOnline, retryConnection } = useNetworkStatus();
 
   if (!isOnline) {
@@ -66,7 +68,7 @@ export default function StandardLoader({
         />
       </svg>
       <p className="mt-4 font-medium text-sm animate-pulse text-center text-slate-500">
-        {STANDARD_LOADER_LABEL}
+        {t(STANDARD_LOADER_LABEL)}
       </p>
     </div>
   );

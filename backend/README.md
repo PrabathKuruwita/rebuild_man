@@ -16,7 +16,7 @@ A Django REST Framework backend for disaster relief and donation management syst
 
 - Python 3.10+
 - PostgreSQL (via Docker)
-- Google Gemini API Key (for AI document processing) - Get it free from https://makersuite.google.com/app/apikey
+- Google Gemini API Key (for AI document processing) - Get it free from https://aistudio.google.com/apikey
 
 ## 🛠️ Installation
 
@@ -213,7 +213,7 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000,http://yourfrontend.com
 ### Media Files
 Uploaded files are stored in:
 - Directory: `backend/media/needs_pdfs/`
-- URL: `http://localhost:8000/media/needs_pdfs/`
+- Download (admins only): `GET /api/documents/<id>/file/`
 
 ### REST Framework
 - Pagination: 20 items per page
@@ -227,6 +227,10 @@ python manage.py test
 ```
 
 ## 📦 Database Backup
+
+The live server makes backups every night, see [Backups](../docs/BACKUP_AND_RESTORE.md).
+
+For a local copy of the database:
 
 ```bash
 # Export
@@ -260,7 +264,7 @@ python manage.py migrate
 **Solution**: Ensure Docker PostgreSQL is running: `docker-compose up -d`
 
 ### Issue: Gemini API error
-**Solution**: Check your `GEMINI_API_KEY` in `.env` file. Get a free key from https://makersuite.google.com/app/apikey
+**Solution**: Check your `GEMINI_API_KEY` in `.env` file. Get a free key from https://aistudio.google.com/apikey
 
 ### Issue: Permission denied errors
 **Solution**: Ensure your user has the correct role (Admin/Org Admin)

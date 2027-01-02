@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -16,9 +17,6 @@ import {
   PasswordInfoButton,
   PasswordGuidelinesPanel,
 } from "@/components/PasswordInfoPopover";
-import PhoneNumberInput, {
-  validatePhoneNumber,
-} from "@/components/PhoneNumberInput";
 import {
   LogIn,
   HandHeart,
@@ -32,38 +30,64 @@ import {
   CheckCircle2,
   ArrowRight,
 } from "lucide-react";
+import T from "@/components/T";
+import { msg, useLanguage, useT, type TextKey } from "@/lib/i18n";
+
+// The phone rules and flags of every country are large, and signing in does not
+// need them. They are downloaded when a registration form is opened.
+const PhoneNumberInput = dynamic(
+  () =>
+    import("@/components/PhoneNumberInput").catch(() => ({
+      default: PhoneNumberLoadError,
+    })),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="mb-5 h-10 animate-pulse rounded-lg border border-slate-300 bg-slate-50" />
+    ),
+  },
+);
+
+function PhoneNumberLoadError() {
+  const t = useT();
+  return (
+    <p role="alert" className="text-xs text-red-600">
+      {t("This field could not be loaded. Please check your connection and reload the page.")}
+    </p>
+  );
+}
 
 type Mode = "login" | "register" | "org-admin";
 
 const modes: {
   id: Mode;
-  label: string;
+  label: TextKey;
   icon: React.ElementType;
-  tagline: string;
+  tagline: TextKey;
 }[] = [
-    { id: "login", label: "Sign In", icon: LogIn, tagline: "Already a member" },
+    { id: "login", label: msg("Sign In"), icon: LogIn, tagline: msg("Already a member") },
     {
       id: "register",
-      label: "Donor Register",
+      label: msg("Donor Register"),
       icon: HandHeart,
-      tagline: "Start giving today",
+      tagline: msg("Start giving today"),
     },
     {
       id: "org-admin",
-      label: "Organization Register",
+      label: msg("Organization Register"),
       icon: Building2,
-      tagline: "List your hospital",
+      tagline: msg("List your hospital"),
     },
   ];
 
 const ORG_TYPE_OPTIONS = [
-  { value: "HOSPITAL", label: "Hospital" },
-  { value: "CLINIC", label: "Clinic" },
-  { value: "SCHOOL", label: "School" },
-  { value: "NGO", label: "NGO" },
-  { value: "CHARITY", label: "Charity" },
-  { value: "GOVERNMENT", label: "Government" },
-  { value: "OTHER", label: "Other" },
+  { value: "HOSPITAL", label: msg("Hospital") },
+  { value: "CLINIC", label: msg("Clinic") },
+  { value: "SCHOOL", label: msg("School") },
+  { value: "NGO", label: msg("NGO") },
+  { value: "CHARITY", label: msg("Charity") },
+  { value: "GOVERNMENT", label: msg("Government") },
+  { value: "OTHER", label: msg("Other") },
 ];
 
 const PasswordInput = ({
@@ -83,6 +107,7 @@ const PasswordInput = ({
   errorId?: string;
   placeholder?: string;
 }) => {
+  const t = useT();
   const [show, setShow] = useState(false);
   return (
     <div className="relative">
@@ -101,7 +126,7 @@ const PasswordInput = ({
         type="button"
         onClick={() => setShow((s) => !s)}
         className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-        aria-label={show ? "Hide password" : "Show password"}
+        aria-label={show ? t("Hide password") : t("Show password")}
         tabIndex={-1}
       >
         {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -147,11 +172,14 @@ const IconInput = ({
 );
 
 export default function LoginContent() {
+  const t = useT();
+  const language = useLanguage();
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<Mode>("login");
   const [loading, setLoading] = useState(false);
   const { login, register: authRegister } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [registered, setRegistered] = useState(false);
   const [verifiedOrgsCount, setVerifiedOrgsCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -199,6 +227,7 @@ export default function LoginContent() {
 
   const handleTabChange = (tab: Mode) => {
     setActiveTab(tab);
+    setRegistered(false);
     setError(null);
     setFieldErrors({});
     // Reset form fields when switching tabs
@@ -233,57 +262,52 @@ export default function LoginContent() {
       case "firstName":
         return (overrideValue ?? firstName).trim()
           ? undefined
-          : "First name is required.";
+          : t("First name is required.");
       case "lastName":
         return (overrideValue ?? lastName).trim()
           ? undefined
-          : "Last name is required.";
+          : t("Last name is required.");
       case "username":
         return (overrideValue ?? username).trim()
           ? undefined
-          : "Username is required.";
-      case "phoneNumber":
-        return validatePhoneNumber(overrideValue ?? phoneNumber, {
-          required: true,
-          label: "Phone number",
-        });
+          : t("Username is required.");
       case "email": {
         const em = (overrideValue ?? email).trim();
-        if (!em) return "Email address is required.";
-        if (!isValidEmail(em)) return "Please enter a valid email address.";
+        if (!em) return t("Email address is required.");
+        if (!isValidEmail(em)) return t("Please enter a valid email address.");
         return undefined;
       }
       case "password": {
         const pw = overrideValue ?? password;
-        if (!pw) return "Password is required.";
+        if (!pw) return t("Password is required.");
         if (activeTab !== "login") {
           if (pw !== pw.trim()) {
-            return "Password cannot start or end with spaces.";
+            return t("Password cannot start or end with spaces.");
           }
           if (pw.length < 8) {
-            return "Password must be at least 8 characters.";
+            return t("Password must be at least 8 characters.");
           }
         }
         return undefined;
       }
       case "confirmPassword": {
         const cpw = overrideValue ?? confirmPassword;
-        if (!cpw) return "Please confirm your password.";
-        if (cpw !== password) return "Passwords do not match.";
+        if (!cpw) return t("Please confirm your password.");
+        if (cpw !== password) return t("Passwords do not match.");
         return undefined;
       }
       case "orgName":
         return (overrideValue ?? selectedOrgName).trim()
           ? undefined
-          : "Organization name is required.";
+          : t("Organization name is required.");
       case "orgType":
         return (overrideValue ?? selectedOrgType).trim()
           ? undefined
-          : "Please select an organization type.";
+          : t("Please select an organization type.");
       case "terms":
         return val === "true" || agreedToTerms
           ? undefined
-          : "You must agree to the Terms of Service and Privacy Policy to continue.";
+          : t("You must agree to the Terms of Service and Privacy Policy to continue.");
       default:
         return undefined;
     }
@@ -304,7 +328,6 @@ export default function LoginContent() {
         "firstName",
         "lastName",
         "username",
-        "phoneNumber",
         "email",
         "password",
         "confirmPassword",
@@ -321,13 +344,30 @@ export default function LoginContent() {
         "lastName",
         "username",
         "email",
-        "phoneNumber",
         "password",
         "confirmPassword",
         "terms",
       ]) {
         const msg = validateField(f);
         if (msg) nextErrors[f] = msg;
+      }
+    }
+    if (activeTab !== "login") {
+      try {
+        const { validatePhoneNumber } = await import(
+          "@/components/PhoneNumberInput"
+        );
+        const msg = validatePhoneNumber(phoneNumber, {
+          required: true,
+          requiredMessage: t("Phone number is required."),
+          translation: { t, language },
+        });
+        if (msg) nextErrors.phoneNumber = msg;
+      } catch {
+        setError(
+          t("The phone number could not be checked. Please check your connection and reload the page."),
+        );
+        return;
       }
     }
 
@@ -343,8 +383,9 @@ export default function LoginContent() {
     ) {
       setFieldErrors((prev) => ({
         ...prev,
-        terms:
+        terms: t(
           "You must agree to the Terms of Service and Privacy Policy to continue.",
+        ),
       }));
       return;
     }
@@ -376,13 +417,11 @@ export default function LoginContent() {
           organization_name: selectedOrgName,
           organization_type: selectedOrgType,
         });
-        alert(
-          "Registration submitted! Awaiting system administrator approval.",
-        );
         handleTabChange("login");
+        setRegistered(true);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "An error occurred");
+      setError(err instanceof Error ? err.message : t("An error occurred"));
     } finally {
       setLoading(false);
     }
@@ -399,14 +438,13 @@ export default function LoginContent() {
           <div className="mx-auto max-w-2xl text-center">
             <span className="inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white/70 px-3 py-1 text-xs font-medium text-gray-500 backdrop-blur">
               <ShieldCheck className="h-3.5 w-3.5 text-green-500" />
-              Secure access to NeedMap
+              {t("Secure access to NeedMap")}
             </span>
             <h1 className="mt-2.5 text-2xl font-bold tracking-tight sm:text-3xl text-gray-900">
-              Sign in or join the donation network
+              {t("Sign in or join the donation network")}
             </h1>
             <p className="mt-1.5 text-sm text-gray-500">
-              Choose how you want to continue: Sign in to your account, Register
-              as a donor, or Register your organization.
+              {t("Choose how you want to continue: Sign in to your account, Register as a donor, or Register your organization.")}
             </p>
           </div>
 
@@ -455,10 +493,10 @@ export default function LoginContent() {
                     </span>
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-gray-900 leading-tight">
-                        {m.label}
+                        {t(m.label)}
                       </span>
-                      <span className="block truncate text-xs text-gray-500">
-                        {m.tagline}
+                      <span className="block text-xs text-gray-500">
+                        {t(m.tagline)}
                       </span>
                     </span>
                     {active && (
@@ -478,6 +516,14 @@ export default function LoginContent() {
             <div className="w-full min-w-0">
               <div className="h-full w-full min-w-0 bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden animate-fade-in-up flex flex-col justify-center">
                 <form onSubmit={handleSubmit} noValidate className="p-4 sm:p-6 min-w-0">
+                  {registered && (
+                    <div
+                      role="status"
+                      className="rounded-md bg-emerald-50 border border-emerald-200 p-3 mb-4 text-sm font-medium text-emerald-800"
+                    >
+                      {t("Registration submitted! Awaiting system administrator approval.")}
+                    </div>
+                  )}
                   {/* Common Error Display */}
                   {error && (
                     <div className="rounded-md bg-red-50 p-3 mb-4">
@@ -497,7 +543,7 @@ export default function LoginContent() {
                         </div>
                         <div className="ml-3">
                           <h3 className="text-sm font-medium text-red-800">
-                            Error
+                            {t("Error")}
                           </h3>
                           <div className="mt-1 text-sm text-red-700">
                             <p>{error}</p>
@@ -516,10 +562,10 @@ export default function LoginContent() {
                         </div>
                         <div>
                           <h2 className="text-xl font-bold text-gray-900 leading-tight">
-                            Welcome back
+                            {t("Welcome back")}
                           </h2>
                           <p className="text-xs sm:text-sm text-gray-500">
-                            Sign in to manage your donations and track impact.
+                            {t("Sign in to manage your donations and track impact.")}
                           </p>
                         </div>
                       </div>
@@ -530,7 +576,7 @@ export default function LoginContent() {
                             htmlFor="username"
                             className="block text-sm font-medium text-gray-700 mb-1"
                           >
-                            Username
+                            {t("Username")}
                           </label>
                           <IconInput
                             id="username"
@@ -552,13 +598,13 @@ export default function LoginContent() {
                               htmlFor="password"
                               className="block text-sm font-medium text-gray-700"
                             >
-                              Password
+                              {t("Password")}
                             </label>
                             <Link
                               href="/forgot-password"
                               className="text-xs font-medium text-primary hover:text-teal-600"
                             >
-                              Forgot password?
+                              {t("Forgot password?")}
                             </Link>
                           </div>
                           <PasswordInput
@@ -584,7 +630,7 @@ export default function LoginContent() {
                             htmlFor="remember"
                             className="text-sm text-gray-600"
                           >
-                            Remember me
+                            {t("Remember me")}
                           </label>
                         </div>
 
@@ -593,18 +639,18 @@ export default function LoginContent() {
                           disabled={loading}
                           className="btn rounded-full bg-primary hover:bg-teal-700 text-white w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50"
                         >
-                          {loading ? "Signing in..." : "Sign In"}{" "}
+                          {loading ? t("Signing in...") : t("Sign In")}{" "}
                           <ArrowRight className="w-4 h-4" />
                         </button>
 
                         <p className="text-center text-sm text-gray-500 pt-1">
-                          New here?{" "}
+                          {t("New here?")}{" "}
                           <button
                             type="button"
                             onClick={() => handleTabChange("register")}
                             className="font-medium text-primary hover:underline"
                           >
-                            Create an account
+                            {t("Create an account")}
                           </button>
                         </p>
                       </div>
@@ -620,10 +666,10 @@ export default function LoginContent() {
                         </div>
                         <div>
                           <h2 className="text-xl font-bold text-gray-900 leading-tight">
-                            Join as a Donor
+                            {t("Join as a Donor")}
                           </h2>
                           <p className="text-xs sm:text-sm text-gray-500">
-                            Create your free donor account and contribute to verified hospital needs.
+                            {t("Create your free donor account and contribute to verified hospital needs.")}
                           </p>
                         </div>
                       </div>
@@ -635,7 +681,7 @@ export default function LoginContent() {
                               htmlFor="donorFirstName"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Donor first name
+                              {t("Donor first name")}
                               <RequiredAsterisk />
                             </label>
                             <input
@@ -664,7 +710,7 @@ export default function LoginContent() {
                               htmlFor="donorLastName"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Donor last name
+                              {t("Donor last name")}
                               <RequiredAsterisk />
                             </label>
                             <input
@@ -694,7 +740,7 @@ export default function LoginContent() {
                             htmlFor="reg-username"
                             className="block text-xs font-medium text-gray-700 mb-1"
                           >
-                            Donor username
+                            {t("Donor username")}
                             <RequiredAsterisk />
                           </label>
                           <IconInput
@@ -719,7 +765,7 @@ export default function LoginContent() {
                             htmlFor="phone"
                             className="block text-xs font-medium text-gray-700 mb-1"
                           >
-                            Phone number
+                            {t("Phone number")}
                             <RequiredAsterisk />
                           </label>
                           <PhoneNumberInput
@@ -740,7 +786,7 @@ export default function LoginContent() {
                             htmlFor="email"
                             className="block text-xs font-medium text-gray-700 mb-1"
                           >
-                            Email address
+                            {t("Email address")}
                             <RequiredAsterisk />
                           </label>
                           <IconInput
@@ -769,7 +815,7 @@ export default function LoginContent() {
                                 htmlFor="reg-password"
                                 className="block text-xs font-medium text-gray-700"
                               >
-                                Password
+                                {t("Password")}
                                 <RequiredAsterisk />
                               </label>
                               <PasswordInfoButton
@@ -800,7 +846,7 @@ export default function LoginContent() {
                               htmlFor="confirmPassword"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Confirm
+                              {t("Confirm")}
                               <RequiredAsterisk />
                             </label>
                             <PasswordInput
@@ -854,15 +900,21 @@ export default function LoginContent() {
                               htmlFor="terms"
                               className="text-xs text-gray-500 leading-relaxed cursor-pointer"
                             >
-                              I agree to NeedMap&apos;s{" "}
-                              <Link href="/terms" className="text-sky-600 hover:underline">
-                                Terms of Service
-                              </Link>{" "}
-                              and{" "}
-                              <Link href="/privacy" className="text-sky-600 hover:underline">
-                                Privacy Policy
-                              </Link>
-                              .
+                              <T
+                                text="I agree to NeedMap's {terms} and {privacy}."
+                                values={{
+                                  terms: (
+                                    <Link href="/terms" className="text-sky-600 hover:underline">
+                                      {t("Terms of Service")}
+                                    </Link>
+                                  ),
+                                  privacy: (
+                                    <Link href="/privacy" className="text-sky-600 hover:underline">
+                                      {t("Privacy Policy")}
+                                    </Link>
+                                  ),
+                                }}
+                              />
                             </label>
                           </div>
                           <FieldError
@@ -877,12 +929,12 @@ export default function LoginContent() {
                           aria-disabled={loading || !agreedToTerms}
                           title={
                             !agreedToTerms
-                              ? "Please agree to the Terms of Service and Privacy Policy first"
+                              ? t("Please agree to the Terms of Service and Privacy Policy first")
                               : undefined
                           }
                           className="btn rounded-full bg-sky-500 hover:bg-sky-600 text-white shadow-sky-500/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          {loading ? "Creating..." : "Create Donor Account"}{" "}
+                          {loading ? t("Creating...") : t("Create Donor Account")}{" "}
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
@@ -898,10 +950,10 @@ export default function LoginContent() {
                         </div>
                         <div>
                           <h2 className="text-xl font-bold text-gray-900 leading-tight">
-                            Register Your Organization
+                            {t("Register Your Organization")}
                           </h2>
                           <p className="text-xs sm:text-sm text-gray-500">
-                            Verification required after submission.
+                            {t("Verification required after submission.")}
                           </p>
                         </div>
                       </div>
@@ -913,7 +965,7 @@ export default function LoginContent() {
                               htmlFor="orgName"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Organization name
+                              {t("Organization name")}
                               <RequiredAsterisk />
                             </label>
                             <IconInput
@@ -939,7 +991,7 @@ export default function LoginContent() {
                               htmlFor="orgType"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Organization type
+                              {t("Organization type")}
                               <RequiredAsterisk />
                             </label>
                             <select
@@ -957,11 +1009,11 @@ export default function LoginContent() {
                               }}
                             >
                               <option value="" disabled>
-                                Select type
+                                {t("Select type")}
                               </option>
                               {ORG_TYPE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
-                                  {opt.label}
+                                  {t(opt.label)}
                                 </option>
                               ))}
                             </select>
@@ -978,7 +1030,7 @@ export default function LoginContent() {
                               htmlFor="firstName"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Admin first name
+                              {t("Admin first name")}
                               <RequiredAsterisk />
                             </label>
                             <input
@@ -1007,7 +1059,7 @@ export default function LoginContent() {
                               htmlFor="lastName"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Admin last name
+                              {t("Admin last name")}
                               <RequiredAsterisk />
                             </label>
                             <input
@@ -1039,7 +1091,7 @@ export default function LoginContent() {
                               htmlFor="orgUsername"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Admin username
+                              {t("Admin username")}
                               <RequiredAsterisk />
                             </label>
                             <IconInput
@@ -1064,7 +1116,7 @@ export default function LoginContent() {
                               htmlFor="orgEmail"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Official email
+                              {t("Official email")}
                               <RequiredAsterisk />
                             </label>
                             <IconInput
@@ -1092,7 +1144,7 @@ export default function LoginContent() {
                             htmlFor="orgPhone"
                             className="block text-xs font-medium text-gray-700 mb-1"
                           >
-                            Phone
+                            {t("Phone")}
                             <RequiredAsterisk />
                           </label>
                           <PhoneNumberInput
@@ -1116,7 +1168,7 @@ export default function LoginContent() {
                                 htmlFor="orgPassword"
                                 className="block text-xs font-medium text-gray-700"
                               >
-                                Password
+                                {t("Password")}
                                 <RequiredAsterisk />
                               </label>
                               <PasswordInfoButton
@@ -1147,7 +1199,7 @@ export default function LoginContent() {
                               htmlFor="orgConfirm"
                               className="block text-xs font-medium text-gray-700 mb-1"
                             >
-                              Confirm
+                              {t("Confirm")}
                               <RequiredAsterisk />
                             </label>
                             <PasswordInput
@@ -1201,15 +1253,21 @@ export default function LoginContent() {
                               htmlFor="org-terms"
                               className="text-xs text-gray-500 leading-relaxed cursor-pointer"
                             >
-                              I agree to NeedMap&apos;s{" "}
-                              <Link href="/terms" className="text-rose-600 hover:underline">
-                                Terms of Service
-                              </Link>{" "}
-                              and{" "}
-                              <Link href="/privacy" className="text-rose-600 hover:underline">
-                                Privacy Policy
-                              </Link>
-                              .
+                              <T
+                                text="I agree to NeedMap's {terms} and {privacy}."
+                                values={{
+                                  terms: (
+                                    <Link href="/terms" className="text-rose-600 hover:underline">
+                                      {t("Terms of Service")}
+                                    </Link>
+                                  ),
+                                  privacy: (
+                                    <Link href="/privacy" className="text-rose-600 hover:underline">
+                                      {t("Privacy Policy")}
+                                    </Link>
+                                  ),
+                                }}
+                              />
                             </label>
                           </div>
                           <FieldError
@@ -1224,14 +1282,14 @@ export default function LoginContent() {
                           aria-disabled={loading || !agreedToTerms}
                           title={
                             !agreedToTerms
-                              ? "Please agree to the Terms of Service and Privacy Policy first"
+                              ? t("Please agree to the Terms of Service and Privacy Policy first")
                               : undefined
                           }
                           className="btn rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-rose-600/15 w-full flex items-center justify-center gap-2 py-2.5 px-4 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           {loading
-                            ? "Submitting..."
-                            : "Submit for Verification"}{" "}
+                            ? t("Submitting...")
+                            : t("Submit for Verification")}{" "}
                           <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
@@ -1245,44 +1303,48 @@ export default function LoginContent() {
             <aside className="rounded-lg border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col min-w-0">
               <div className="p-4 sm:p-5 flex flex-col flex-1">
                 <h3 className="text-base font-semibold text-gray-900">
-                  Why NeedMap?
+                  {t("Why NeedMap?")}
                 </h3>
                 <ul className="mt-3 space-y-3 text-xs leading-relaxed">
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <div className="text-gray-600 min-w-0">
-                      <strong className="text-gray-900">AI-Powered Need Extraction:</strong>
-                      <p>Automatically extract and list resource needs directly from uploaded official request documents using our integrated AI processor.</p>
+                      <strong className="text-gray-900">{t("AI-Powered Need Extraction:")}</strong>
+                      <p>{t("Automatically extract and list resource needs directly from uploaded official request documents using our integrated AI processor.")}</p>
                     </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <div className="text-gray-600 min-w-0">
-                      <strong className="text-gray-900">Verified Organization Demands:</strong>
-                      <p>Direct connection to authenticated organization administrators who register real-time, verified urgent requirements.</p>
+                      <strong className="text-gray-900">{t("Verified Organization Demands:")}</strong>
+                      <p>{t("Direct connection to authenticated organization administrators who register real-time, verified urgent requirements.")}</p>
                     </div>
                   </li>
                   <li className="flex gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-500" />
                     <div className="text-gray-600 min-w-0">
-                      <strong className="text-gray-900">Structured Delivery Tracking:</strong>
-                      <p>Clear workflow to pledge contributions, track confirmation status, and receive physical validation receipts upon successful delivery.</p>
+                      <strong className="text-gray-900">{t("Structured Delivery Tracking:")}</strong>
+                      <p>{t("Clear workflow to pledge contributions, track confirmation status, and receive physical validation receipts upon successful delivery.")}</p>
                     </div>
                   </li>
                 </ul>
-                <div className="mt-auto pt-4">
-                  <div className="rounded-md bg-gray-50 p-3.5 border border-gray-100">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-                      Trusted by
-                    </p>
-                    <p className="mt-0.5 text-lg font-bold text-gray-900">
-                      {verifiedOrgsCount !== null ? verifiedOrgsCount : "120"} organizations
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      across the country
-                    </p>
+                {verifiedOrgsCount !== null && verifiedOrgsCount > 0 && (
+                  <div className="mt-auto pt-4">
+                    <div className="rounded-md bg-gray-50 p-3.5 border border-gray-100">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                        {t("Trusted by")}
+                      </p>
+                      <p className="mt-0.5 text-lg font-bold text-gray-900">
+                        {verifiedOrgsCount === 1
+                          ? t("1 organization")
+                          : t("{n} organizations", { n: verifiedOrgsCount })}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {t("across the country")}
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </aside>
           </div>

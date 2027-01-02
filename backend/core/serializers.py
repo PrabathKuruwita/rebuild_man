@@ -2,10 +2,32 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from rest_framework.reverse import reverse
+from .files import MAX_UPLOAD_SIZE, check_file_content
+from .limits import clear_password_attempts, count_password_attempt
+from .permissions import is_approved_admin
 from django.core.exceptions import ValidationError as DjangoValidationError
 from .models import Organization, Section, NeedItem, DocumentUpload, Donation, Notification, NewsBroadcast, CommunityIssueReport, PlatformTheme
 
 User = get_user_model()
+
+def get_viewer(serializer):
+    """The user who will see this data, or None when it is public"""
+    return getattr(serializer.context.get('request'), 'user', None)
+
+
+class AdminOnlyFieldsMixin:
+    """Blank the fields in `admin_only_fields` unless an approved admin is looking"""
+    admin_only_fields = ()
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if not is_approved_admin(get_viewer(self)):
+            for field in self.admin_only_fields:
+                if field in data:
+                    data[field] = None
+        return data
+
 
 # 1. User Serializer
 class UserSerializer(serializers.ModelSerializer):
@@ -35,18 +57,40 @@ class UpdateProfileSerializer(serializers.ModelSerializer):
         model = User
         fields = ['first_name', 'last_name', 'email', 'phone_number', 'current_password', 'new_password', 'new_password2']
 
+    def validate_email(self, value):
+        value = value.strip()
+        if value.lower() == self.instance.email.lower():
+            return value
+        if not value:
+            raise serializers.ValidationError('Email address is required.')
+        if User.objects.filter(email__iexact=value).exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError('A user with this email already exists.')
+        return value
+
     def validate(self, attrs):
         new_password = attrs.get('new_password', '')
         new_password2 = attrs.get('new_password2', '')
         current_password = attrs.get('current_password', '')
+        # Reset links go to this address, so changing it is as sensitive as changing the password
+        email_changes = attrs.get('email', self.instance.email).lower() != self.instance.email.lower()
+        password_changes = bool(new_password or new_password2 or (current_password and not email_changes))
 
-        if new_password or new_password2 or current_password:
+        if email_changes or password_changes:
             errors = {}
             if not current_password:
-                errors['current_password'] = 'Current password is required to set a new password.'
-            elif not self.instance or not self.instance.check_password(current_password):
-                errors['current_password'] = 'Current password is incorrect.'
+                purpose = 'set a new password' if password_changes else 'change your email address'
+                errors['current_password'] = f'Current password is required to {purpose}.'
+            else:
+                request = self.context['request']
+                count_password_attempt(request, self.instance.pk)
+                if self.instance.check_password(current_password):
+                    clear_password_attempts(request, self.instance.pk)
+                else:
+                    errors['current_password'] = 'Current password is incorrect.'
+            if errors and not password_changes:
+                raise serializers.ValidationError(errors)
 
+        if password_changes:
             if not new_password:
                 errors['new_password'] = 'New password is required.'
             elif new_password != new_password.strip():
@@ -293,6 +337,8 @@ class AdminApprovalSerializer(serializers.ModelSerializer):
         return current_type or 'N/A'
 
     def get_approval_decided_by_username(self, obj):
+        if obj.approval_status == 'PENDING':
+            return None
         decider = obj.approval_decided_by
         
         # If approval_decided_by is not set, use the fallback logic for ORG_ADMIN
@@ -320,12 +366,15 @@ class AdminApprovalSerializer(serializers.ModelSerializer):
         return 'System Admin'
 
     def get_approval_decided_at(self, obj):
+        if obj.approval_status == 'PENDING':
+            return None
         if obj.approval_decided_at:
             return obj.approval_decided_at
         # Fall back to date_joined for invited users
         return obj.date_joined
 
-class SectionDetailSerializer(serializers.ModelSerializer):
+class SectionDetailSerializer(AdminOnlyFieldsMixin, serializers.ModelSerializer):
+    admin_only_fields = ('created_by_username',)
     organization_name = serializers.SerializerMethodField()
     created_by_username = serializers.CharField(source='created_by.username', read_only=True, allow_null=True)
     created_by_role = serializers.CharField(source='created_by.role', read_only=True, allow_null=True)
@@ -364,7 +413,8 @@ class NeedItemSerializer(serializers.ModelSerializer):
         return result['total'] or 0
 
 # 3. Section Serializer (Includes the needs inside it)
-class SectionSerializer(serializers.ModelSerializer):
+class SectionSerializer(AdminOnlyFieldsMixin, serializers.ModelSerializer):
+    admin_only_fields = ('created_by_username',)
     needs = NeedItemSerializer(many=True, read_only=True)
     created_by_username = serializers.CharField(source='created_by.username', read_only=True, allow_null=True)
     created_by_role = serializers.CharField(source='created_by.role', read_only=True, allow_null=True)
@@ -393,6 +443,12 @@ class OrganizationSerializer(serializers.ModelSerializer):
         ]
         
     def get_admins(self, obj):
+        # Usernames are half of a login, so only this organization's admins see them
+        user = get_viewer(self)
+        if not is_approved_admin(user):
+            return []
+        if user.role != 'ADMIN' and user.organization_id != obj.id:
+            return []
         return [admin.username for admin in obj.admins.all()]
 
     def validate_name(self, value):
@@ -407,6 +463,13 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
 # 5. Document Upload Serializer
 class DocumentUploadSerializer(serializers.ModelSerializer):
+    # Exactly what will be created if an admin approves the document
+    review_sections = serializers.SerializerMethodField()
+    
+    def get_review_sections(self, obj):
+        from .ai_service import clean_extracted_sections
+        return clean_extracted_sections(obj.ai_extracted_json)
+    
     class Meta:
         model = DocumentUpload
         fields = '__all__'
@@ -445,7 +508,15 @@ class DocumentUploadSerializer(serializers.ModelSerializer):
                 "Please upload a valid PDF document."
             )
         
+        check_file_content(value, ('.pdf',))
         return value
+    
+    def to_representation(self, instance):
+        # Point to the protected download, not to the file itself
+        data = super().to_representation(instance)
+        if instance.file:
+            data['file'] = reverse('documentupload-download', args=[instance.pk], request=self.context.get('request'))
+        return data
     
     def validate_organization(self, value):
         """
@@ -489,11 +560,40 @@ class DonationSerializer(serializers.ModelSerializer):
             'confirmed_by_name', 'confirmed_by_role', 'cancelled_by_name', 'cancelled_by_role', 'cancellation_reason', 'cancelled_at',
             'received_by_name', 'received_by_role', 'received_at'
         ]
+        # Status changes only happen through the confirm / receive / cancel actions.
         read_only_fields = [
+            'donor', 'status', 'cancellation_reason', 'cancelled_at', 'received_at',
             'government_department', 'government_program',
             'government_officer_name', 'government_officer_designation',
             'government_officer_contact', 'government_email'
         ]
+        extra_kwargs = {
+            'quantity': {
+                'min_value': 1,
+                'error_messages': {'min_value': 'Quantity must be at least 1.'},
+            },
+        }
+
+    def validate_donation_letter_file(self, value):
+        if value:
+            if value.size > MAX_UPLOAD_SIZE:
+                raise serializers.ValidationError('File too large. Maximum file size is 10MB.')
+            check_file_content(value, ('.pdf', '.png', '.jpg', '.jpeg'))
+        return value
+
+    def to_representation(self, instance):
+        # Point to the protected download, not to the file itself
+        data = super().to_representation(instance)
+        if instance.donation_letter_file:
+            data['donation_letter_file'] = reverse(
+                'donation-letter', args=[instance.pk], request=self.context.get('request')
+            )
+        return data
+
+    def update(self, instance, validated_data):
+        # A pledge always stays on the need it was made for.
+        validated_data.pop('need_item', None)
+        return super().update(instance, validated_data)
 
     def to_internal_value(self, data):
         data = data.copy() if hasattr(data, 'copy') else dict(data)
@@ -613,7 +713,8 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 
 # 8. NewsBroadcast Serializer
-class NewsBroadcastSerializer(serializers.ModelSerializer):
+class NewsBroadcastSerializer(AdminOnlyFieldsMixin, serializers.ModelSerializer):
+    admin_only_fields = ('created_by_username',)
     created_by_username = serializers.CharField(source='created_by.username', read_only=True, allow_null=True)
     imageUrl = serializers.SerializerMethodField()
     ctaText = serializers.CharField(source='cta_text', required=False, allow_blank=True)
@@ -693,6 +794,29 @@ class CommunityIssueReportSerializer(serializers.ModelSerializer):
             'converted_need_item', 'created_at', 'updated_at', 'resolved_at', 'expires_at',
         ]
 
+    def to_representation(self, obj):
+        """
+        Only the organization's admins see everything. The reporter and the donor who
+        offered help see their own details. Everyone else sees first names only.
+        """
+        data = super().to_representation(obj)
+        user = get_viewer(self)
+        if is_approved_admin(user) and (user.role == 'ADMIN' or user.organization_id == obj.organization_id):
+            return data
+
+        data['reviewed_by'] = data['reviewed_by_username'] = None
+        user_id = getattr(user, 'id', None)
+        if user_id is None or obj.reported_by_id != user_id:
+            data['reporter_name'] = (obj.reporter_name.split() or [''])[0]
+            data['reporter_contact'] = data['reporter_email'] = data['review_notes'] = ''
+            data['reported_by'] = data['reported_by_username'] = None
+        if user_id is None or obj.pledged_by_id != user_id:
+            if obj.pledged_by:
+                data['pledged_by_name'] = obj.pledged_by.first_name or 'A donor'
+            data['pledged_by'] = data['pledged_by_username'] = None
+            data['pledge_note'] = ''
+        return data
+
     def get_photo_url(self, obj):
         request = self.context.get('request')
         if obj.photo:
@@ -723,7 +847,8 @@ class CommunityIssueReportSerializer(serializers.ModelSerializer):
         return max(0, round(hours, 1))
 
 
-class PlatformThemeSerializer(serializers.ModelSerializer):
+class PlatformThemeSerializer(AdminOnlyFieldsMixin, serializers.ModelSerializer):
+    admin_only_fields = ('updated_by_username',)
     updated_by_username = serializers.CharField(
         source='updated_by.username',
         read_only=True,

@@ -13,6 +13,8 @@ import {
   isValidHex,
   normalizeHex,
 } from "@/lib/colorPalettes";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { attachPopup } from "@/lib/popup";
 
 interface AdminPaletteModalProps {
   isOpen: boolean;
@@ -69,18 +71,12 @@ export default function AdminPaletteModal({
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, onClose, user?.role]);
+  }, [isOpen, user?.role]);
+
+  useEscapeKey(isOpen && user?.role === "ADMIN", onClose);
 
   // Strict role guard: only System Admins can view or use this modal
   // Also hide portal while offline so LostConnectionPlaceholder stays clear
@@ -136,13 +132,15 @@ export default function AdminPaletteModal({
   return createPortal(
     <div
       className="fixed inset-0 z-[1100] flex items-center justify-center p-4"
+      ref={attachPopup}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-palette-modal-title"
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-slate-900/55 backdrop-blur-sm animate-fade-in"
+        className="fixed inset-0 bg-slate-900/50 animate-fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -231,7 +229,7 @@ export default function AdminPaletteModal({
                           <Check className="w-3.5 h-3.5" />
                         </span>
                       ) : preset.id === DEFAULT_PALETTE_ID ? (
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
+                        <span className="text-xs font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
                           Default
                         </span>
                       ) : null}
@@ -240,7 +238,7 @@ export default function AdminPaletteModal({
                     <p className="text-sm font-bold text-slate-900 leading-snug">
                       {preset.name}
                     </p>
-                    <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">
+                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">
                       {preset.description}
                     </p>
                   </button>
@@ -259,7 +257,7 @@ export default function AdminPaletteModal({
                 </h3>
               </div>
               {palette === "custom" && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-900 text-white">
+                <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-md bg-slate-900 text-white">
                   <Check className="w-3 h-3" />
                   Active ({customColor.toUpperCase()})
                 </span>
@@ -313,7 +311,7 @@ export default function AdminPaletteModal({
           <div className="rounded-lg border border-slate-200 overflow-hidden">
             <div className="bg-gradient-to-r from-emerald-600 to-teal-700 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-white">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest opacity-85">
+                <p className="text-xs font-bold uppercase tracking-widest opacity-85">
                   Live Theme Preview
                 </p>
                 <p className="text-sm font-bold">
@@ -353,15 +351,15 @@ export default function AdminPaletteModal({
               Reset to Default (Green)
             </button>
             {isSavingPalette ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-teal-700">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700">
                 Broadcasting theme to all users...
               </span>
             ) : paletteSaveError ? (
-              <span className="text-[11px] font-medium text-rose-600">
+              <span className="text-xs font-medium text-rose-600">
                 {paletteSaveError}
               </span>
             ) : (
-              <span className="text-[11px] text-slate-500 hidden sm:inline">
+              <span className="text-xs text-slate-500 hidden sm:inline">
                 Saved globally — broadcasts live to all users &amp; browsers.
               </span>
             )}

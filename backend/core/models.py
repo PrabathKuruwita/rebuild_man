@@ -8,6 +8,9 @@ from django.dispatch import receiver
 from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 
+from .background import run_later
+from .geocoding import locate_organization
+
 
 
 # 1. USERS
@@ -131,7 +134,7 @@ class Organization(models.Model):
         return self.name
 
     def save(self, *args, **kwargs):
-        # Automatically geocode if coordinates are not provided, or if address/name/district changed
+        # Look up the map position if coordinates are not provided, or if address/name/district changed
         # and the user did not manually update the coordinates.
         if self.pk:
             try:
@@ -150,41 +153,10 @@ class Organization(models.Model):
             except Organization.DoesNotExist:
                 pass
 
-        if self.latitude is None or self.longitude is None:
-            try:
-                import urllib.request
-                import urllib.parse
-                import json
-                import time
-                
-                # Build search queries from most specific to least specific
-                queries = [
-                    f"{self.name}, {self.address}, {self.district}, Sri Lanka",
-                    f"{self.name}, {self.district}, Sri Lanka",
-                    f"{self.address}, {self.district}, Sri Lanka",
-                    f"{self.district}, Sri Lanka"
-                ]
-                
-                for q in queries:
-                    try:
-                        q_clean = " ".join(q.split())
-                        url = 'https://nominatim.openstreetmap.org/search?q=' + urllib.parse.quote(q_clean) + '&format=json&limit=1'
-                        req = urllib.request.Request(url, headers={'User-Agent': 'NeedTracker/1.0'})
-                        res = urllib.request.urlopen(req, timeout=5)
-                        data = json.loads(res.read().decode('utf-8'))
-                        if data:
-                            self.latitude = float(data[0]['lat'])
-                            self.longitude = float(data[0]['lon'])
-                            break
-                    except Exception as e:
-                        print(f"[Geocoding] Error with query '{q}': {e}")
-                    # Brief pause to avoid aggressive requests
-                    time.sleep(0.5)
-            except Exception as e:
-                print(f"[Geocoding] General error geocoding organization {self.name}: {e}")
-                
         super().save(*args, **kwargs)
 
+        if self.latitude is None or self.longitude is None:
+            run_later('map', locate_organization, self.pk)
 
 
 # 3. SECTIONS (Departments inside the Org)
@@ -229,6 +201,15 @@ class NeedItem(models.Model):
 
 
 # 5. DOCUMENT UPLOADS (For the AI OCR Feature)
+
+    def amount(self, quantity):
+        """The quantity with its unit in normal words, such as "30 units" or "1 box"."""
+        unit = self.get_unit_display().lower()
+        if quantity == 1:
+            unit = 'box' if self.unit == 'BOX' else unit.removesuffix('s')
+        return f"{quantity} {unit}"
+
+
 class DocumentUpload(models.Model):
     STATUS_CHOICES = (
         ('PENDING', 'Pending Processing'),
@@ -353,6 +334,15 @@ class Donation(models.Model):
     cancellation_reason = models.TextField(blank=True, default='')
     cancelled_at = models.DateTimeField(null=True, blank=True)
     received_at = models.DateTimeField(null=True, blank=True)
+
+    # Made by the donor's browser for each pledge. Sending the same pledge again
+    # (after a timeout or a double click) repeats the key, so it is saved only once.
+    submission_key = models.UUIDField(null=True, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['donor', 'submission_key'], name='unique_pledge_submission'),
+        ]
 
     def save(self, *args, **kwargs):
         if self.donor_type == 'government':

@@ -51,7 +51,7 @@ EXPOSE 8000
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
-    CMD curl -f http://localhost:8000/api/organizations/ || exit 1
+    CMD curl -fsS http://localhost:8000/healthz || exit 1
 
 # Run the entrypoint script via bash explicitly (bypasses execute permission issues)
 ENTRYPOINT ["/bin/bash", "/app/entrypoint.sh"]

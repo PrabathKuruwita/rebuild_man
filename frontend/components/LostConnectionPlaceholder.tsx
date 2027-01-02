@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { retryNetworkConnection } from "@/lib/useNetworkStatus";
+import { useT } from "@/lib/i18n";
 
 export interface LostConnectionPlaceholderProps {
   /**
@@ -165,11 +166,12 @@ function LostConnectionIllustration() {
  */
 export default function LostConnectionPlaceholder({
   variant = "page",
-  title = "Lost connection",
-  description = "Check your internet connection. Operations are paused until you are back online.",
+  title,
+  description,
   onRetry,
   showRetry = true,
 }: LostConnectionPlaceholderProps) {
+  const t = useT();
   const [retrying, setRetrying] = useState(false);
   const [stillOffline, setStillOffline] = useState(false);
 
@@ -201,22 +203,25 @@ export default function LostConnectionPlaceholder({
       <div className="max-w-md w-full flex flex-col items-center">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 mb-4 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
-          <span>Offline &bull; Operations paused</span>
+          <span>{t("Offline • Operations paused")}</span>
         </span>
 
         <LostConnectionIllustration />
 
         <h2 className="mt-5 text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-          {title}
+          {title ?? t("Lost connection")}
         </h2>
 
         <p className="mt-2 text-sm text-slate-500 max-w-sm leading-relaxed">
-          {description}
+          {description ??
+            t(
+              "Check your internet connection. Operations are paused until you are back online.",
+            )}
         </p>
 
         {stillOffline && (
           <p className="mt-3 text-xs font-medium text-rose-600">
-            Still offline. Please check your connection and try again.
+            {t("Still offline. Please check your connection and try again.")}
           </p>
         )}
 
@@ -229,7 +234,7 @@ export default function LostConnectionPlaceholder({
             className="mt-6 btn btn-primary disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>{retrying ? "Checking connection..." : "Retry"}</span>
+            <span>{retrying ? t("Checking connection...") : t("Retry")}</span>
           </button>
         )}
       </div>

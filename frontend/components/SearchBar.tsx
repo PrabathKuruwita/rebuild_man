@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Search, X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 export interface SearchBarProps {
   value: string;
@@ -22,13 +23,15 @@ export interface SearchBarProps {
 export default function SearchBar({
   value,
   onChange,
-  placeholder = "Search...",
+  placeholder,
   id,
   name,
   ariaLabel,
   disabled = false,
   containerClassName = "",
 }: SearchBarProps) {
+  const t = useT();
+  const hint = placeholder ?? t("Search...");
   return (
     <div className={`relative w-full min-w-0 ${containerClassName}`.trim()}>
       <Search
@@ -43,17 +46,17 @@ export default function SearchBar({
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        title={placeholder}
-        aria-label={ariaLabel || placeholder}
+        placeholder={hint}
+        title={hint}
+        aria-label={ariaLabel || hint}
         className="search-bar-input disabled:opacity-60 disabled:cursor-not-allowed"
       />
       {value && !disabled && (
         <button
           type="button"
           onClick={() => onChange("")}
-          aria-label="Clear search"
-          title="Clear search"
+          aria-label={t("Clear search")}
+          title={t("Clear search")}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />

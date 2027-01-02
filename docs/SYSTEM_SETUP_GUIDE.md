@@ -30,9 +30,9 @@ cd rebuild_man
 
 | Access Point | URL | Credentials |
 |---|---|---|
-| Frontend | http://localhost:3000 | admin / Admin@1234 |
+| Frontend | http://localhost:3000 | admin / <DEFAULT_ADMIN_PASSWORD> |
 | Backend | http://localhost:8000 | - |
-| Admin Panel | http://localhost:8000/admin | admin / Admin@1234 |
+| Admin Panel | http://localhost:8000/admin | admin / <DEFAULT_ADMIN_PASSWORD> |
 | Database | localhost:5433 | postgres / admin1234 |
 
 ---
@@ -58,7 +58,7 @@ curl http://localhost:8000/api/organizations/
 ## 📋 TEST FLOW
 
 1. ✅ Open http://localhost:3000
-2. ✅ Login: admin / Admin@1234
+2. ✅ Login: admin / <DEFAULT_ADMIN_PASSWORD>
 3. ✅ Dashboard shows "Dashboard" (not "Donor")
 4. ✅ Click "Create Organization" button
 5. ✅ Fill form and create organization
@@ -199,7 +199,7 @@ docker-compose up --build
 ### Login Credentials
 ```
 Username: admin
-Password: Admin@1234
+Password: <DEFAULT_ADMIN_PASSWORD>
 ```
 
 ### Stop Everything
@@ -321,7 +321,7 @@ npm run dev
 1. **Open Browser**: http://localhost:3000
 2. **Login** with admin credentials:
    - Username: `admin`
-   - Password: `Admin@1234`
+   - Password: `<DEFAULT_ADMIN_PASSWORD>`
 3. **Verify Dashboard**: Should show full admin dashboard
 4. **Create Organization**: Click "Create Organization" button
 5. **Test API**: 
@@ -471,7 +471,7 @@ Invoke-WebRequest http://localhost:3000
 ### Test 5: End-to-End Flow (Manual)
 
 **Via Docker:**
-1. Login: http://localhost:3000 (admin/Admin@1234)
+1. Login: http://localhost:3000 (admin/<DEFAULT_ADMIN_PASSWORD>)
 2. Create organization
 3. Verify it appears in database:
    ```bash
@@ -807,7 +807,7 @@ docker-compose logs -f backend
 ### Verify System is Working
 1. Both servers responding on their ports
 2. Database migrations applied (21/21)
-3. Can login with admin/Admin@1234
+3. Can login with admin/<DEFAULT_ADMIN_PASSWORD>
 4. Can create organizations
 5. All API endpoints responding with 200
 
@@ -864,7 +864,7 @@ docker-compose up --build
 ✅ Docker builds images (2-3 min first time)
 ✅ Starts 3 services: PostgreSQL, Backend, Frontend
 ✅ Shows: Frontend URL (http://localhost:3000)
-✅ Shows: Login (admin / Admin@1234)
+✅ Shows: Login (admin / <DEFAULT_ADMIN_PASSWORD>)
 ```
 
 **Access the app:**
@@ -920,7 +920,7 @@ npm run dev
 **Terminal 3 - Open Browser:**
 ```
 Frontend: http://localhost:3000
-Login: admin / Admin@1234
+Login: admin / <DEFAULT_ADMIN_PASSWORD>
 ```
 
 ---
@@ -989,7 +989,7 @@ python manage.py runserver 0.0.0.0:8001
 ```
 ✅ Can see "Running on http://0.0.0.0:8000" message
 ✅ Can access http://localhost:3000 in browser
-✅ Can login with admin / Admin@1234
+✅ Can login with admin / <DEFAULT_ADMIN_PASSWORD>
 ✅ Can see hospital needs and organizations
 ```
 

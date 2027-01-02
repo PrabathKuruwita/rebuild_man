@@ -6,12 +6,15 @@ import {
   DocumentUpload,
   getDocuments,
   getOrganizations,
+  sortSectionsByName,
+  Organization,
   processDocumentWithAI,
   statusColors,
   uploadDocument,
   isNetworkApiError,
 } from "@/lib/api";
 import DocumentUploadForm from "@/components/DocumentUploadForm";
+import DocumentReviewModal from "@/components/DocumentReviewModal";
 import ManualNeedEntryForm from "@/components/ManualNeedEntryForm";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
@@ -25,6 +28,9 @@ export default function DocumentsPage() {
   const { user } = useAuth();
   const { authorized, isLoading: authLoading } = useAdminGuard();
   const [documents, setDocuments] = useState<DocumentUpload[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [reviewing, setReviewing] = useState<DocumentUpload | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [networkError, setNetworkError] = useState(false);
@@ -37,8 +43,12 @@ export default function DocumentsPage() {
       setNetworkError(false);
     }
     try {
-      const docs = await getDocuments();
+      const [docs, orgs] = await Promise.all([
+        getDocuments(),
+        getOrganizations(),
+      ]);
       setDocuments(docs);
+      setOrganizations(sortSectionsByName(orgs));
       setFetchError(null);
       setNetworkError(false);
     } catch (error) {
@@ -74,15 +84,11 @@ export default function DocumentsPage() {
     return <StandardLoader />;
   }
 
-  const handleUpload = async (file: File) => {
+  const handleUpload = async (file: File, orgId: number) => {
+    setNotice(null);
     if (!user) {
       throw new Error("You must be signed in to upload documents.");
     }
-    const orgs = await getOrganizations();
-    if (!orgs.length) {
-      throw new Error("No organization found for your account.");
-    }
-    const orgId = orgs[0].id;
     const uploaded = await uploadDocument(file, orgId, user.id);
 
     try {
@@ -91,6 +97,18 @@ export default function DocumentsPage() {
       const docs = await getDocuments().catch(() => null);
       if (docs) setDocuments(docs);
     }
+  };
+
+  const organizationName = (id: number) =>
+    organizations.find((org) => org.id === id)?.name ?? `Organization #${id}`;
+
+  const handleApproved = (itemsCreated: number) => {
+    if (!reviewing) return;
+    setNotice(
+      `${itemsCreated} ${itemsCreated === 1 ? "item was" : "items were"} added to ${organizationName(reviewing.organization)}.`,
+    );
+    setReviewing(null);
+    void loadDocuments(false);
   };
 
   const statusLabels = {
@@ -132,10 +150,23 @@ export default function DocumentsPage() {
         />
       )}
 
+      {reviewing && (
+        <DocumentReviewModal
+          document={reviewing}
+          organizationName={organizationName(reviewing.organization)}
+          onClose={() => setReviewing(null)}
+          onApproved={handleApproved}
+        />
+      )}
+
       <div className="w-full px-5 sm:px-6 lg:px-8 py-5 grid gap-5 lg:grid-cols-12 items-start">
         {/* Upload Form + How it works */}
         <div className="lg:col-span-4 space-y-4">
-          <DocumentUploadForm onUpload={handleUpload} />
+          <DocumentUploadForm
+            onUpload={handleUpload}
+            organizations={organizations}
+            canChooseOrganization={user?.role === "ADMIN"}
+          />
 
           <div className="bg-teal-50 border border-teal-200/70 rounded-xl p-4">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-2.5">
@@ -143,7 +174,7 @@ export default function DocumentsPage() {
             </h4>
             <ol className="space-y-2.5 text-xs text-slate-700">
               <li className="flex items-start gap-2.5">
-                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-xs font-semibold">
                   1
                 </span>
                 <span>
@@ -151,7 +182,7 @@ export default function DocumentsPage() {
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-xs font-semibold">
                   2
                 </span>
                 <span>
@@ -159,7 +190,7 @@ export default function DocumentsPage() {
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-[11px] font-semibold">
+                <span className="shrink-0 w-5 h-5 bg-white border border-teal-200/70 rounded-md flex items-center justify-center text-primary text-xs font-semibold">
                   3
                 </span>
                 <span>
@@ -172,6 +203,14 @@ export default function DocumentsPage() {
 
         {/* Documents List */}
         <div className="lg:col-span-8">
+          {notice && (
+            <p
+              role="status"
+              className="mb-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-800 font-medium"
+            >
+              {notice}
+            </p>
+          )}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">
@@ -215,15 +254,16 @@ export default function DocumentsPage() {
                           <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
                             Document #{doc.id}
                           </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">
-                            Uploaded {new Date(doc.uploaded_at).toLocaleDateString()}
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {organizationName(doc.organization)} · Uploaded{" "}
+                            {new Date(doc.uploaded_at).toLocaleDateString()}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <span
-                          className={`px-2 py-0.5 text-[11px] font-semibold rounded-md ${statusColors[doc.status]}`}
+                          className={`px-2 py-0.5 text-xs font-semibold rounded-md ${statusColors[doc.status]}`}
                         >
                           {statusLabels[doc.status]}
                         </span>
@@ -231,6 +271,10 @@ export default function DocumentsPage() {
                         {doc.status === "PROCESSED" && (
                           <button
                             type="button"
+                            onClick={() => {
+                              setNotice(null);
+                              setReviewing(doc);
+                            }}
                             className="px-2.5 py-1 text-xs font-semibold text-primary bg-teal-50 border border-teal-200/70 rounded-lg hover:bg-teal-100 transition-colors cursor-pointer"
                           >
                             Review
@@ -240,6 +284,7 @@ export default function DocumentsPage() {
                         {doc.status === "APPROVED" && (
                           <button
                             type="button"
+                            onClick={() => setReviewing(doc)}
                             className="px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-lg hover:bg-emerald-100 transition-colors cursor-pointer"
                           >
                             View Items
@@ -247,18 +292,6 @@ export default function DocumentsPage() {
                         )}
                       </div>
                     </div>
-
-                    {/* AI Extracted Preview */}
-                    {doc.status === "PROCESSED" && doc.ai_extracted_json && (
-                      <div className="mt-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                          AI Extracted Data Preview
-                        </p>
-                        <pre className="text-xs text-slate-700 overflow-x-auto">
-                          {JSON.stringify(doc.ai_extracted_json, null, 2)}
-                        </pre>
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>

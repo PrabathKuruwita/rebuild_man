@@ -11,31 +11,43 @@ import {
   NewsBroadcast,
   NewsBroadcastCategory,
 } from "@/lib/api";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { attachPopup } from "@/lib/popup";
+import {
+  inEnglish,
+  msg,
+  translateServerText,
+  useT,
+  type TextKey,
+} from "@/lib/i18n";
 
 const CATEGORY_BADGES: Record<
   NewsBroadcastCategory,
-  { label: string; className: string }
+  { label: TextKey; className: string }
 > = {
   SPECIAL_OCCASION: {
-    label: "SPECIAL OCCASION",
+    label: msg("SPECIAL OCCASION"),
     className: "bg-purple-600/95 text-white border-purple-400/40",
   },
   FUNDRAISING: {
-    label: "FUNDRAISING",
+    label: msg("FUNDRAISING"),
     className: "bg-emerald-600/95 text-white border-emerald-400/40",
   },
   URGENT_NEED: {
-    label: "URGENT NEED",
+    label: msg("URGENT NEED"),
     className: "bg-rose-600/95 text-white border-rose-400/40",
   },
   ANNOUNCEMENT: {
-    label: "ANNOUNCEMENT",
+    label: msg("ANNOUNCEMENT"),
     className: "bg-sky-600/95 text-white border-sky-400/40",
   },
 };
 
 export default function NewsBroadcastPopup() {
   const { user, loading: authLoading } = useAuth();
+  const translate = useT();
+  // Admins read the site in English.
+  const t = user?.role === "DONOR" ? translate : inEnglish;
   const { isOffline } = useNetworkStatus();
   const [broadcast, setBroadcast] = useState<NewsBroadcast | null>(null);
   const [isVisible, setIsVisible] = useState(false);
@@ -98,21 +110,31 @@ export default function NewsBroadcastPopup() {
     }, 200);
   };
 
+  useEscapeKey(
+    isVisible && !isOffline && Boolean(user) && broadcast !== null,
+    handleDismiss,
+  );
+
   if (authLoading || !user || isOffline || !isVisible || !broadcast) return null;
 
   const badge =
     CATEGORY_BADGES[broadcast.category] || CATEGORY_BADGES.ANNOUNCEMENT;
   const bannerUrl = broadcast.imageUrl || broadcast.image_url || "";
-  const ctaText =
-    broadcast.ctaText || broadcast.cta_text || "View Campaign / Donate Now";
+  // Only the standard button texts are translated; an admin's own text stays.
+  const ctaText = translateServerText(
+    t,
+    broadcast.ctaText || broadcast.cta_text || msg("View Campaign / Donate Now"),
+  );
   const ctaLink = broadcast.ctaLink || broadcast.cta_link || "/needs";
   const publishedDate = broadcast.createdAt || broadcast.created_at;
 
   return (
     <div
-      className={`fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[2500] flex items-center justify-center p-4 transition-opacity duration-300 ${
+      className={`fixed inset-0 bg-slate-900/50 z-[2500] flex items-center justify-center p-4 transition-opacity duration-300 ${
         animateIn ? "opacity-100" : "opacity-0"
       }`}
+      ref={attachPopup}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="news-broadcast-popup-title"
@@ -126,8 +148,8 @@ export default function NewsBroadcastPopup() {
         <ModalCloseButton
           tone="inverse"
           onClick={handleDismiss}
-          ariaLabel="Close announcement"
-          title="Dismiss announcement"
+          ariaLabel={t("Close announcement")}
+          title={t("Close announcement")}
           className="bg-black/50 hover:bg-black/70 absolute top-3 right-3 z-10"
         />
 
@@ -146,7 +168,7 @@ export default function NewsBroadcastPopup() {
                 <Sparkles className="w-6 h-6 text-emerald-300" />
               </div>
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">
-                NeedMap Official Broadcast
+                {t("NeedMap Official Broadcast")}
               </p>
               <p className="text-sm text-slate-200 mt-1 max-w-xs line-clamp-2">
                 {broadcast.title}
@@ -156,9 +178,9 @@ export default function NewsBroadcastPopup() {
 
           {/* Floating Category Pill Badge in Top-Left Corner */}
           <span
-            className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-md text-[11px] font-extrabold uppercase tracking-wider border shadow-md ${badge.className}`}
+            className={`absolute top-3 left-3 z-10 px-3 py-1 rounded-md text-xs font-extrabold uppercase tracking-wider border shadow-md ${badge.className}`}
           >
-            {badge.label}
+            {t(badge.label)}
           </span>
         </div>
 
@@ -173,10 +195,10 @@ export default function NewsBroadcastPopup() {
                     month: "short",
                     day: "numeric",
                   })
-                : "Latest Update"}
+                : t("Latest Update")}
             </span>
             <span className="text-emerald-700 font-semibold">
-              Verified NeedMap Campaign
+              {t("Verified NeedMap Campaign")}
             </span>
           </div>
 
@@ -199,13 +221,13 @@ export default function NewsBroadcastPopup() {
             onClick={handleDismiss}
             className="px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer"
           >
-            Close / Maybe Later
+            {t("Close / Maybe Later")}
           </button>
 
           <Link
             href={ctaLink}
             onClick={handleDismiss}
-            className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-md transition-all inline-flex items-center gap-2"
+            className="btn btn-primary btn-fit"
           >
             <span>{ctaText}</span>
             <ArrowRight className="w-4 h-4" />

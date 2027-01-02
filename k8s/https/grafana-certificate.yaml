@@ -1,0 +1,11 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-tls
+  namespace: monitoring
+spec:
+  secretName: grafana-tls
+  dnsNames: [grafana.needmap.rikili.org]
+  issuerRef:
+    kind: ClusterIssuer
+    name: needmap-letsencrypt

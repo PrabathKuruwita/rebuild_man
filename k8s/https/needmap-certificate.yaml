@@ -1,0 +1,11 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: needmap-tls
+  namespace: rikili001
+spec:
+  secretName: needmap-tls
+  dnsNames: [needmap.rikili.org]
+  issuerRef:
+    kind: ClusterIssuer
+    name: needmap-letsencrypt

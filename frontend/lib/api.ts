@@ -1,8 +1,20 @@
+import type { TextKey } from "./i18n/text";
 // API Configuration and Helper Functions
 import type { PaletteId } from "./colorPalettes";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+
+/**
+ * The text to show for a server error on one field. Most messages are complete
+ * sentences. Only the general ones ("This field is required.") need the field's
+ * name, written as normal words: "donor_name" becomes "Donor name".
+ */
+function readableFieldError(field: string, message: string): string {
+  if (field === "non_field_errors" || !/^(This |Ensure |A valid |Enter |Invalid |Not a |")/.test(message)) return message;
+  const name = field.replace(/_/g, " ");
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)}: ${message}`;
+}
 
 /**
  * Error class preserving HTTP status and DRF field-level validation errors.
@@ -341,11 +353,30 @@ export interface ApprovalActionResponse {
 }
 
 interface ApiListResponse<T> {
+  count?: number;
   results?: T[];
+  next?: string | null;
 }
 
 function unwrapListResponse<T>(response: ApiListResponse<T> | T[]): T[] {
   return Array.isArray(response) ? response : response.results || [];
+}
+
+/** The API sends long lists in pages. This loads all of them, so nothing is missing. */
+async function fetchEveryPage<T>(endpoint: string): Promise<T[]> {
+  const loadPage = (page: number) =>
+    fetchAPI<ApiListResponse<T> | T[]>(
+      `${endpoint}${endpoint.includes("?") ? "&" : "?"}page_size=100&page=${page}`,
+    );
+  const first = await loadPage(1);
+  const rows = unwrapListResponse(first);
+  if (Array.isArray(first) || !first.next || rows.length === 0) return rows;
+
+  const pageCount = Math.ceil((first.count ?? 0) / rows.length);
+  const otherPages = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_, index) => loadPage(index + 2)),
+  );
+  return rows.concat(...otherPages.map((page) => unwrapListResponse(page)));
 }
 
 export interface NeedItem {
@@ -423,6 +454,14 @@ export interface DocumentUpload {
   uploaded_at: string;
   status: "PENDING" | "PROCESSED" | "APPROVED" | "FAILED";
   ai_extracted_json: Record<string, unknown> | null;
+  /** The sections and items that approving this document will create */
+  review_sections: {
+    name: string;
+    items: Pick<
+      NeedItem,
+      "name" | "priority" | "quantity_required" | "unit" | "description"
+    >[];
+  }[];
 }
 
 export interface Donation {
@@ -523,7 +562,17 @@ async function refreshAccessTokenWithStatus(): Promise<RefreshResult> {
     return refreshPromise;
   }
 
-  refreshPromise = (async (): Promise<RefreshResult> => {
+  const refresh = async (): Promise<RefreshResult> => {
+    // A refresh token works only once. If another tab already used this one
+    // (or the user logged in again or out), take what is saved now.
+    const replacedElsewhere = (): RefreshResult | null => {
+      if (localStorage.getItem("refreshToken") === refreshToken) return null;
+      const savedToken = localStorage.getItem("accessToken");
+      return { token: savedToken, invalidSession: !savedToken };
+    };
+    const replaced = replacedElsewhere();
+    if (replaced) return replaced;
+
     try {
       const response = await fetchWithTimeout(
         `${API_BASE_URL}/auth/refresh/`,
@@ -554,6 +603,8 @@ async function refreshAccessTokenWithStatus(): Promise<RefreshResult> {
         response.status === 401 ||
         response.status === 403
       ) {
+        const replaced = replacedElsewhere();
+        if (replaced) return replaced;
         localStorage.removeItem("accessToken");
         localStorage.removeItem("refreshToken");
         return { token: null, invalidSession: true };
@@ -563,10 +614,17 @@ async function refreshAccessTokenWithStatus(): Promise<RefreshResult> {
     } catch (error) {
       console.warn("Token refresh network failure:", error);
       return { token: null, invalidSession: false };
-    } finally {
-      refreshPromise = null;
     }
-  })();
+  };
+
+  // The lock makes tabs take turns. Browsers without it fall back to the check above.
+  const takeTurn = async (): Promise<RefreshResult> =>
+    navigator.locks
+      ? await navigator.locks.request("needmap-token-refresh", refresh)
+      : await refresh();
+  refreshPromise = takeTurn().finally(() => {
+    refreshPromise = null;
+  });
 
   return refreshPromise;
 }
@@ -604,6 +662,8 @@ function isEndpointPublic(endpoint: string): boolean {
 
 interface FetchAPIOptions extends RequestInit {
   timeoutMs?: number;
+  /** Return the raw file instead of reading the response as JSON */
+  asBlob?: boolean;
 }
 
 // API Functions
@@ -611,7 +671,7 @@ async function fetchAPI<T>(
   endpoint: string,
   options?: FetchAPIOptions,
 ): Promise<T> {
-  const { timeoutMs = 15000, ...fetchOptions } = options || {};
+  const { timeoutMs = 15000, asBlob = false, ...fetchOptions } = options || {};
   const isFormData =
     typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
   const isPublic = isEndpointPublic(endpoint);
@@ -752,7 +812,7 @@ async function fetchAPI<T>(
     let errorMessage =
       response.status >= 500
         ? "Server error occurred. Please try again shortly."
-        : `API Error: ${response.status} ${response.statusText}`;
+        : "Something went wrong. Please try again.";
     const fieldErrors: Record<string, string> = {};
     try {
       const errorJson = JSON.parse(errorText);
@@ -769,10 +829,10 @@ async function fetchAPI<T>(
           if (Array.isArray(errors)) {
             const joined = (errors as string[]).join(", ");
             fieldErrors[field] = joined;
-            messages.push(`${field}: ${joined}`);
+            messages.push(readableFieldError(field, joined));
           } else if (typeof errors === "string") {
             fieldErrors[field] = errors;
-            messages.push(`${field}: ${errors}`);
+            messages.push(readableFieldError(field, errors));
           }
         }
         if (messages.length > 0) {
@@ -789,6 +849,7 @@ async function fetchAPI<T>(
     return {} as T;
   }
 
+  if (asBlob) return (await response.blob()) as T;
   return response.json();
 }
 
@@ -906,10 +967,33 @@ export async function updateCurrentUser(data: {
   new_password?: string;
   new_password2?: string;
 }): Promise<User> {
-  return fetchAPI<User>("/auth/me/", {
+  const { tokens, ...user } = await fetchAPI<
+    User & { tokens?: { access: string; refresh: string } }
+  >("/auth/me/", {
     method: "PATCH",
     body: JSON.stringify(data),
   });
+  // A password change ends all sessions and returns a new one for this browser
+  if (tokens) {
+    localStorage.setItem("accessToken", tokens.access);
+    localStorage.setItem("refreshToken", tokens.refresh);
+  }
+  return user;
+}
+
+/** End the session on the server too, so a copied token stops working. */
+export function logoutUser(): void {
+  const refresh = localStorage.getItem("refreshToken");
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  if (!refresh) return;
+  // Logging out must work offline as well, so nobody waits for this
+  void fetch(`${API_BASE_URL}/auth/logout/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh }),
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 // --- END AUTH FUNCTIONS ---
@@ -917,10 +1001,7 @@ export async function updateCurrentUser(data: {
 // Organizations
 export const getOrganizations = async (all?: boolean) => {
   const query = all ? "?all=true" : "";
-  const response = await fetchAPI<
-    ApiListResponse<Organization> | Organization[]
-  >(`/organizations/${query}`);
-  return unwrapListResponse(response);
+  return fetchEveryPage<Organization>(`/organizations/${query}`);
 };
 export const getOrganization = (id: number) =>
   fetchAPI<Organization>(`/organizations/${id}/`);
@@ -953,12 +1034,7 @@ export const inviteOrgAdmin = (orgId: number, data: OrgAdminInviteData) =>
   });
 
 // Sections
-export const getSections = async () => {
-  const response = await fetchAPI<ApiListResponse<Section> | Section[]>(
-    "/sections/",
-  );
-  return unwrapListResponse(response);
-};
+export const getSections = () => fetchEveryPage<Section>("/sections/");
 export const getSection = (id: number) => fetchAPI<Section>(`/sections/${id}/`);
 export const createSection = (data: Partial<Section>) =>
   fetchAPI<Section>("/sections/", {
@@ -984,10 +1060,7 @@ export const getNeeds = async (
   if (excludeFulfilled) params.append("exclude_fulfilled", "true");
   if (all) params.append("all", "true");
   const query = params.toString() ? `?${params.toString()}` : "";
-  const response = await fetchAPI<ApiListResponse<NeedItem> | NeedItem[]>(
-    query ? `/needs/${query}` : "/needs/",
-  );
-  return unwrapListResponse(response);
+  return fetchEveryPage<NeedItem>(`/needs/${query}`);
 };
 export const getNeed = (id: number) => fetchAPI<NeedItem>(`/needs/${id}/`);
 export const createNeed = (data: Partial<NeedItem>) =>
@@ -1001,12 +1074,8 @@ export const deleteNeed = (id: number) =>
   fetchAPI<void>(`/needs/${id}/`, { method: "DELETE" });
 
 // Documents
-export const getDocuments = async () => {
-  const response = await fetchAPI<
-    ApiListResponse<DocumentUpload> | DocumentUpload[]
-  >("/documents/");
-  return unwrapListResponse(response);
-};
+export const getDocuments = () =>
+  fetchEveryPage<DocumentUpload>("/documents/");
 export const uploadDocument = async (
   file: File,
   organizationId: number,
@@ -1033,12 +1102,70 @@ export const processDocumentWithAI = (documentId: number) =>
     },
   );
 
-// Donations
-export const createDonation = (data: Partial<Donation>) =>
-  fetchAPI<Donation>("/donations/", {
-    method: "POST",
-    body: JSON.stringify(data),
+/** Download the PDF. It is private, so a plain link without the login would fail. */
+export const downloadDocument = async (documentId: number) => {
+  const blob = await fetchAPI<Blob>(`/documents/${documentId}/file/`, {
+    asBlob: true,
+    timeoutMs: 60000,
   });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `document-${documentId}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+
+export const approveDocument = (documentId: number) =>
+  fetchAPI<{ message: string; items_created: number }>(
+    `/documents/${documentId}/approve_and_create_needs/`,
+    { method: "POST" },
+  );
+
+// Donations
+const unconfirmedPledges = new Map<number, { key: string; startedAt: number }>();
+
+function newSubmissionKey(): string {
+  // crypto.randomUUID only exists on https pages
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
+/**
+ * Send a pledge. When no answer arrives, the pledge may still have been saved, so
+ * trying again within 10 minutes sends the same key and the server counts it once.
+ */
+export const createDonation = async (
+  data: Partial<Donation> & { need_item: number },
+): Promise<Donation> => {
+  const earlier = unconfirmedPledges.get(data.need_item);
+  const pledge =
+    earlier && Date.now() - earlier.startedAt < 10 * 60 * 1000
+      ? earlier
+      : { key: newSubmissionKey(), startedAt: Date.now() };
+  unconfirmedPledges.set(data.need_item, pledge);
+
+  try {
+    const donation = await fetchAPI<Donation>("/donations/", {
+      method: "POST",
+      body: JSON.stringify({ ...data, submission_key: pledge.key }),
+      timeoutMs: 30000,
+    });
+    unconfirmedPledges.delete(data.need_item);
+    return donation;
+  } catch (err) {
+    const noAnswer =
+      isNetworkApiError(err) || (err instanceof ApiError && err.status >= 500);
+    if (noAnswer) {
+      throw new Error(
+        "We could not confirm that your pledge was saved. Please press the button again. It will only be counted once.",
+      );
+    }
+    throw err;
+  }
+};
 
 export interface PublicDonation {
   id: number;
@@ -1110,14 +1237,14 @@ export const priorityLabels = {
   CRITICAL: "Critical",
   ESSENTIAL: "Essential",
   NICE: "Nice to Have",
-};
+} as const satisfies Record<string, TextKey>;
 
 export const unitLabels = {
   UNIT: "Units",
   BOX: "Boxes",
   KG: "Kilograms",
   LITER: "Liters",
-};
+} as const satisfies Record<string, TextKey>;
 
 export const statusColors = {
   PENDING: "bg-gray-100 text-gray-800",
@@ -1160,12 +1287,7 @@ export async function search(
 }
 
 // Donors
-export const getDonors = async () => {
-  const response = await fetchAPI<ApiListResponse<DonorUser> | DonorUser[]>(
-    "/donors/",
-  );
-  return unwrapListResponse(response);
-};
+export const getDonors = () => fetchEveryPage<DonorUser>("/donors/");
 
 // System Stats
 export interface SystemStats {
@@ -1419,22 +1541,22 @@ export type IssueReportStatus =
   | "RESOLVED"
   | "REJECTED";
 
-export const issueCategoryLabels: Record<IssueReportCategory, string> = {
+export const issueCategoryLabels = {
   BROKEN_EQUIPMENT: "Broken Equipment",
   FACILITY_REPAIR: "Facility / Infrastructure Repair",
   SUPPLY_SHORTAGE: "Medical / Essential Supply Shortage",
   SANITATION_SAFETY: "Sanitation & Safety Hazard",
   IMPROVEMENT: "General Improvement",
   OTHER: "Other",
-};
+} as const satisfies Record<IssueReportCategory, TextKey>;
 
-export const issueStatusLabels: Record<IssueReportStatus, string> = {
+export const issueStatusLabels = {
   PENDING_REVIEW: "Pending Review",
   VERIFIED_OPEN: "Verified & Open",
   IN_PROGRESS: "Donor Pledged",
   RESOLVED: "Resolved",
   REJECTED: "Rejected",
-};
+} as const satisfies Record<IssueReportStatus, TextKey>;
 
 export interface CommunityIssueReport {
   id: string;

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import LostConnectionPlaceholder from "@/components/LostConnectionPlaceholder";
+import { useT } from "@/lib/i18n";
 import { useNetworkStatus } from "@/lib/useNetworkStatus";
 
 export default function AppError({
@@ -11,6 +12,7 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useT();
   const { isOffline } = useNetworkStatus();
 
   const isChunkOrNetworkError =
@@ -42,17 +44,17 @@ export default function AppError({
     >
       <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
         <h2 className="text-lg font-bold text-slate-900">
-          Something went wrong
+          {t("Something went wrong")}
         </h2>
         <p className="mt-2 text-sm text-slate-500">
-          An unexpected error occurred while loading this page.
+          {t("An unexpected error occurred while loading this page.")}
         </p>
         <button
           type="button"
           onClick={reset}
           className="mt-5 px-5 py-2.5 rounded-lg bg-primary hover:opacity-90 text-white text-sm font-semibold transition cursor-pointer"
         >
-          Try again
+          {t("Try again")}
         </button>
       </div>
     </div>

@@ -1,11 +1,32 @@
 import html
 import logging
-import threading
+import time
 from django.conf import settings
-from django.core.mail import get_connection, EmailMultiAlternatives
+from django.core.mail import get_connection, send_mail, EmailMultiAlternatives
 from decouple import config
 
+from .background import run_later
+
 logger = logging.getLogger(__name__)
+
+RETRY_AFTER = 10  # seconds
+
+
+def send_email_later(subject, message, recipient, html_message=None):
+    """Send one email in the background. Nobody waits for the mail server."""
+    run_later('email', _send_email, subject, message, recipient, html_message)
+
+
+def _send_email(subject, message, recipient, html_message):
+    def send():
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [recipient], html_message=html_message)
+
+    try:
+        send()
+    except OSError as error:  # includes every SMTP error
+        logger.warning("Email '%s' was not sent, trying once more: %s", subject, type(error).__name__)
+        time.sleep(RETRY_AFTER)
+        send()
 
 CATEGORY_LABELS = {
     'SPECIAL_OCCASION': ('Special Occasion', '#8b5cf6', '#f5f3ff'),
@@ -190,5 +211,4 @@ def send_broadcast_emails_async(
         except Exception as err:
             logger.warning(f"[BroadcastEmail] Background email worker warning: {err}")
 
-    thread = threading.Thread(target=_worker, daemon=True)
-    thread.start()
+    run_later('broadcast', _worker)

@@ -12,6 +12,7 @@ import {
 } from "@/lib/api";
 import StandardLoader from "@/components/StandardLoader";
 import LostConnectionState from "@/components/LostConnectionState";
+import LoadErrorState from "@/components/LoadErrorState";
 import { useConnectionRecovery } from "@/lib/useNetworkStatus";
 import { useRouter } from "next/navigation";
 import { Mail, UserPlus, Eye, EyeOff, Phone, Users } from "lucide-react";
@@ -162,6 +163,15 @@ export default function ManageAdminsPage() {
     );
   }
 
+  if (error && admins.length === 0) {
+    return (
+      <LoadErrorState
+        message={error}
+        onRetry={() => setRetryTick((t) => t + 1)}
+      />
+    );
+  }
+
   return (
     <div className="admin-flat min-h-screen bg-slate-50 pb-8 font-sans">
       {/* Compact Enterprise Header */}
@@ -233,7 +243,7 @@ export default function ManageAdminsPage() {
                       </div>
                     </div>
                     {admin.id === user?.id && (
-                      <span className="px-2 py-0.5 bg-teal-50 text-primary border border-teal-200/70 text-[11px] font-semibold rounded-md shrink-0">
+                      <span className="px-2 py-0.5 bg-teal-50 text-primary border border-teal-200/70 text-xs font-semibold rounded-md shrink-0">
                         You
                       </span>
                     )}
@@ -268,7 +278,7 @@ export default function ManageAdminsPage() {
               )}
 
               <div>
-                <label htmlFor="invite-username" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-username" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Username
                   <RequiredAsterisk />
                 </label>
@@ -311,7 +321,7 @@ export default function ManageAdminsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="invite-first-name" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                  <label htmlFor="invite-first-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                     First Name
                   </label>
                   <input
@@ -329,7 +339,7 @@ export default function ManageAdminsPage() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="invite-last-name" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                  <label htmlFor="invite-last-name" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                     Last Name
                   </label>
                   <input
@@ -349,7 +359,7 @@ export default function ManageAdminsPage() {
               </div>
 
               <div>
-                <label htmlFor="invite-email" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-email" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Email Address
                   <RequiredAsterisk />
                 </label>
@@ -397,7 +407,7 @@ export default function ManageAdminsPage() {
               </div>
 
               <div>
-                <label htmlFor="invite-phone" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-phone" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Phone
                 </label>
                 <div className="relative">
@@ -422,7 +432,7 @@ export default function ManageAdminsPage() {
               </div>
 
               <div>
-                <label htmlFor="invite-password" className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                <label htmlFor="invite-password" className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">
                   Temporary Password
                   <RequiredAsterisk />
                 </label>

@@ -260,7 +260,7 @@ curl -X POST http://localhost:8000/api/documents/{ID}/approve_and_create_needs/ 
   "id": 1,
   "uploaded_by": 1,
   "organization": 1,
-  "file": "http://localhost:8000/media/needs_pdfs/hospital_needs.pdf",
+  "file": "http://localhost:8000/api/documents/1/file",
   "uploaded_at": "2026-03-04T12:00:00Z",
   "status": "PENDING",
   "ai_extracted_json": null

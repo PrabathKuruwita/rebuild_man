@@ -17,8 +17,8 @@ PyPDF2==3.0.1
 # OCR capabilities
 pytesseract==0.3.13
 
-# AI/ML for document processing
-google-generativeai==0.8.3
+# Only for the manual script test_document_processing.py
+requests==2.34.2
 
 # Environment variables
 python-decouple==3.8
@@ -34,6 +34,10 @@ djangorestframework-simplejwt==5.5.1
 sqlparse==0.6.0
 tzdata==2025.3
 
+
+# Production web server, and CSS/JS of the Django admin
+gunicorn==27.0.1
+whitenoise==6.12.0
 
 # Prometheus metrics for monitoring
 django-prometheus==2.3.1

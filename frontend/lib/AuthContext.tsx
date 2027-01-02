@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, ReactNode } from 'react
 import {
   ApiError,
   loginUser,
+  logoutUser,
   registerUser,
   registerOrgAdmin,
   getCurrentUser,
@@ -207,8 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
+    logoutUser();
     setUser(null);
     setError(null);
     router.push('/login');

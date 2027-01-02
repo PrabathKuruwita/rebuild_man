@@ -1,4 +1,4 @@
-# NeedTracker — Rebuild Man Project
+# NeedMap — Rebuild Man Project
 
 > A full-stack web application for tracking organisational needs, managing sections, and coordinating resource and donation allocation across multiple organisations in Sri Lanka.
 
@@ -108,7 +108,7 @@
 | **Backend** | Django 5.1 · Django REST Framework 3.15 · PostgreSQL 15                 |
 | **Frontend**| Next.js 15 · TypeScript · Tailwind CSS v4                               |
 | **Auth**    | JWT (SimpleJWT) · Role-based: `ADMIN`, `ORG_ADMIN`, `DONOR`            |
-| **AI**      | Google Gemini (`google-generativeai`) · PyTesseract OCR · PyPDF2        |
+| **AI**      | Google Gemini (REST API) · PyTesseract OCR · PyPDF2        |
 | **DevOps**  | Docker · Docker Compose · GitHub Actions · k3s Kubernetes               |
 | **Monitoring** | Prometheus · Grafana · `django-prometheus` · Node Exporter           |
 | **Email**   | Django SMTP (Gmail) — password reset, approval/rejection notifications  |
@@ -143,7 +143,6 @@
 ```
 Internet → Traefik Ingress → frontend (svc:3000)
                            → /api/**  → backend (svc:8000)
-                           → /metrics → backend (svc:8000)
 grafana.needmap.rikili.org → Grafana (monitoring ns)
 ```
 
@@ -235,7 +234,7 @@ rebuild_man/
 │   │   └── urls.py
 │   ├── core/                       # Main application
 │   │   ├── models.py               # User, Organisation, Section, NeedItem, DocumentUpload, Donation
-│   │   ├── views.py                # ViewSets + auth views (login, register, approval, reset)
+│   │   ├── views/                  # API views, one file per topic (accounts, donations, documents, ...)
 │   │   ├── serializers.py          # All DRF serializers
 │   │   ├── serializers_jwt.py      # Custom JWT token claims
 │   │   ├── permissions.py          # IsAdminOrReadOnly, IsAdminUser, IsOrgAdminOfThisOrg
@@ -396,7 +395,7 @@ Access points after startup:
 | Django Admin | http://localhost:8000/admin |
 | Prometheus Metrics | http://localhost:8000/metrics |
 
-**Default credentials:** `admin` / `Admin@1234`
+**Default credentials:** `admin` / `<DEFAULT_ADMIN_PASSWORD>`
 
 ---
 
@@ -423,6 +422,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in values.
 | `EMAIL_HOST_PASSWORD` | SMTP app password | (required for email) |
 | `DEFAULT_FROM_EMAIL` | Sender address | Same as `EMAIL_HOST_USER` |
 | `GEMINI_API_KEY` | Google Gemini API key | (required for AI features) |
+| `GEMINI_MODEL` | Gemini model that reads the documents | `gemini-3.8-flash` |
 
 Frontend (`.env.local`):
 
@@ -522,7 +522,7 @@ Frontend (`.env.local`):
 | `GET` | `/api/donors/` | ADMIN | List all donor users |
 | `GET` | `/api/search/` | Public | Cross-entity search (`q`, `type`, `priority`, `org_type`) |
 | `GET` | `/api/stats/` | Public | System stats (provinces, hospitals, donors, delivery rate) |
-| `GET` | `/metrics` | Public | Prometheus metrics (Django, DB, requests) |
+| `GET` | `/metrics` | Inside the cluster only | Prometheus metrics (Django, DB, requests) |
 
 ---
 
@@ -680,8 +680,8 @@ Before going live, ensure:
 - [ ] `ALLOWED_HOSTS` set to your actual domain
 - [ ] CORS origins locked to production frontend URL
 - [ ] All K8s Secrets populated (no defaults)
-- [ ] HTTPS / TLS configured via Traefik or cert-manager
-- [ ] Database backups scheduled
+- [ ] HTTPS works (`k8s/https/setup.sh` sets it up, the pipeline runs it after every deploy)
+- [ ] Nightly backups run, and a recent one is stored outside the server ([guide](docs/BACKUP_AND_RESTORE.md))
 - [ ] Prometheus and Grafana dashboards set up
 - [ ] Email SMTP credentials verified
 - [ ] Gemini AI API key configured

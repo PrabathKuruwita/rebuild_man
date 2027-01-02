@@ -44,6 +44,8 @@ import {
   Layers,
   AlertTriangle,
 } from "lucide-react";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { popupProps } from "@/lib/popup";
 
 function OrganizationsContent() {
   const { authorized, isLoading: authLoading } = useAdminGuard();
@@ -67,6 +69,7 @@ function OrganizationsContent() {
     null,
   );
   const [deletingNeed, setDeletingNeed] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [editSection, setEditSection] = useState<Section | null>(null);
   const [isOrgExpanded, setIsOrgExpanded] = useState(true);
   const [deleteSectionConfirm, setDeleteSectionConfirm] =
@@ -186,13 +189,14 @@ function OrganizationsContent() {
   };
 
   async function handleDeleteNeed(needId: number) {
+    setDeleteError("");
     setDeletingNeed(true);
     try {
       await deleteNeed(needId);
       setDeleteNeedConfirm(null);
       await fetchOrganizations();
     } catch {
-      alert("Failed to delete need. Please try again.");
+      setDeleteError("The need could not be deleted. Please try again.");
     } finally {
       setDeletingNeed(false);
     }
@@ -200,13 +204,14 @@ function OrganizationsContent() {
 
   async function confirmDeleteSection() {
     if (!deleteSectionConfirm) return;
+    setDeleteError("");
     setDeletingSection(true);
     try {
       await deleteSection(deleteSectionConfirm.id);
       setDeleteSectionConfirm(null);
       await fetchOrganizations();
     } catch {
-      alert("Failed to delete section. Please try again.");
+      setDeleteError("The section could not be deleted. Please try again.");
       setDeletingSection(false);
     }
   }
@@ -222,6 +227,7 @@ function OrganizationsContent() {
   const handleDelete = async () => {
     const targetOrg = user?.role === "ADMIN" ? orgToDelete : organization;
     if (!targetOrg) return;
+    setDeleteError("");
     setDeleting(true);
     try {
       await deleteOrganization(targetOrg.id);
@@ -234,6 +240,7 @@ function OrganizationsContent() {
       await fetchOrganizations();
     } catch (err) {
       console.error("Failed to delete organization:", err);
+      setDeleteError("The organization could not be deleted. Please try again.");
     } finally {
       setDeleting(false);
     }
@@ -298,6 +305,17 @@ function OrganizationsContent() {
     }
   });
 
+  useEscapeKey(deleteNeedConfirm !== null, () => {
+    if (!deletingNeed) setDeleteNeedConfirm(null);
+  });
+  useEscapeKey(showDeleteConfirm, () => {
+    if (!deleting) setShowDeleteConfirm(false);
+  });
+  useEscapeKey(deleteSectionConfirm !== null, () => {
+    if (!deletingSection) setDeleteSectionConfirm(null);
+  });
+  useEscapeKey(editSectionConfirm !== null, () => setEditSectionConfirm(null));
+
   if (authLoading || !authorized || loading) return <StandardLoader />;
 
   if (networkError && organizations.length === 0 && !organization) {
@@ -340,7 +358,10 @@ function OrganizationsContent() {
               </Link>
               <button
                 type="button"
-                onClick={() => setShowDeleteConfirm(true)}
+                onClick={() => {
+                  setDeleteError("");
+                  setShowDeleteConfirm(true);
+                }}
                 className="inline-flex items-center justify-center gap-1.5 h-8 px-3 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold leading-none whitespace-nowrap rounded-lg transition-colors cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -445,11 +466,8 @@ function OrganizationsContent() {
                           {org.name}
                         </h2>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="text-[10px] px-1.5 py-0.5 bg-teal-50 text-primary border border-teal-200/70 rounded font-semibold uppercase tracking-wider">
+                          <span className="text-xs px-1.5 py-0.5 bg-teal-50 text-primary border border-teal-200/70 rounded font-semibold uppercase tracking-wider">
                             {org.org_type}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold uppercase tracking-wider">
-                            Active
                           </span>
                         </div>
                       </div>
@@ -496,6 +514,7 @@ function OrganizationsContent() {
                     <button
                       type="button"
                       onClick={() => {
+                        setDeleteError("");
                         setOrgToDelete(org);
                         setShowDeleteConfirm(true);
                       }}
@@ -555,7 +574,7 @@ function OrganizationsContent() {
                     {organization.name}
                   </h2>
                   {organization.org_type && (
-                    <span className="inline-flex items-center px-2 py-0.5 bg-teal-50 text-primary border border-teal-200/70 text-[10px] font-semibold uppercase tracking-wider rounded-md">
+                    <span className="inline-flex items-center px-2 py-0.5 bg-teal-50 text-primary border border-teal-200/70 text-xs font-semibold uppercase tracking-wider rounded-md">
                       {organization.org_type}
                     </span>
                   )}
@@ -617,7 +636,7 @@ function OrganizationsContent() {
             <div className="pt-4 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 pb-4 border-b border-slate-100 text-xs">
                 <div className="min-w-0">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
                     Registration
                   </h3>
                   <p className="text-slate-900 font-semibold break-words tabular-nums">
@@ -625,7 +644,7 @@ function OrganizationsContent() {
                   </p>
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
                     District
                   </h3>
                   <p className="text-slate-900 font-semibold break-words">
@@ -634,7 +653,7 @@ function OrganizationsContent() {
                 </div>
                 {organization.address && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">
                       Address
                     </h3>
                     <p className="text-slate-900 font-medium break-words">
@@ -644,7 +663,7 @@ function OrganizationsContent() {
                 )}
                 {organization.phone && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Phone size={11} className="text-slate-400 shrink-0" />
                       Phone
                     </h3>
@@ -660,7 +679,7 @@ function OrganizationsContent() {
                 )}
                 {organization.email_contact && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Mail size={11} className="text-slate-400 shrink-0" />
                       Email
                     </h3>
@@ -676,7 +695,7 @@ function OrganizationsContent() {
                 )}
                 {organization.website && (
                   <div className="min-w-0">
-                    <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1">
                       <Globe size={11} className="text-slate-400 shrink-0" />
                       Website
                     </h3>
@@ -699,7 +718,7 @@ function OrganizationsContent() {
 
               {organization.description && (
                 <div className="space-y-1.5 text-xs">
-                  <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                  <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
                     About
                   </h3>
                   <p className="text-slate-600 leading-relaxed">
@@ -756,6 +775,7 @@ function OrganizationsContent() {
                         user?.role === "ORG_ADMIN"
                           ? (needId) => {
                               const n = findNeedById(needId);
+                              setDeleteError("");
                               if (n) setDeleteNeedConfirm(n);
                             }
                           : undefined
@@ -768,6 +788,7 @@ function OrganizationsContent() {
                       onDeleteSection={
                         user?.role === "ORG_ADMIN"
                           ? async () => {
+                              setDeleteError("");
                               setDeleteSectionConfirm(section);
                             }
                           : undefined
@@ -862,13 +883,13 @@ function OrganizationsContent() {
 
       {/* Delete Need Confirmation */}
       {deleteNeedConfirm && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
+        <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-900/40"
+              className="fixed inset-0 bg-slate-900/50"
               onClick={() => setDeleteNeedConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+            <div {...popupProps("Delete Need")} className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5">
               <h3 className="text-sm font-semibold text-slate-900 mb-1.5">
                 Delete Need
               </h3>
@@ -876,11 +897,16 @@ function OrganizationsContent() {
                 Are you sure you want to delete &quot;
                 <strong>{deleteNeedConfirm.name}</strong>&quot;?
               </p>
+              {deleteError && (
+                <p role="alert" className="text-xs text-rose-700 mb-3">
+                  {deleteError}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setDeleteNeedConfirm(null)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
                   Cancel
                 </button>
@@ -888,7 +914,7 @@ function OrganizationsContent() {
                   type="button"
                   onClick={() => handleDeleteNeed(deleteNeedConfirm.id)}
                   disabled={deletingNeed}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="btn btn-delete btn-fit"
                 >
                   {deletingNeed ? "Deleting..." : "Delete"}
                 </button>
@@ -915,10 +941,10 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-900/40"
+              className="fixed inset-0 bg-slate-900/50"
               onClick={() => setShowDeleteConfirm(false)}
             />
-            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+            <div {...popupProps("Delete Organization")} className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5">
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-9 h-9 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-center shrink-0 text-rose-600">
                   <AlertTriangle className="w-4 h-4" />
@@ -939,11 +965,16 @@ function OrganizationsContent() {
                 </strong>
                 ? All sections and needs will be permanently removed.
               </p>
+              {deleteError && (
+                <p role="alert" className="text-xs text-rose-700 mb-3">
+                  {deleteError}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(false)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
                   Cancel
                 </button>
@@ -951,7 +982,7 @@ function OrganizationsContent() {
                   type="button"
                   onClick={handleDelete}
                   disabled={deleting}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="btn btn-delete btn-fit"
                 >
                   {deleting ? "Deleting..." : "Delete"}
                 </button>
@@ -966,10 +997,10 @@ function OrganizationsContent() {
         <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-900/40"
+              className="fixed inset-0 bg-slate-900/50"
               onClick={() => setDeleteSectionConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+            <div {...popupProps("Delete Section")} className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5">
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-9 h-9 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-center shrink-0 text-rose-600">
                   <AlertTriangle className="w-4 h-4" />
@@ -988,11 +1019,16 @@ function OrganizationsContent() {
                 <strong>{deleteSectionConfirm.name}</strong>? All needs in this
                 section will be permanently removed.
               </p>
+              {deleteError && (
+                <p role="alert" className="text-xs text-rose-700 mb-3">
+                  {deleteError}
+                </p>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setDeleteSectionConfirm(null)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
                   Cancel
                 </button>
@@ -1000,7 +1036,7 @@ function OrganizationsContent() {
                   type="button"
                   onClick={confirmDeleteSection}
                   disabled={deletingSection}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-rose-600 rounded-lg hover:bg-rose-700 disabled:opacity-50 transition-colors cursor-pointer"
+                  className="btn btn-delete btn-fit"
                 >
                   {deletingSection ? "Deleting..." : "Delete"}
                 </button>
@@ -1012,13 +1048,13 @@ function OrganizationsContent() {
 
       {/* Edit Section Confirmation Modal */}
       {editSectionConfirm && (
-        <div className="fixed inset-0 z-50 overflow-y-auto">
+        <div className="fixed inset-0 z-[1100] overflow-y-auto">
           <div className="flex min-h-full items-center justify-center p-4">
             <div
-              className="fixed inset-0 bg-slate-900/40"
+              className="fixed inset-0 bg-slate-900/50"
               onClick={() => setEditSectionConfirm(null)}
             />
-            <div className="relative bg-white rounded-xl border border-slate-200 shadow-lg w-full max-w-md p-5">
+            <div {...popupProps("Edit Section")} className="relative bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5">
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-9 h-9 bg-teal-50 border border-teal-200/70 rounded-lg flex items-center justify-center shrink-0 text-primary">
                   <Pencil className="w-4 h-4" />
@@ -1040,14 +1076,14 @@ function OrganizationsContent() {
                 <button
                   type="button"
                   onClick={() => setEditSectionConfirm(null)}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="btn btn-secondary btn-fit"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={confirmEditSection}
-                  className="h-8 px-3.5 text-xs font-semibold leading-none whitespace-nowrap text-white bg-primary rounded-lg hover:bg-teal-700 transition-colors inline-flex items-center justify-center cursor-pointer"
+                  className="btn btn-primary btn-fit"
                 >
                   Edit
                 </button>

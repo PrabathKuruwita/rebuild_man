@@ -685,7 +685,7 @@ Content-Type: multipart/form-data
 ```json
 {
   "id": 1,
-  "file": "http://localhost:8000/media/needs_pdfs/document_abc123.pdf",
+  "file": "http://localhost:8000/api/documents/1/file",
   "uploaded_by": 1,
   "organization": 1,
   "uploaded_at": "2026-03-14T10:45:30.123456Z",

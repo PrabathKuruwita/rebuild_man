@@ -1,5 +1,5 @@
 @echo off
-REM NeedTracker Development Server Setup - Batch Version
+REM NeedMap Development Server Setup - Batch Version
 REM This script starts only the database in Docker and runs frontend & backend locally
 
 setlocal enabledelayedexpansion
@@ -8,7 +8,7 @@ color 0A
 cls
 echo.
 echo ========================================
-echo   NeedTracker Development Environment
+echo   NeedMap Development Environment
 echo ========================================
 echo.
 

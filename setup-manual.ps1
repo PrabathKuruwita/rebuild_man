@@ -89,8 +89,7 @@ python manage.py migrate --noinput
 Write-Host "✅ Migrations complete" -ForegroundColor Green
 
 Write-Host "👨‍💼 Creating default admin user..." -ForegroundColor Yellow
-python manage.py create_default_admin > $null 2>&1
-Write-Host "✅ Admin user ready (admin/Admin@1234)" -ForegroundColor Green
+python manage.py create_default_admin
 
 Write-Host ""
 Write-Host "═════════════════════════════════════════════════════" -ForegroundColor Cyan
@@ -136,7 +135,7 @@ Write-Host "   Admin:    http://localhost:8000/admin" -ForegroundColor Gray
 Write-Host ""
 Write-Host "🔑 Login Credentials:" -ForegroundColor Magenta
 Write-Host "   Username: admin" -ForegroundColor Gray
-Write-Host "   Password: Admin@1234" -ForegroundColor Gray
+Write-Host "   Password: the DEFAULT_ADMIN_PASSWORD you set in backend/.env" -ForegroundColor Gray
 Write-Host ""
 
 Write-Host "Press Enter to close this window"

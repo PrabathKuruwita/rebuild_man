@@ -29,6 +29,8 @@ import {
   NewsBroadcast,
   NewsBroadcastCategory,
 } from "@/lib/api";
+import { useEscapeKey } from "@/lib/useEscapeKey";
+import { attachPopup } from "@/lib/popup";
 
 interface BroadcastModalProps {
   isOpen: boolean;
@@ -112,17 +114,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
     });
   }, [isOpen]);
 
-  // Close modal on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  useEscapeKey(isOpen, onClose);
 
   // Clean up object URL preview on unmount or change
   useEffect(() => {
@@ -246,7 +238,9 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/45 p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-900/50 p-3 sm:p-4 overflow-y-auto"
+      ref={attachPopup}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="broadcast-modal-title"
@@ -303,7 +297,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
           >
             <History className="w-3.5 h-3.5" />
             <span>History</span>
-            <span className="px-1.5 py-0.5 rounded-md text-[11px] font-semibold tabular-nums bg-slate-200 text-slate-700">
+            <span className="px-1.5 py-0.5 rounded-md text-xs font-semibold tabular-nums bg-slate-200 text-slate-700">
               {broadcasts.length}
             </span>
           </button>
@@ -338,7 +332,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
 
               {/* Broadcast Category Selector */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Broadcast Category *
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -367,10 +361,10 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                 <div className="sm:col-span-8">
                   <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500">
                       Post Title / Headline *
                     </label>
-                    <span className="text-[11px] text-slate-400 tabular-nums">
+                    <span className="text-xs text-slate-400 tabular-nums">
                       {title.length}/200
                     </span>
                   </div>
@@ -386,7 +380,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     In-App Audience
                   </label>
                   <select
@@ -404,7 +398,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
               {/* Banner Image Uploader & URL Input */}
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                     <ImageIcon className="w-3.5 h-3.5 text-slate-400" />
                     Banner Image (Optional)
                   </label>
@@ -463,7 +457,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                       alt="Broadcast Banner Preview"
                       className="w-full h-full object-cover"
                     />
-                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-slate-900/80 text-white text-[10px] font-semibold uppercase tracking-wider">
+                    <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-slate-900/80 text-white text-xs font-semibold uppercase tracking-wider">
                       {getCategoryMeta(category).label} Preview
                     </span>
                   </div>
@@ -472,7 +466,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
 
               {/* News Content / Story Textarea */}
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                   News Content / Campaign Story *
                 </label>
                 <textarea
@@ -488,7 +482,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
               {/* Call-to-Action Button Label & Link */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
                     CTA Button Label
                   </label>
                   <input
@@ -501,7 +495,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
+                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
                     <LinkIcon className="w-3.5 h-3.5 text-slate-400" />
                     CTA Destination Link
                   </label>
@@ -517,7 +511,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
 
               {/* Delivery Channels */}
               <div>
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
                   Delivery Channels
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -668,11 +662,11 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase border ${catMeta.badgeClass}`}
+                                className={`px-2 py-0.5 rounded-md text-xs font-semibold uppercase border ${catMeta.badgeClass}`}
                               >
                                 {catMeta.label}
                               </span>
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-white border-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-md text-xs font-semibold border bg-white border-slate-200 text-slate-700 inline-flex items-center gap-1.5">
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full ${
                                     active && popup ? "bg-emerald-500" : "bg-slate-400"
@@ -693,7 +687,7 @@ export default function BroadcastModal({ isOpen, onClose }: BroadcastModalProps)
                             <p className="text-xs text-slate-600 line-clamp-2">
                               {item.content}
                             </p>
-                            <div className="text-[11px] text-slate-500 font-medium">
+                            <div className="text-xs text-slate-500 font-medium">
                               Emails queued: <strong className="tabular-nums">{queued}</strong> • CTA:{" "}
                               <code>{item.ctaLink || item.cta_link || "/needs"}</code>
                             </div>

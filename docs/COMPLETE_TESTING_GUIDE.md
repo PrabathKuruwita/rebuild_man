@@ -326,7 +326,7 @@ curl http://localhost:8000/api/organizations/
 ```json
 {
   "id": 1,
-  "file": "http://localhost:8000/media/needs_pdfs/yourfile.pdf",
+  "file": "http://localhost:8000/api/documents/1/file",
   "uploaded_by": 1,
   "organization": 1,
   "uploaded_at": "2026-03-12T...",

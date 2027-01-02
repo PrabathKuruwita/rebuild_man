@@ -6,6 +6,9 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
 spec:
+  tls:
+  - hosts: [grafana.needmap.rikili.org]
+    secretName: grafana-tls  # Created by k8s/https
   rules:
   - host: grafana.needmap.rikili.org
     http:

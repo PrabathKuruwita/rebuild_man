@@ -10,8 +10,10 @@ import {
   getFieldBorderClass,
   isValidEmail,
 } from "@/components/FormPrimitives";
+import { translateServerText, useT } from "@/lib/i18n";
 
 export default function ForgotPasswordPage() {
+  const t = useT();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -19,8 +21,8 @@ export default function ForgotPasswordPage() {
   const [emailError, setEmailError] = useState<string | null>(null);
 
   const validateEmailField = (value: string): string | null => {
-    if (!value.trim()) return "Email address is required.";
-    if (!isValidEmail(value)) return "Please enter a valid email address.";
+    if (!value.trim()) return t("Email address is required.");
+    if (!isValidEmail(value)) return t("Please enter a valid email address.");
     return null;
   };
 
@@ -36,7 +38,11 @@ export default function ForgotPasswordPage() {
       await forgotPassword(email);
       setSuccess(true);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(
+        err instanceof Error
+          ? translateServerText(t, err.message)
+          : t("Something went wrong."),
+      );
     } finally {
       setLoading(false);
     }
@@ -63,10 +69,10 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
         <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
-          Forgot your password?
+          {t("Forgot your password?")}
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
-          Enter your email and we&apos;ll send you a reset link.
+          {t("Enter your email and we'll send you a reset link.")}
         </p>
       </div>
 
@@ -90,8 +96,7 @@ export default function ForgotPasswordPage() {
                 </div>
                 <div className="ml-3">
                   <p className="text-sm font-medium text-green-800">
-                    If an account with that email exists, a password reset link
-                    has been sent. Check your inbox.
+                    {t("If an account with that email exists, a password reset link has been sent. Check your inbox.")}
                   </p>
                 </div>
               </div>
@@ -103,7 +108,7 @@ export default function ForgotPasswordPage() {
                   htmlFor="email"
                   className="block text-sm font-medium text-gray-700"
                 >
-                  Email address
+                  {t("Email address")}
                   <RequiredAsterisk />
                 </label>
                 <div className="mt-1 relative rounded-md shadow-sm">
@@ -170,7 +175,7 @@ export default function ForgotPasswordPage() {
                   disabled={loading}
                   className="btn btn-primary w-full disabled:opacity-50"
                 >
-                  {loading ? "Sending..." : "Send reset link"}
+                  {loading ? t("Sending...") : t("Send reset link")}
                 </button>
               </div>
             </form>
@@ -183,7 +188,7 @@ export default function ForgotPasswordPage() {
               </div>
               <div className="relative flex justify-center text-sm">
                 <span className="px-2 bg-white text-gray-500">
-                  Remember your password?
+                  {t("Remember your password?")}
                 </span>
               </div>
             </div>
@@ -192,7 +197,7 @@ export default function ForgotPasswordPage() {
                 href="/login"
                 className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm bg-white text-sm font-medium text-gray-700 hover:text-blue-600 hover:bg-gray-50 transition-colors"
               >
-                Back to sign in
+                {t("Back to sign in")}
               </Link>
             </div>
           </div>
